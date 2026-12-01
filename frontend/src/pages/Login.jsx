@@ -329,15 +329,6 @@ const Login = () => {
                       Enter a valid 10-digit phone number
                     </p>
                   )}
-                  <div className={otpMobileTouched && otpMobile.length !== 10 ? "mt-0 mb-4" : "mt-3 mb-4"}>
-                    <button
-                      type="button"
-                      onClick={() => setLoginMode("password")}
-                      className="text-sm text-sky-600 hover:underline font-medium text-right"
-                    >
-                      Login with Email &amp; Password instead
-                    </button>
-                  </div>
                   <button
                     type="button"
                     onClick={handleSendOtp}

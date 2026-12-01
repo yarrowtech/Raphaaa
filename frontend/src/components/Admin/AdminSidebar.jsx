@@ -21,6 +21,7 @@ import { BiSolidOffer, BiCategoryAlt, BiSolidCoupon } from "react-icons/bi";
 import { FaPeopleCarryBox } from "react-icons/fa6";
 import { TbHierarchy3 } from "react-icons/tb";
 import { SiMinutemailer } from "react-icons/si";
+import Logo from "../../assets/logo1.png";
 
 /* ── Reusable accordion item ──────────────────────────────────── */
 const AccordionGroup = ({ icon: Icon, label, children, defaultOpen = false }) => {
@@ -146,13 +147,8 @@ const AdminSidebar = () => {
 
       {/* ── Brand ── */}
       <div className="shrink-0 flex items-center gap-3 px-5 py-4 border-b border-white/8">
-        <div className="w-8 h-8 rounded-lg bg-linear-to-br from-blue-500 to-indigo-600 flex items-center justify-center shrink-0 shadow-md">
-          <span className="text-white text-xs font-extrabold">R</span>
-        </div>
+        <img src={Logo} alt="Raphaaa" className="h-8 w-auto max-w-32 object-contain shrink-0" />
         <div>
-          <Link to="/" className="text-base font-extrabold text-white tracking-wide">
-            Raphaaa
-          </Link>
           <p className="text-[10px] text-gray-500 font-medium">{roleLabel} Panel</p>
         </div>
       </div>

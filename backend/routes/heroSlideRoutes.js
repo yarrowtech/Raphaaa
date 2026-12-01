@@ -1,11 +1,38 @@
 const express    = require("express");
 const multer     = require("multer");
-const cloudinary = require("cloudinary").v2;
+const fs         = require("fs");
+const cloudinary = require("../config/cloudinary");
 const HeroSlide  = require("../models/HeroSlide");
 const { protect, admin } = require("../middleware/authMiddleware");
 
 const router  = express.Router();
-const upload  = multer({ storage: multer.diskStorage({}) });
+const upload  = multer({
+  storage: multer.diskStorage({}),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype?.startsWith("image/")) return cb(null, true);
+    cb(new Error("Only image files are allowed"));
+  },
+});
+
+const uploadImage = (req, res, next) => {
+  upload.single("image")(req, res, (err) => {
+    if (!err) return next();
+    if (err.code === "LIMIT_FILE_SIZE") {
+      return res.status(400).json({ message: "Image is larger than 10MB. Please upload a smaller file." });
+    }
+    return res.status(400).json({ message: err.message || "Image upload failed" });
+  });
+};
+
+const removeTempFile = async (file) => {
+  if (!file?.path) return;
+  try {
+    await fs.promises.unlink(file.path);
+  } catch (_) {
+    // The operating system may already have cleaned up the temporary file.
+  }
+};
 
 const OVERLAY_DIRECTION_CLASSES = {
   left: "bg-linear-to-r from-sky-950/80 via-sky-900/40 to-transparent",
@@ -40,13 +67,20 @@ router.get("/all", protect, admin, async (req, res) => {
 });
 
 // ── POST /api/hero-slides  (admin — create slide)
-router.post("/", protect, admin, upload.single("image"), async (req, res) => {
+router.post("/", protect, admin, uploadImage, async (req, res) => {
   try {
     let imageUrl = req.body.imageUrl || "";
 
     if (req.file) {
-      const result = await cloudinary.uploader.upload(req.file.path, { folder: "raphaaa/hero" });
-      imageUrl = result.secure_url;
+      try {
+        const result = await cloudinary.uploader.upload(req.file.path, {
+          folder: "raphaaa/hero",
+          resource_type: "image",
+        });
+        imageUrl = result.secure_url;
+      } finally {
+        await removeTempFile(req.file);
+      }
     }
 
     if (!imageUrl) return res.status(400).json({ message: "Image is required" });
@@ -55,6 +89,7 @@ router.post("/", protect, admin, upload.single("image"), async (req, res) => {
     const slide = await HeroSlide.create({
       image:            imageUrl,
       badge:            req.body.badge            || "",
+      offerText:        req.body.offerText        || "",
       title:            req.body.title            || "New Slide",
       subtitle:         req.body.subtitle         || "",
       description:      req.body.description      || "",
@@ -78,19 +113,26 @@ router.post("/", protect, admin, upload.single("image"), async (req, res) => {
 });
 
 // ── PUT /api/hero-slides/:id  (admin — update slide)
-router.put("/:id", protect, admin, upload.single("image"), async (req, res) => {
+router.put("/:id", protect, admin, uploadImage, async (req, res) => {
   try {
     const slide = await HeroSlide.findById(req.params.id);
     if (!slide) return res.status(404).json({ message: "Slide not found" });
 
     if (req.file) {
-      const result = await cloudinary.uploader.upload(req.file.path, { folder: "raphaaa/hero" });
-      slide.image = result.secure_url;
+      try {
+        const result = await cloudinary.uploader.upload(req.file.path, {
+          folder: "raphaaa/hero",
+          resource_type: "image",
+        });
+        slide.image = result.secure_url;
+      } finally {
+        await removeTempFile(req.file);
+      }
     } else if (req.body.imageUrl) {
       slide.image = req.body.imageUrl;
     }
 
-    const fields = ["badge","title","subtitle","description","ctaText","ctaLink","ctaSecondaryText","ctaSecondaryLink","textAlign","contentPosition","order"];
+    const fields = ["badge","offerText","title","subtitle","description","ctaText","ctaLink","ctaSecondaryText","ctaSecondaryLink","textAlign","contentPosition","order"];
     fields.forEach((f) => { if (req.body[f] !== undefined) slide[f] = req.body[f]; });
     if (req.body.overlayDirection !== undefined) {
       slide.overlayDirection = normalizeOverlayDirection(req.body.overlayDirection);

@@ -4,6 +4,7 @@ const heroSlideSchema = new mongoose.Schema(
   {
     image:           { type: String, required: true },
     badge:           { type: String, default: "" },
+    offerText:       { type: String, default: "" },
     title:           { type: String, required: true },
     subtitle:        { type: String, default: "" },
     description:     { type: String, default: "" },

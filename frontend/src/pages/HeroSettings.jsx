@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { toast } from "sonner";
-import { FaPlus, FaTrash, FaEdit, FaEye, FaEyeSlash } from "react-icons/fa";
+import { FaPlus, FaTrash, FaEdit, FaEye, FaEyeSlash, FaImage } from "react-icons/fa";
 import { HiX } from "react-icons/hi";
 
 const BACKEND = import.meta.env.VITE_BACKEND_URL;
@@ -15,10 +15,34 @@ const OVERLAY_OPTIONS = [
 ];
 
 const EMPTY = {
-  title: "", subtitle: "", description: "", badge: "",
+  title: "", subtitle: "", description: "", badge: "", offerText: "",
   ctaText: "Shop Now", ctaLink: "/collections/all",
   ctaSecondaryText: "", ctaSecondaryLink: "",
   textAlign: "left", contentPosition: "bottom", overlayDirection: "left", isVisible: true,
+};
+
+const EMPTY_BANNER_CONTENT = {
+  badge: "",
+  offerText: "",
+  title: "",
+  subtitle: "",
+  description: "",
+  ctaText: "Shop Now",
+  ctaLink: "/collections/all",
+};
+
+const MAX_HERO_IMAGE_SIZE = 10 * 1024 * 1024;
+
+const isValidHeroImage = (file) => {
+  if (!file?.type?.startsWith("image/")) {
+    toast.error("Please choose an image file");
+    return false;
+  }
+  if (file.size > MAX_HERO_IMAGE_SIZE) {
+    toast.error("Image must be smaller than 10MB");
+    return false;
+  }
+  return true;
 };
 
 
@@ -42,7 +66,7 @@ const SlideForm = ({ initial, existingImage, onSave, onCancel, saving }) => {
   const inp = "w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-100 focus:border-sky-400 transition";
 
   const onFile = (f) => {
-    if (!f) return;
+    if (!f || !isValidHeroImage(f)) return;
     setFile(f);
     setPreview(URL.createObjectURL(f));
   };
@@ -88,6 +112,10 @@ const SlideForm = ({ initial, existingImage, onSave, onCancel, saving }) => {
         <div>
           <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">Badge Chip</label>
           <input className={inp} placeholder='e.g. "New Season" or "Sale"' value={form.badge} onChange={(e) => set("badge", e.target.value)} />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">Offer Label</label>
+          <input className={inp} placeholder='e.g. "Up to 50% OFF"' value={form.offerText} onChange={(e) => set("offerText", e.target.value)} />
         </div>
         <div>
           <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">Title <span className="text-red-400">*</span></label>
@@ -221,6 +249,14 @@ export default function HeroSettings() {
   const [modal, setModal]       = useState(null); // null | "add" | slideObject
   const [saving, setSaving]     = useState(false);
   const [deleting, setDeleting] = useState(null);
+  const [bannerFile, setBannerFile] = useState(null);
+  const [bannerPreview, setBannerPreview] = useState("");
+  const [bannerSaving, setBannerSaving] = useState(false);
+  const [contentForm, setContentForm] = useState(EMPTY_BANNER_CONTENT);
+  const [contentSaving, setContentSaving] = useState(false);
+  const bannerFileRef = useRef(null);
+
+  const currentBanner = slides.find((slide) => slide.isVisible) || slides[0] || null;
 
   const load = () => {
     setLoading(true);
@@ -231,6 +267,93 @@ export default function HeroSettings() {
   };
 
   useEffect(() => { load(); }, []);
+
+  useEffect(() => {
+    return () => {
+      if (bannerPreview) URL.revokeObjectURL(bannerPreview);
+    };
+  }, [bannerPreview]);
+
+  useEffect(() => {
+    if (!currentBanner) {
+      setContentForm(EMPTY_BANNER_CONTENT);
+      return;
+    }
+    setContentForm({
+      badge: currentBanner.badge || "",
+      offerText: currentBanner.offerText || "",
+      title: currentBanner.title || "",
+      subtitle: currentBanner.subtitle || "",
+      description: currentBanner.description || "",
+      ctaText: currentBanner.ctaText || "",
+      ctaLink: currentBanner.ctaLink || "",
+    });
+  }, [currentBanner]);
+
+  const chooseBannerFile = (file) => {
+    if (!file || !isValidHeroImage(file)) return;
+    setBannerFile(file);
+    setBannerPreview((previous) => {
+      if (previous) URL.revokeObjectURL(previous);
+      return URL.createObjectURL(file);
+    });
+  };
+
+  const replaceBanner = async () => {
+    if (!bannerFile) {
+      toast.error("Choose a banner image first");
+      return;
+    }
+
+    setBannerSaving(true);
+    try {
+      const fd = new FormData();
+      fd.append("image", bannerFile);
+
+      if (currentBanner?._id) {
+        await axios.put(`${BACKEND}/api/hero-slides/${currentBanner._id}`, fd, { headers: authH() });
+        toast.success("Homepage banner photo replaced");
+      } else {
+        fd.append("title", "Homepage Banner");
+        fd.append("isVisible", "true");
+        await axios.post(`${BACKEND}/api/hero-slides`, fd, { headers: authH() });
+        toast.success("Homepage banner photo uploaded");
+      }
+
+      setBannerFile(null);
+      setBannerPreview("");
+      if (bannerFileRef.current) bannerFileRef.current.value = "";
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Banner upload failed");
+    } finally {
+      setBannerSaving(false);
+    }
+  };
+
+  const saveBannerContent = async () => {
+    if (!currentBanner?._id) {
+      toast.error("Upload a banner photo first");
+      return;
+    }
+    if (!contentForm.title.trim()) {
+      toast.error("Add a banner heading first");
+      return;
+    }
+
+    setContentSaving(true);
+    try {
+      const fd = new FormData();
+      Object.entries(contentForm).forEach(([key, value]) => fd.append(key, value));
+      const { data } = await axios.put(`${BACKEND}/api/hero-slides/${currentBanner._id}`, fd, { headers: authH() });
+      setSlides((previous) => previous.map((slide) => slide._id === data._id ? data : slide));
+      toast.success("Banner writing and offer updated");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Content update failed");
+    } finally {
+      setContentSaving(false);
+    }
+  };
 
   const handleSave = async (form, file) => {
     setSaving(true);
@@ -302,6 +425,156 @@ export default function HeroSettings() {
           <FaPlus className="text-xs" /> Add Slide
         </button>
       </div>
+
+      {/* Quick banner replacement */}
+      <section className="bg-white border border-sky-100 rounded-2xl shadow-sm p-4 sm:p-5">
+        <div className="flex items-start justify-between gap-3 mb-4">
+          <div>
+            <h2 className="text-sm font-extrabold text-gray-800">Homepage banner photo</h2>
+            <p className="text-xs text-gray-400 mt-1">
+              Upload a new photo anytime. It replaces the first visible banner in the carousel.
+            </p>
+          </div>
+          <FaImage className="text-sky-500 text-lg shrink-0" />
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-4 items-stretch">
+          <button
+            type="button"
+            onClick={() => bannerFileRef.current?.click()}
+            className="relative overflow-hidden flex-1 min-h-36 sm:min-h-44 rounded-xl border-2 border-dashed border-sky-200 hover:border-sky-400 bg-sky-50/50 transition text-left"
+          >
+            {bannerPreview || currentBanner?.image ? (
+              <img
+                src={bannerPreview || currentBanner.image}
+                alt="Homepage banner preview"
+                className="w-full h-full min-h-36 sm:min-h-44 object-cover"
+              />
+            ) : (
+              <span className="flex h-full min-h-36 sm:min-h-44 flex-col items-center justify-center gap-2 text-sky-500">
+                <FaImage className="text-3xl" />
+                <span className="text-sm font-semibold">Choose a banner photo</span>
+              </span>
+            )}
+            <span className="absolute inset-x-3 bottom-3 rounded-lg bg-black/55 px-3 py-2 text-center text-xs font-bold text-white">
+              {bannerFile ? "Selected photo — click to change" : "Click to choose or replace photo"}
+            </span>
+          </button>
+          <input
+            ref={bannerFileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            className="hidden"
+            onChange={(event) => chooseBannerFile(event.target.files?.[0])}
+          />
+
+          <div className="sm:w-56 flex sm:flex-col justify-between gap-3">
+            <div className="text-xs text-gray-500 leading-relaxed">
+              <p className="font-bold text-gray-700">Recommended</p>
+              <p>Wide image · 1440 × 500px</p>
+              <p>JPG, PNG, WebP or GIF · max 10MB</p>
+            </div>
+            <button
+              type="button"
+              onClick={replaceBanner}
+              disabled={!bannerFile || bannerSaving}
+              className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-bold text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-400 transition"
+            >
+              {bannerSaving ? "Uploading…" : currentBanner ? "Replace banner photo" : "Upload banner photo"}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Banner writing and offer */}
+      <section className="bg-white border border-amber-100 rounded-2xl shadow-sm p-4 sm:p-5">
+        <div className="mb-4">
+          <h2 className="text-sm font-extrabold text-gray-800">Banner writing & offer</h2>
+          <p className="text-xs text-gray-400 mt-1">
+            Edit the text shown over the full homepage photo. This updates the first visible banner.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">
+            Badge
+            <input
+              className="mt-1 w-full px-3 py-2.5 text-sm font-normal normal-case tracking-normal border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-100 focus:border-amber-400 transition"
+              placeholder="New collection"
+              value={contentForm.badge}
+              onChange={(event) => setContentForm((previous) => ({ ...previous, badge: event.target.value }))}
+            />
+          </label>
+          <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">
+            Offer label
+            <input
+              className="mt-1 w-full px-3 py-2.5 text-sm font-normal normal-case tracking-normal border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-100 focus:border-amber-400 transition"
+              placeholder="Up to 50% OFF"
+              value={contentForm.offerText}
+              onChange={(event) => setContentForm((previous) => ({ ...previous, offerText: event.target.value }))}
+            />
+          </label>
+          <label className="text-xs font-bold text-gray-500 uppercase tracking-widest sm:col-span-2">
+            Heading
+            <textarea
+              rows={2}
+              className="mt-1 w-full px-3 py-2.5 text-sm font-normal normal-case tracking-normal border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-100 focus:border-amber-400 transition resize-y"
+              placeholder={'Summer collection\nNow live'}
+              value={contentForm.title}
+              onChange={(event) => setContentForm((previous) => ({ ...previous, title: event.target.value }))}
+            />
+            <span className="block mt-1 text-[10px] font-normal normal-case tracking-normal text-gray-400">Use a new line to split the heading.</span>
+          </label>
+          <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">
+            Subtitle
+            <input
+              className="mt-1 w-full px-3 py-2.5 text-sm font-normal normal-case tracking-normal border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-100 focus:border-amber-400 transition"
+              placeholder="Fresh arrivals"
+              value={contentForm.subtitle}
+              onChange={(event) => setContentForm((previous) => ({ ...previous, subtitle: event.target.value }))}
+            />
+          </label>
+          <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">
+            Button text
+            <input
+              className="mt-1 w-full px-3 py-2.5 text-sm font-normal normal-case tracking-normal border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-100 focus:border-amber-400 transition"
+              placeholder="Shop Now"
+              value={contentForm.ctaText}
+              onChange={(event) => setContentForm((previous) => ({ ...previous, ctaText: event.target.value }))}
+            />
+          </label>
+          <label className="text-xs font-bold text-gray-500 uppercase tracking-widest sm:col-span-2">
+            Description
+            <textarea
+              rows={3}
+              className="mt-1 w-full px-3 py-2.5 text-sm font-normal normal-case tracking-normal border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-100 focus:border-amber-400 transition resize-y"
+              placeholder="Short supporting text for the banner"
+              value={contentForm.description}
+              onChange={(event) => setContentForm((previous) => ({ ...previous, description: event.target.value }))}
+            />
+          </label>
+          <label className="text-xs font-bold text-gray-500 uppercase tracking-widest sm:col-span-2">
+            Button link
+            <input
+              className="mt-1 w-full px-3 py-2.5 text-sm font-normal normal-case tracking-normal border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-100 focus:border-amber-400 transition"
+              placeholder="/collections/all"
+              value={contentForm.ctaLink}
+              onChange={(event) => setContentForm((previous) => ({ ...previous, ctaLink: event.target.value }))}
+            />
+          </label>
+        </div>
+
+        <div className="flex justify-end mt-4 pt-4 border-t border-gray-100">
+          <button
+            type="button"
+            onClick={saveBannerContent}
+            disabled={!currentBanner || contentSaving}
+            className="rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-400 transition"
+          >
+            {contentSaving ? "Saving…" : "Save writing & offer"}
+          </button>
+        </div>
+      </section>
 
       {/* Stats strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -452,7 +725,7 @@ export default function HeroSettings() {
               <SlideForm
                 initial={modal === "add" ? null : {
                   title: modal.title, subtitle: modal.subtitle, description: modal.description,
-                  badge: modal.badge, ctaText: modal.ctaText, ctaLink: modal.ctaLink,
+                  badge: modal.badge, offerText: modal.offerText || "", ctaText: modal.ctaText, ctaLink: modal.ctaLink,
                   ctaSecondaryText: modal.ctaSecondaryText, ctaSecondaryLink: modal.ctaSecondaryLink,
                   textAlign: modal.textAlign,
                   contentPosition: modal.contentPosition || "bottom",

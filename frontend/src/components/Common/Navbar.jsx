@@ -12,6 +12,7 @@ import axios from "axios";
 import { GiTreasureMap } from "react-icons/gi"; // example icon
 import useSmartLoader from "../../hooks/useSmartLoader";
 import { toast } from "sonner";
+import Logo from "../../assets/logo1.png";
 
 const Navbar = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -123,7 +124,11 @@ const Navbar = () => {
       <nav className="storefront-nav" aria-label="Main navigation">
         {/* Logo */}
         <Link to="/" className="flex items-center space-x-2 group shrink-0" title="Raphaaa">
-          <span className="storefront-wordmark">RAPHAAA</span>
+          <img
+            src={Logo}
+            alt="Raphaaa"
+            className="h-9 sm:h-10 w-auto object-contain"
+          />
         </Link>
 
         {/* Center Navigation — typography matches the reference's Men/Women/Kids
