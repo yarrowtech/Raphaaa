@@ -147,7 +147,9 @@ const AdminSidebar = () => {
 
       {/* ── Brand ── */}
       <div className="shrink-0 flex items-center gap-3 px-5 py-4 border-b border-white/8">
-        <img src={Logo} alt="Raphaaa" className="h-8 w-auto max-w-32 object-contain shrink-0" />
+        <a href="/" target="_blank" rel="noopener noreferrer" className="shrink-0">
+          <img src={Logo} alt="Raphaaa" className="h-8 w-auto max-w-32 object-contain shrink-0" />
+        </a>
         <div>
           <p className="text-[10px] text-gray-500 font-medium">{roleLabel} Panel</p>
         </div>
