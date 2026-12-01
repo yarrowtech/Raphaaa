@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { HiOutlineShoppingBag, HiOutlineUser, HiChevronDown } from "react-icons/hi";
 import { HiMiniBars3BottomRight } from "react-icons/hi2";
 import SearchBar from "./SearchBar";
-import CartDrawer from "../Layout/CartDrawer";
 import WishlistDrawer from "../Layout/WishlistDrawer";
 import { IoIosClose } from "react-icons/io";
 import { useDispatch, useSelector } from "react-redux";
@@ -15,7 +14,6 @@ import { toast } from "sonner";
 import Logo from "../../assets/logo1.png";
 
 const Navbar = () => {
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [wishlistDrawerOpen, setWishlistDrawerOpen] = useState(false);
   const [wishlistItems, setWishlistItems] = useState([]);
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
@@ -97,10 +95,6 @@ const Navbar = () => {
 
   const toggleNavDrawer = () => {
     setNavDrawerOpen(!navDrawerOpen);
-  };
-
-  const toggleCartDrawer = () => {
-    setDrawerOpen(!drawerOpen);
   };
 
   const toggleWishlistDrawer = () => {
@@ -209,7 +203,7 @@ const Navbar = () => {
 
           {/* 3. Bag */}
           <button
-            onClick={toggleCartDrawer}
+            onClick={() => navigate("/cart")}
             aria-label={`Bag, ${cartItemCount} items`}
             className="storefront-bag relative flex items-center justify-center w-11 h-11"
             style={{ border: 0, marginLeft: "8px", background: "transparent" }}
@@ -313,7 +307,6 @@ const Navbar = () => {
       </nav>
       </div>
 
-      <CartDrawer drawerOpen={drawerOpen} toggleCartDrawer={toggleCartDrawer} />
       <WishlistDrawer
         drawerOpen={wishlistDrawerOpen}
         toggleWishlistDrawer={toggleWishlistDrawer}

@@ -58,6 +58,7 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
   });
   const priceDebounceTimer = useRef(null);
   const [brandSearch, setBrandSearch] = useState("");
+  const [showAllColors, setShowAllColors] = useState(false);
 
   // Real per-option counts under the current filter context — GET /api/products/facets
   const [facets, setFacets] = useState({ brands: [], categories: [], sizes: [], colors: [] });
@@ -464,30 +465,65 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
         {/* Color — driven by real catalog values (CSS accepts named colors like "PeachPuff" directly) */}
         {facets.colors.length > 0 && (
           <FilterSection open={open} setOpen={setOpen} id="color" label="Colors" count={filters.color ? 1 : 0}>
-            <div className="grid grid-cols-2 gap-y-1 gap-x-2">
-              {facets.colors.map(({ _id: color, count }) => {
-                const active = filters.color === color;
-                return (
-                  <button
-                    key={color}
-                    type="button"
-                    onClick={() => set("color", color)}
-                    className={`flex items-center gap-1.5 px-1.5 py-1.5 rounded transition-all ${
-                      active ? "bg-[#F5F5F6]" : "hover:bg-[#FAFAFA]"
-                    }`}
-                  >
-                    <span
-                      className="w-3.5 h-3.5 rounded-full relative shrink-0 ring-1 ring-[#D4D5D9]"
-                      style={{ backgroundColor: color }}
-                    />
-                    <span className={`text-[12px] truncate ${active ? "text-[#111111] font-bold" : "text-[#444748]"}`}>
-                      {prettyColorLabel(color)}
-                    </span>
-                    <span className="text-[11px] text-[#94969F] shrink-0">({count})</span>
-                  </button>
-                );
-              })}
-            </div>
+            {(() => {
+              const COLLAPSED_COUNT = 8;
+              const visibleColors = showAllColors
+                ? facets.colors
+                : facets.colors.slice(0, COLLAPSED_COUNT);
+              const hiddenCount = facets.colors.length - COLLAPSED_COUNT;
+
+              return (
+                <>
+                  <div className="flex flex-col gap-1">
+                    {visibleColors.map(({ _id: color, count }) => {
+                      const active = filters.color === color;
+                      const label = prettyColorLabel(color);
+                      return (
+                        <button
+                          key={color}
+                          type="button"
+                          onClick={() => set("color", color)}
+                          className={`flex items-center gap-2 px-1.5 py-1.5 rounded transition-all ${
+                            active ? "bg-[#F5F5F6]" : "hover:bg-[#FAFAFA]"
+                          }`}
+                        >
+                          <span className={`w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 transition-all ${
+                            active ? "bg-[#E11B22] border-[#E11B22]" : "border-[#D4D5D9]"
+                          }`}>
+                            {active && (
+                              <svg className="w-2.5 h-2.5" viewBox="0 0 10 10" fill="none">
+                                <path d="M1.5 5l2.5 2.5 4.5-4.5" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            )}
+                          </span>
+                          <span
+                            className="w-4 h-4 rounded-full shrink-0"
+                            style={{
+                              backgroundColor: color,
+                              filter: "saturate(1.6) brightness(1.1)",
+                              border: /^(white|#fff(fff)?)$/i.test(color.trim()) ? "0.01px solid #D4D5D9" : "none",
+                            }}
+                          />
+                          <span className={`text-[12px] truncate ${active ? "text-[#111111] font-bold" : "text-[#444748]"}`}>
+                            {label}
+                          </span>
+                          <span className="text-[11px] text-[#94969F] shrink-0">({count})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {hiddenCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllColors((prev) => !prev)}
+                      className="mt-1.5 text-[12px] font-semibold text-[#111111] underline hover:no-underline"
+                    >
+                      {showAllColors ? "Show less" : `+${hiddenCount} more colors`}
+                    </button>
+                  )}
+                </>
+              );
+            })()}
           </FilterSection>
         )}
 

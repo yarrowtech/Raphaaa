@@ -36,9 +36,12 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
   const [wishlistItems, setWishlistItems] = useState([]);
   const [publicOffers, setPublicOffers] = useState([]);
   const [now, setNow] = useState(Date.now());
+  const [fallbackProducts, setFallbackProducts] = useState([]);
+  const [fallbackLoading, setFallbackLoading] = useState(false);
   const navigate   = useNavigate();
   const { search } = useLocation();
   const sortBy     = useMemo(() => new URLSearchParams(search).get("sortBy"), [search]);
+  const searchTerm = useMemo(() => new URLSearchParams(search).get("search") || "", [search]);
   const editorial  = variant === "editorial";
 
   const PER_PAGE = 12;
@@ -59,6 +62,30 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
   const list       = source.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
   useEffect(() => { setPage(1); }, [search, safe.length]);
+
+  /* ── Zero-results fallback — never show a dead-end empty page; surface
+     alternative picks (new arrivals) instead when a search/filter has
+     nothing to show ── */
+  useEffect(() => {
+    if (loading || safe.length > 0) {
+      setFallbackProducts([]);
+      return;
+    }
+    let cancelled = false;
+    setFallbackLoading(true);
+    cachedGet(
+      "products:new-arrivals",
+      () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/products/new-arrivals`),
+      60 * 1000
+    )
+      .then((data) => {
+        if (!cancelled) setFallbackProducts(Array.isArray(data) ? data : []);
+      })
+      .catch(() => { if (!cancelled) setFallbackProducts([]); })
+      .finally(() => { if (!cancelled) setFallbackLoading(false); });
+    return () => { cancelled = true; };
+  }, [loading, safe.length]);
+
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -531,10 +558,21 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
   );
 
   if (!loading && safe.length === 0) return (
-    <div className="flex flex-col items-center justify-center py-28 text-center gap-4">
+    <div>
+      <div className="flex flex-col items-center justify-center py-16 text-center gap-2">
+        <p className="text-base font-semibold text-gray-600">
+          {searchTerm ? `No results for "${searchTerm}"` : "No products found"}
+        </p>
+        <p className="text-sm text-gray-400">
+          {searchTerm ? "Here's something you might like instead" : "Try adjusting your filters"}
+        </p>
+      </div>
 
-      <p className="text-base font-semibold text-gray-600">No products found</p>
-      <p className="text-sm text-gray-400">Try adjusting your filters</p>
+      {!fallbackLoading && fallbackProducts.length > 0 && (
+        <div className={editorial ? `collection-product-grid ${wide ? "is-wide" : ""}` : "grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8"}>
+          {fallbackProducts.map((product) => editorial ? renderEditorialCard(product) : renderDefaultCard(product))}
+        </div>
+      )}
     </div>
   );
 
@@ -560,20 +598,20 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
                 />
               </div>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center justify-center gap-3 flex-wrap w-full max-w-lg">
               <button
                 aria-label="Previous page"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page === 1}
-                className="w-9 h-9 rounded bg-white text-[#94969F] hover:text-[#111111] flex items-center justify-center shadow-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                className="w-12 h-12 rounded-lg bg-white text-[#94969F] hover:text-[#111111] flex items-center justify-center shadow-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all"
               >
-                <HiChevronLeft className="text-sm" />
+                <HiChevronLeft className="text-lg" />
               </button>
               {Array.from({ length: totalPages }, (_, i) => {
                 const p = i + 1;
                 const show = p === 1 || p === totalPages || Math.abs(p - page) <= 1;
                 const ellipsis = (p === page - 2 && p > 1) || (p === page + 2 && p < totalPages);
-                if (ellipsis) return <span key={i} className="text-[#94969F] text-sm px-1">···</span>;
+                if (ellipsis) return <span key={i} className="text-[#94969F] text-base px-1.5">···</span>;
                 if (!show) return null;
                 return (
                   <button
@@ -581,7 +619,7 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
                     aria-label={`Page ${p}`}
                     aria-current={page === p ? "page" : undefined}
                     onClick={() => setPage(p)}
-                    className={`w-9 h-9 rounded text-[13px] font-bold flex items-center justify-center shadow-sm transition-all ${
+                    className={`w-12 h-12 rounded-lg text-[15px] font-bold flex items-center justify-center shadow-sm transition-all ${
                       page === p
                         ? "bg-[#111111] text-white"
                         : "bg-white text-[#444748] hover:bg-[#F5F5F6]"
@@ -595,28 +633,28 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
                 aria-label="Next page"
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 disabled={page === totalPages}
-                className="w-9 h-9 rounded bg-white text-[#94969F] hover:text-[#111111] flex items-center justify-center shadow-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                className="w-12 h-12 rounded-lg bg-white text-[#94969F] hover:text-[#111111] flex items-center justify-center shadow-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all"
               >
-                <HiChevronRight className="text-sm" />
+                <HiChevronRight className="text-lg" />
               </button>
             </div>
           </div>
         ) : (
-          <div className="flex items-center justify-center gap-1.5 mt-12 pt-8 border-t border-gray-100">
+          <div className="flex items-center justify-center gap-3 flex-wrap mt-12 pt-8 border-t border-gray-100 w-full max-w-lg mx-auto">
             <button
               aria-label="Previous page"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page === 1}
-              className="w-9 h-9 flex items-center justify-center rounded-full border border-gray-200 text-gray-500 hover:border-gray-900 hover:text-gray-900 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+              className="w-12 h-12 flex items-center justify-center rounded-full border border-gray-200 text-gray-500 hover:border-gray-900 hover:text-gray-900 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
             >
-              <HiChevronLeft className="text-sm" />
+              <HiChevronLeft className="text-lg" />
             </button>
 
             {Array.from({ length: totalPages }, (_, i) => {
               const p = i + 1;
               const show = p === 1 || p === totalPages || Math.abs(p - page) <= 1;
               const ellipsis = (p === page - 2 && p > 1) || (p === page + 2 && p < totalPages);
-              if (ellipsis) return <span key={i} className="text-gray-300 text-sm px-1">···</span>;
+              if (ellipsis) return <span key={i} className="text-gray-300 text-base px-1.5">···</span>;
               if (!show) return null;
               return (
                 <button
@@ -624,7 +662,7 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
                   aria-label={`Page ${p}`}
                     aria-current={page === p ? "page" : undefined}
                     onClick={() => setPage(p)}
-                  className={`w-9 h-9 rounded-full text-xs font-semibold transition-all
+                  className={`w-12 h-12 rounded-full text-sm font-semibold transition-all
                     ${page === p
                       ? "bg-gray-900 text-white"
                       : "border border-gray-200 text-gray-600 hover:border-gray-900 hover:text-gray-900"
@@ -639,9 +677,9 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
               aria-label="Next page"
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page === totalPages}
-              className="w-9 h-9 flex items-center justify-center rounded-full border border-gray-200 text-gray-500 hover:border-gray-900 hover:text-gray-900 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+              className="w-12 h-12 flex items-center justify-center rounded-full border border-gray-200 text-gray-500 hover:border-gray-900 hover:text-gray-900 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
             >
-              <HiChevronRight className="text-sm" />
+              <HiChevronRight className="text-lg" />
             </button>
           </div>
         )

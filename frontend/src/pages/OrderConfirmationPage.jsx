@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 import { clearCart } from "../redux/slices/cartSlice";
 import axios from "axios";
+import { CheckoutHeader } from "../components/Cart/checkoutShared";
 
 const OrderConfirmationPage = () => {
   const dispatch = useDispatch();
@@ -111,7 +112,9 @@ const OrderConfirmationPage = () => {
   };
 
   return (
-    <div className="min-h-screen py-10 px-4">
+    <div className="min-h-screen bg-[#E8ECF8]">
+      <CheckoutHeader currentStep={3} navigate={navigate} onBack={() => navigate("/")} />
+      <div className="py-10 px-4">
       <div className="max-w-3xl mx-auto space-y-6">
 
         {/* ── Header: success only once the order is actually confirmed/paid ── */}
@@ -346,6 +349,7 @@ const OrderConfirmationPage = () => {
             </button>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

@@ -15,6 +15,7 @@ import {
   isValidCssColor,
   prettyColorLabel,
   displayColorName,
+  nearestColorName,
 } from "../../utils/colorCatalog";
 import { moveArrayItem } from "../../utils/reorderArray";
 
@@ -497,7 +498,12 @@ const AddProduct = () => {
       return;
     }
 
-    const option = createColorOption(value);
+    // Snap custom hex codes to the nearest named color so near-identical
+    // picks (e.g. #ff0000 vs #fe0000) don't create duplicate colors across
+    // products that only differ by a few shades.
+    const snapped = value.startsWith("#") ? nearestColorName(value) || value : value;
+    const existing = findColorOption(snapped, colorOptions);
+    const option = existing || createColorOption(snapped);
     setColorOptions((prev) =>
       prev.some((item) => item.value.toLowerCase() === option.value.toLowerCase())
         ? prev

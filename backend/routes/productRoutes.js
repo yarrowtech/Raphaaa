@@ -17,6 +17,7 @@ const { getJson, setJson, deleteByPrefix } = require("../utils/redisCache");
 const { decorateProductWithTimedOffer } = require("../utils/timedOfferPricing");
 const { getCanonicalAudience } = require("../utils/sizeChartAudience");
 const { applyPrebookingConfigUpdate } = require("../utils/prebooking");
+const { canonicalColorName } = require("../utils/colorNames");
 
 const router = express.Router();
 
@@ -29,6 +30,29 @@ const decorateProductsWithTimedOffers = (products, offers) =>
   (Array.isArray(products) ? products : []).map((product) =>
     decorateProductWithTimedOffer(product, offers)
   );
+
+// Resolves a (possibly canonical) color filter value into every raw color
+// string stored on products that canonicalizes to the same color, so a
+// filter click matches all its near-duplicate hex/name variants.
+const resolveColorQueryValues = async (color) => {
+  const target = canonicalColorName(color);
+  if (!target) return [color];
+  const cacheKey = "colors:rawByCanonical";
+  let index = await getJson("products", cacheKey);
+  if (!index) {
+    const rawColors = await Product.distinct("colors");
+    index = {};
+    for (const raw of rawColors) {
+      const canonical = canonicalColorName(raw);
+      if (!canonical) continue;
+      if (!index[canonical]) index[canonical] = [];
+      index[canonical].push(raw);
+    }
+    await setJson("products", cacheKey, index, 60);
+  }
+  const matches = index[target] || [];
+  return matches.length ? matches : [color];
+};
 
 const cleanStr = (v) => {
   if (v === undefined || v === null) return undefined;
@@ -451,7 +475,7 @@ router.get("/", async (req, res) => {
     }
 
     if (color) {
-      query.colors = { $in: [color] };
+      query.colors = { $in: await resolveColorQueryValues(color) };
     }
 
     if (normalizedGender) {
@@ -591,7 +615,7 @@ router.get("/facets", async (req, res) => {
       match.sizes = { $in: String(size).split(",") };
     }
     if (color) {
-      match.colors = { $in: [String(color)] };
+      match.colors = { $in: await resolveColorQueryValues(String(color)) };
     }
     if (normalizedGender) {
       match.gender = normalizedGender;
@@ -647,8 +671,7 @@ router.get("/facets", async (req, res) => {
           colors: [
             { $unwind: "$colors" },
             { $match: { colors: { $exists: true, $ne: "" } } },
-            { $sortByCount: "$colors" },
-            { $limit: 100 },
+            { $group: { _id: "$colors", count: { $sum: 1 } } },
           ],
         },
       },
@@ -657,6 +680,19 @@ router.get("/facets", async (req, res) => {
     const total = result?.total?.[0]?.count || 0;
     const price = result?.price?.[0] || { min: null, max: null };
 
+    // Merge raw color buckets that canonicalize to the same color (e.g. near-duplicate
+    // hex codes or inconsistent casing) so the UI doesn't show the same color twice.
+    const mergedColors = new Map();
+    for (const { _id: raw, count } of result?.colors || []) {
+      const canonical = canonicalColorName(raw);
+      if (!canonical) continue;
+      mergedColors.set(canonical, (mergedColors.get(canonical) || 0) + count);
+    }
+    const colors = [...mergedColors.entries()]
+      .map(([_id, count]) => ({ _id, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 100);
+
     const payload = {
       success: true,
       total,
@@ -664,7 +700,7 @@ router.get("/facets", async (req, res) => {
       brands: result?.brands || [],
       categories: result?.categories || [],
       sizes: result?.sizes || [],
-      colors: result?.colors || [],
+      colors,
     };
 
     if (shouldCache && cacheKey) {
