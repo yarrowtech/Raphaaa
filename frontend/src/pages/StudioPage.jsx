@@ -6,10 +6,13 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import lilyImage from "../../../Reference/Lily/3a616212-155b-479f-bf61-99ead5df9542.png";
 import festiveImage from "../../../Reference/Work of art/Festival.jpg";
 import eveningWearImage from "../../../Reference/Work of art/Evening Ware.jpg";
-import christmasHeroImage from "../../../Reference/Work of art/main hero christmas.png";
+import christmasHeroImage from "../../../Reference/Work of art/hope faith .jpg";
 import bridalImage from "../../../Reference/Work of art/bridal.jpg";
 import brandCollabImage from "../../../Reference/Work of art/brand colab1.png";
 import shareVisionImage from "../../../Reference/Work of art/share your vision.png";
+import designTogetherImage from "../../../Reference/Work of art/design together.png";
+import madeForYouImage from "../../../Reference/Work of art/made for you.png";
+import howItWorksFlower from "../../../Reference/Work of art/image-from-rawpixel-id-28874586-jpeg.png";
 import "./StudioPage.css";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -32,11 +35,13 @@ const steps = [
     number: "02",
     title: "Design Together",
     body: "Collaborate with our designer to refine your perfect look.",
+    image: designTogetherImage,
   },
   {
     number: "03",
     title: "Made for You",
     body: "Your outfit is crafted with care, tailored to your individuality.",
+    image: madeForYouImage,
   },
 ];
 
@@ -134,6 +139,14 @@ const StudioPage = () => {
           toggleActions: "restart reverse restart reverse",
         },
       });
+      timeline.from(".studio-process-title-text", {
+        autoAlpha: 0,
+        y: 70,
+        letterSpacing: ".08em",
+        filter: "blur(12px)",
+        duration: 1.05,
+        ease: "power4.out",
+      });
       timeline.from(".studio-step", {
         autoAlpha: 0,
         y: 110,
@@ -145,7 +158,7 @@ const StudioPage = () => {
         duration: 1.15,
         stagger: 0.18,
         ease: "power4.out",
-      });
+      }, 0.42);
       timeline.from(".studio-step-number", {
         autoAlpha: 0,
         scale: 1.8,
@@ -153,10 +166,41 @@ const StudioPage = () => {
         duration: 0.7,
         stagger: 0.12,
         ease: "back.out(1.8)",
-      }, 0.28);
+      }, 0.72);
     }, processRef);
 
-    return () => context.revert();
+    const cards = [...processRef.current.querySelectorAll(".studio-step")];
+    const interactions = cards.map((card) => {
+      const image = card.querySelector(".studio-step-image");
+      if (!image) return null;
+      const moveX = gsap.quickTo(image, "x", { duration: 0.8, ease: "power3.out" });
+      const moveY = gsap.quickTo(image, "y", { duration: 0.8, ease: "power3.out" });
+      const rotate = gsap.quickTo(image, "rotation", { duration: 0.9, ease: "power3.out" });
+      const handleMove = (event) => {
+        const bounds = card.getBoundingClientRect();
+        const x = (event.clientX - bounds.left) / bounds.width - 0.5;
+        const y = (event.clientY - bounds.top) / bounds.height - 0.5;
+        moveX(x * 24);
+        moveY(y * 18);
+        rotate(x * 1.2);
+      };
+      const handleLeave = () => {
+        moveX(0);
+        moveY(0);
+        rotate(0);
+      };
+      card.addEventListener("pointermove", handleMove);
+      card.addEventListener("pointerleave", handleLeave);
+      return () => {
+        card.removeEventListener("pointermove", handleMove);
+        card.removeEventListener("pointerleave", handleLeave);
+      };
+    });
+
+    return () => {
+      interactions.forEach((cleanup) => cleanup?.());
+      context.revert();
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -236,7 +280,7 @@ const StudioPage = () => {
       </section>
 
     <section className="studio-media" aria-label="Studio showcase">
-      <img src={christmasHeroImage} alt="Vintage Christmas fashion artwork" />
+      <img src={christmasHeroImage} alt="Hope, Faith and Charity vintage artwork" />
     </section>
 
     <section className="studio-work" id="studio-work">
@@ -267,11 +311,14 @@ const StudioPage = () => {
     </section>
 
     <section className="studio-process" ref={processRef}>
-      <h2>How <em>It</em> Works</h2>
+      <h2>
+        <span className="studio-process-title-text">How <em>It</em> Works</span>
+        <img className="studio-process-flower" src={howItWorksFlower} alt="" aria-hidden="true" />
+      </h2>
       <div className="studio-step-grid">
         {steps.map((step) => (
           <article className="studio-step" key={step.number}>
-            {step.image && <img className="studio-step-image" src={step.image} alt="Share Your Vision" />}
+            {step.image && <img className="studio-step-image" src={step.image} alt={step.title} />}
             <span className="studio-step-number">{step.number}</span>
             <div>
               <h3>{step.title}</h3>
