@@ -13,6 +13,7 @@ const MyActivity = lazy(() => import("./pages/MyActivity"));
 const ExclusiveDrop = lazy(() => import("./pages/ExclusiveDrop"));
 const DropDetail = lazy(() => import("./pages/DropDetail"));
 const CollectionPage = lazy(() => import("./pages/CollectionPage"));
+const StudioPage = lazy(() => import("./pages/StudioPage"));
 const ProductDetails = lazy(() => import("./components/Products/ProductDetails"));
 const Checkout = lazy(() => import("./components/Cart/Checkout"));
 const CartPage = lazy(() => import("./components/Cart/CartPage"));
@@ -138,6 +139,7 @@ const App = () => {
               path="collections/:collection"
               element={<CollectionPage />}
             />
+            <Route path="studio" element={<StudioPage />} />
             <Route path="product/:slug" element={<ProductDetails />} />
             <Route path="product/:slug/p/:sku" element={<ProductDetails />} />
             <Route path="cart" element={<CartPage />} />

@@ -49,19 +49,19 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [filters, setFilters] = useState({
-    category: "", gender: "", color: "", brand: [],
+    category: "", gender: "", color: "", colorFamily: "", brand: [],
     size: [], material: [], minPrice: MIN_BOUND, maxPrice: MAX_BOUND,
   });
   const [priceRange, setPriceRange] = useState([MIN_BOUND, MAX_BOUND]);
   const [open, setOpen] = useState({
-    category: true, brand: true, gender: true, color: true, size: true, material: false, price: true,
+    category: true, brand: true, gender: true, colorFamily: true, color: true, size: true, material: false, price: true,
   });
   const priceDebounceTimer = useRef(null);
   const [brandSearch, setBrandSearch] = useState("");
   const [showAllColors, setShowAllColors] = useState(false);
 
   // Real per-option counts under the current filter context — GET /api/products/facets
-  const [facets, setFacets] = useState({ brands: [], categories: [], sizes: [], colors: [] });
+  const [facets, setFacets] = useState({ brands: [], categories: [], sizes: [], colors: [], colorFamilies: [] });
 
   const SIZES = facets.sizes.length ? facets.sizes.map(item => item._id) : ["XS", "S", "M", "L", "XL", "XXL", "3XL"];
 
@@ -74,6 +74,7 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
       category: p.category || "",
       gender:   p.gender   || "",
       color:    p.color    || "",
+      colorFamily: p.colorFamily || "",
       brand:    p.brand    ? p.brand.split(",")    : [],
       size:     p.size     ? p.size.split(",")     : [],
       material: p.material ? p.material.split(",") : [],
@@ -95,6 +96,7 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
     if (cat) params.set("category", cat);
     if (p.gender) params.set("gender", p.gender);
     if (p.color) params.set("color", p.color);
+    if (p.colorFamily) params.set("colorFamily", p.colorFamily);
     if (p.size) params.set("size", p.size);
     if (p.material) params.set("material", p.material);
     if (p.brand) params.set("brand", p.brand);
@@ -112,6 +114,7 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
             categories: data.categories || [],
             sizes:      data.sizes      || [],
             colors:     data.colors     || [],
+            colorFamilies: data.colorFamilies || [],
           });
         }
       })
@@ -212,6 +215,7 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
     ...filters.brand.map((b) => ({ key: "brand", label: b })),
     ...(filters.gender   ? [{ key: "gender",   label: filters.gender   }] : []),
     ...(filters.color    ? [{ key: "color",    label: prettyColorLabel(filters.color) }] : []),
+    ...(filters.colorFamily ? [{ key: "colorFamily", label: filters.colorFamily }] : []),
     ...filters.size.map((s) => ({ key: "size",     label: s })),
     ...filters.material.map((m) => ({ key: "material", label: m })),
     ...(filters.minPrice !== MIN_BOUND || filters.maxPrice !== MAX_BOUND
@@ -462,9 +466,34 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
           </FilterSection>
         )}
 
-        {/* Color — driven by real catalog values (CSS accepts named colors like "PeachPuff" directly) */}
+        {/* Broad apparel families keep filtering useful even with hundreds of exact shades. */}
+        {facets.colorFamilies.length > 0 && (
+          <FilterSection open={open} setOpen={setOpen} id="colorFamily" label="Color Families" count={filters.colorFamily ? 1 : 0}>
+            <div className="flex flex-wrap gap-1.5">
+              {facets.colorFamilies.map(({ _id: family, count }) => {
+                const active = filters.colorFamily === family;
+                return (
+                  <button
+                    key={family}
+                    type="button"
+                    onClick={() => set("colorFamily", family)}
+                    className={`px-2.5 py-1.5 text-xs rounded-full border transition-all ${
+                      active
+                        ? "border-[#111111] bg-[#111111] text-white font-semibold"
+                        : "border-[#D4D5D9] text-[#444748] hover:border-[#111111]"
+                    }`}
+                  >
+                    {family} <span className={active ? "text-white/70" : "text-[#94969F]"}>({count})</span>
+                  </button>
+                );
+              })}
+            </div>
+          </FilterSection>
+        )}
+
+        {/* Exact shade — retained for existing products and precise filtering. */}
         {facets.colors.length > 0 && (
-          <FilterSection open={open} setOpen={setOpen} id="color" label="Colors" count={filters.color ? 1 : 0}>
+          <FilterSection open={open} setOpen={setOpen} id="color" label="Exact Shades" count={filters.color ? 1 : 0}>
             {(() => {
               const COLLAPSED_COUNT = 8;
               const visibleColors = showAllColors

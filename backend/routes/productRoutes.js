@@ -17,7 +17,6 @@ const { getJson, setJson, deleteByPrefix } = require("../utils/redisCache");
 const { decorateProductWithTimedOffer } = require("../utils/timedOfferPricing");
 const { getCanonicalAudience } = require("../utils/sizeChartAudience");
 const { applyPrebookingConfigUpdate } = require("../utils/prebooking");
-const { canonicalColorName } = require("../utils/colorNames");
 
 const router = express.Router();
 
@@ -30,29 +29,6 @@ const decorateProductsWithTimedOffers = (products, offers) =>
   (Array.isArray(products) ? products : []).map((product) =>
     decorateProductWithTimedOffer(product, offers)
   );
-
-// Resolves a (possibly canonical) color filter value into every raw color
-// string stored on products that canonicalizes to the same color, so a
-// filter click matches all its near-duplicate hex/name variants.
-const resolveColorQueryValues = async (color) => {
-  const target = canonicalColorName(color);
-  if (!target) return [color];
-  const cacheKey = "colors:rawByCanonical";
-  let index = await getJson("products", cacheKey);
-  if (!index) {
-    const rawColors = await Product.distinct("colors");
-    index = {};
-    for (const raw of rawColors) {
-      const canonical = canonicalColorName(raw);
-      if (!canonical) continue;
-      if (!index[canonical]) index[canonical] = [];
-      index[canonical].push(raw);
-    }
-    await setJson("products", cacheKey, index, 60);
-  }
-  const matches = index[target] || [];
-  return matches.length ? matches : [color];
-};
 
 const cleanStr = (v) => {
   if (v === undefined || v === null) return undefined;
@@ -214,6 +190,9 @@ const normalizeColorVariants = (colorVariants = []) => {
       return {
       color: String(cv?.color || "").trim(),
       colorName,
+      colorFamily: String(cv?.colorFamily || "Other").trim() || "Other",
+      supplierColorCode: String(cv?.supplierColorCode || "").trim(),
+      pantoneCode: String(cv?.pantoneCode || "").trim(),
       images: Array.isArray(cv?.images)
         ? cv.images.filter((img) => img?.url?.trim()).map((img) => ({ url: img.url.trim(), altText: img.altText || "" }))
         : [],
@@ -234,12 +213,13 @@ const normalizeColorVariants = (colorVariants = []) => {
 const deriveFromColorVariants = (colorVariants = []) => {
   const sizes = [...new Set(colorVariants.flatMap((cv) => cv.sizes.map((s) => s.size)))];
   const colors = [...new Set(colorVariants.map((cv) => cv.color))];
+  const colorFamilies = [...new Set(colorVariants.map((cv) => cv.colorFamily).filter(Boolean))];
   const countInStock = colorVariants.reduce(
     (sum, cv) => sum + cv.sizes.reduce((s2, sz) => s2 + Math.max(0, Number(sz.countInStock || 0)), 0),
     0
   );
   const firstSku = colorVariants[0]?.sizes[0]?.sku || "";
-  return { sizes, colors, countInStock, firstSku };
+  return { sizes, colors, colorFamilies, countInStock, firstSku };
 };
 
 // @route POST /api/products
@@ -305,18 +285,20 @@ router.post("/", protect, admin, adminOrMerchantise, async (req, res) => {
     const normalizedColorVariants = normalizeColorVariants(colorVariants);
     const normalizedVariants = normalizeVariants(variants);
 
-    let finalSizes, finalColors, finalStock, finalSku;
+    let finalSizes, finalColors, finalColorFamilies, finalStock, finalSku;
 
     if (normalizedColorVariants.length > 0) {
       const derived = deriveFromColorVariants(normalizedColorVariants);
       finalSizes = derived.sizes;
       finalColors = derived.colors;
+      finalColorFamilies = derived.colorFamilies;
       finalStock = derived.countInStock;
       finalSku = sku || derived.firstSku;
     } else {
       const variantDerived = deriveFromVariants(normalizedVariants);
       finalSizes = normalizedVariants.length ? variantDerived.sizes : sizes;
       finalColors = normalizedVariants.length ? variantDerived.colors : colors;
+      finalColorFamilies = [];
       finalStock = normalizedVariants.length ? variantDerived.countInStock : Number(countInStock || 0);
       finalSku = sku || normalizedVariants[0]?.sku;
     }
@@ -331,6 +313,7 @@ router.post("/", protect, admin, adminOrMerchantise, async (req, res) => {
       brand: cleanStr(brand),
       sizes: finalSizes,
       colors: finalColors,
+      colorFamilies: finalColorFamilies,
       colorVariants: normalizedColorVariants,
       variants: normalizedColorVariants.length > 0 ? [] : normalizedVariants,
       collections: cleanStr(collections),
@@ -424,6 +407,7 @@ router.get("/", async (req, res) => {
       collection,
       size,
       color,
+      colorFamily,
       gender,
       minPrice,
       maxPrice,
@@ -475,7 +459,10 @@ router.get("/", async (req, res) => {
     }
 
     if (color) {
-      query.colors = { $in: await resolveColorQueryValues(color) };
+      query.colors = { $in: [color] };
+    }
+    if (colorFamily) {
+      query.colorFamilies = { $in: String(colorFamily).split(",") };
     }
 
     if (normalizedGender) {
@@ -582,6 +569,7 @@ router.get("/facets", async (req, res) => {
       collection,
       size,
       color,
+      colorFamily,
       gender,
       minPrice,
       maxPrice,
@@ -615,7 +603,10 @@ router.get("/facets", async (req, res) => {
       match.sizes = { $in: String(size).split(",") };
     }
     if (color) {
-      match.colors = { $in: await resolveColorQueryValues(String(color)) };
+      match.colors = { $in: [String(color)] };
+    }
+    if (colorFamily) {
+      match.colorFamilies = { $in: String(colorFamily).split(",") };
     }
     if (normalizedGender) {
       match.gender = normalizedGender;
@@ -671,7 +662,14 @@ router.get("/facets", async (req, res) => {
           colors: [
             { $unwind: "$colors" },
             { $match: { colors: { $exists: true, $ne: "" } } },
-            { $group: { _id: "$colors", count: { $sum: 1 } } },
+            { $sortByCount: "$colors" },
+            { $limit: 500 },
+          ],
+          colorFamilies: [
+            { $unwind: "$colorFamilies" },
+            { $match: { colorFamilies: { $exists: true, $ne: "" } } },
+            { $sortByCount: "$colorFamilies" },
+            { $limit: 50 },
           ],
         },
       },
@@ -680,19 +678,6 @@ router.get("/facets", async (req, res) => {
     const total = result?.total?.[0]?.count || 0;
     const price = result?.price?.[0] || { min: null, max: null };
 
-    // Merge raw color buckets that canonicalize to the same color (e.g. near-duplicate
-    // hex codes or inconsistent casing) so the UI doesn't show the same color twice.
-    const mergedColors = new Map();
-    for (const { _id: raw, count } of result?.colors || []) {
-      const canonical = canonicalColorName(raw);
-      if (!canonical) continue;
-      mergedColors.set(canonical, (mergedColors.get(canonical) || 0) + count);
-    }
-    const colors = [...mergedColors.entries()]
-      .map(([_id, count]) => ({ _id, count }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 100);
-
     const payload = {
       success: true,
       total,
@@ -700,7 +685,8 @@ router.get("/facets", async (req, res) => {
       brands: result?.brands || [],
       categories: result?.categories || [],
       sizes: result?.sizes || [],
-      colors,
+      colors: result?.colors || [],
+      colorFamilies: result?.colorFamilies || [],
     };
 
     if (shouldCache && cacheKey) {
@@ -967,12 +953,13 @@ router.put("/:id", protect, admin, async (req, res) => {
       const normalizedColorVariants = normalizeColorVariants(colorVariants);
       const normalizedVariants = normalizeVariants(variants);
 
-      let finalSizes, finalColors, finalStock, finalSku;
+      let finalSizes, finalColors, finalColorFamilies, finalStock, finalSku;
 
       if (normalizedColorVariants.length > 0) {
         const derived = deriveFromColorVariants(normalizedColorVariants);
         finalSizes = derived.sizes;
         finalColors = derived.colors;
+        finalColorFamilies = derived.colorFamilies;
         finalStock = derived.countInStock;
         finalSku = sku || derived.firstSku || product.sku;
         product.colorVariants = normalizedColorVariants;
@@ -981,12 +968,14 @@ router.put("/:id", protect, admin, async (req, res) => {
         const derived = deriveFromVariants(normalizedVariants);
         finalSizes = derived.sizes;
         finalColors = derived.colors;
+        finalColorFamilies = [];
         finalStock = derived.countInStock;
         finalSku = sku || normalizedVariants[0]?.sku || product.sku;
         product.variants = normalizedVariants;
       } else {
         finalSizes = sizes ?? product.sizes;
         finalColors = colors ?? product.colors;
+        finalColorFamilies = product.colorFamilies || [];
         finalStock = countInStock ?? product.countInStock;
         finalSku = sku ?? product.sku;
       }
@@ -1000,6 +989,7 @@ router.put("/:id", protect, admin, async (req, res) => {
       product.brand = brand ?? product.brand;
       product.sizes = finalSizes;
       product.colors = finalColors;
+      product.colorFamilies = finalColorFamilies;
       product.collections = collections ?? product.collections;
       product.material = material ?? product.material;
       product.gender = normalizeGender(gender ?? product.gender);

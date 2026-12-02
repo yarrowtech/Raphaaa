@@ -148,6 +148,12 @@ const Navbar = () => {
           {["Men", "Women", "Kids"].map(gender => (
             <Link key={gender} to={`/collections/all?gender=${gender}`} aria-current={new URLSearchParams(location.search).get("gender") === gender ? "page" : undefined}>{gender}</Link>
           ))}
+          <Link
+            to="/studio"
+            aria-current={location.pathname === "/studio" ? "page" : undefined}
+          >
+            Studio
+          </Link>
 
 
 
@@ -333,6 +339,7 @@ const Navbar = () => {
             {[
               { path: "/", label: "Home" },
               { path: "/collections/all", label: "Collections" },
+              { path: "/studio", label: "Studio" },
               { path: "/wishlist", label: `Wishlist${wishlistCount ? ` (${wishlistCount})` : ""}` },
               { path: "/about", label: "About Us" },
               { path: "/contact-us", label: "Contact Us" },

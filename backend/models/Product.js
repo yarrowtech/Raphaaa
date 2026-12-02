@@ -9,6 +9,9 @@ const colorVariantSizeSchema = new mongoose.Schema({
 const colorVariantSchema = new mongoose.Schema({
     color:     { type: String, required: true, trim: true },
     colorName: { type: String, trim: true, default: "" },
+    colorFamily: { type: String, trim: true, default: "Other" },
+    supplierColorCode: { type: String, trim: true, default: "" },
+    pantoneCode: { type: String, trim: true, default: "" },
     images: [{
         url:     { type: String, required: true },
         altText: { type: String },
@@ -85,6 +88,10 @@ const productSchema = new mongoose.Schema({
     colors: {
         type: [String],
         required: function () { return this.isPublished !== false; },
+    },
+    colorFamilies: {
+        type: [String],
+        default: [],
     },
     // New structured variant system: one entry per color, each with its own images & sizes
     colorVariants: [colorVariantSchema],

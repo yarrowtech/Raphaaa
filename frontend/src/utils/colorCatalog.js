@@ -1,3 +1,5 @@
+import { APPAREL_COLOR_OPTIONS, COLOR_FAMILIES } from "./apparelColorCatalog.js";
+
 const NAMED_COLORS = [
   "AliceBlue",
   "AntiqueWhite",
@@ -229,7 +231,16 @@ export const createColorOption = (value) => {
   };
 };
 
-export const COLOR_OPTIONS = NAMED_COLORS.map(createColorOption);
+const CSS_COLOR_OPTIONS = NAMED_COLORS.map((value) => ({
+  ...createColorOption(value),
+  family: "CSS Standard",
+  source: "css",
+}));
+
+// Apparel shades come first in the admin picker; the original CSS catalog is
+// retained for backward compatibility with existing products.
+export const COLOR_OPTIONS = [...APPAREL_COLOR_OPTIONS, ...CSS_COLOR_OPTIONS];
+export { COLOR_FAMILIES };
 
 export const findColorOption = (value, options = COLOR_OPTIONS) => {
   const normalized = String(value || "").trim().toLowerCase();
@@ -242,8 +253,57 @@ export const colorFilterOption = (candidate, input) => {
   if (!search) return true;
   return (
     String(candidate.label || "").toLowerCase().includes(search) ||
-    String(candidate.value || "").toLowerCase().includes(search)
+    String(candidate.value || "").toLowerCase().includes(search) ||
+    String(candidate.data?.family || "").toLowerCase().includes(search)
   );
+};
+
+export const inferColorFamily = (value) => {
+  const normalized = String(value || "").trim();
+  if (!normalized) return "";
+  const exact = COLOR_OPTIONS.find(
+    (option) => option.value.toLowerCase() === normalized.toLowerCase() && option.family !== "CSS Standard"
+  );
+  if (exact) return exact.family;
+
+  if (!normalized.startsWith("#")) {
+    const key = prettyColorLabel(normalized).toLowerCase();
+    const namedFamilies = [
+      "White", "Cream", "Beige", "Yellow", "Mustard", "Orange", "Peach", "Coral",
+      "Red", "Burgundy", "Pink", "Rose", "Purple", "Lavender", "Blue", "Navy",
+      "Cyan", "Teal", "Green", "Olive", "Brown", "Grey", "Black", "Metallic",
+    ];
+    return namedFamilies.find((family) => key.includes(family.toLowerCase())) || "Other";
+  }
+
+  const [r, g, b] = hexToRgb(normalized);
+  const max = Math.max(r, g, b) / 255;
+  const min = Math.min(r, g, b) / 255;
+  const lightness = (max + min) / 2;
+  const delta = max - min;
+  const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * lightness - 1));
+  if (saturation < 0.1) return lightness > 0.92 ? "White" : lightness < 0.12 ? "Black" : "Grey";
+
+  let hue = 0;
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  if (max === rn) hue = 60 * (((gn - bn) / delta) % 6);
+  else if (max === gn) hue = 60 * ((bn - rn) / delta + 2);
+  else hue = 60 * ((rn - gn) / delta + 4);
+  if (hue < 0) hue += 360;
+
+  if (hue < 12 || hue >= 348) return lightness < 0.32 ? "Burgundy" : "Red";
+  if (hue < 28) return lightness > 0.72 ? "Peach" : lightness < 0.35 ? "Brown" : "Orange";
+  if (hue < 48) return lightness < 0.45 ? "Mustard" : "Yellow";
+  if (hue < 72) return lightness < 0.42 ? "Olive" : "Yellow";
+  if (hue < 165) return lightness < 0.38 ? "Olive" : "Green";
+  if (hue < 195) return "Teal";
+  if (hue < 215) return "Cyan";
+  if (hue < 255) return lightness < 0.32 ? "Navy" : "Blue";
+  if (hue < 285) return lightness > 0.72 ? "Lavender" : "Purple";
+  if (hue < 325) return lightness > 0.65 ? "Pink" : "Purple";
+  return lightness > 0.65 ? "Rose" : "Pink";
 };
 
 export const isValidCssColor = (value) => {

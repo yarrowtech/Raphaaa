@@ -17,7 +17,8 @@ import {
   isValidCssColor,
   prettyColorLabel,
   displayColorName,
-  nearestColorName,
+  inferColorFamily,
+  COLOR_FAMILIES,
 } from "../../utils/colorCatalog";
 import { moveArrayItem } from "../../utils/reorderArray";
 
@@ -57,7 +58,10 @@ const formatColorOptionLabel = (opt) => (
       className="w-4 h-4 rounded-full border border-gray-200 shrink-0"
       style={{ backgroundColor: opt.value }}
     />
-    <span>{opt.label}</span>
+    <span className="min-w-0">
+      <span className="block">{opt.label}</span>
+      {opt.family && <span className="block text-[10px] text-gray-400">{opt.family} · {opt.value}</span>}
+    </span>
   </div>
 );
 
@@ -70,6 +74,9 @@ const dbColorVariantsToState = (dbCVs = []) =>
     id: makeId(),
     color:     cv.color     || "",
     colorName: cv.colorName || prettyColorLabel(cv.color) || "",
+    colorFamily: cv.colorFamily || inferColorFamily(cv.color) || "",
+    supplierColorCode: cv.supplierColorCode || "",
+    pantoneCode: cv.pantoneCode || "",
     images:    (cv.images   || []).map((img) => ({ url: img.url, altText: img.altText || "" })),
     sizes:     (cv.sizes    || []).map((s) => ({
       size:         s.size         || "",
@@ -208,6 +215,9 @@ const EditProductPage = () => {
             id: makeId(),
             color:     col,
             colorName: prettyColorLabel(col),
+            colorFamily: inferColorFamily(col),
+            supplierColorCode: "",
+            pantoneCode: "",
             images:    selectedProduct.images || [],
             sizes:     [],
           };
@@ -224,6 +234,9 @@ const EditProductPage = () => {
         id: makeId(),
         color: selectedProduct.colors?.[0] || "",
         colorName: prettyColorLabel(selectedProduct.colors?.[0] || ""),
+        colorFamily: inferColorFamily(selectedProduct.colors?.[0] || ""),
+        supplierColorCode: "",
+        pantoneCode: "",
         images: selectedProduct.images || [],
         sizes: [{ size: selectedProduct.sizes?.[0] || "", sku: selectedProduct.sku || "", countInStock: selectedProduct.countInStock || "" }],
       }]);
@@ -268,7 +281,10 @@ const EditProductPage = () => {
 
   // ─── Color variant helpers ───────────────────────────────────────────────
   const addColorVariant = () =>
-    setColorVariants((p) => [...p, { id: makeId(), color: "", colorName: "", images: [], sizes: [emptySize()] }]);
+    setColorVariants((p) => [...p, {
+      id: makeId(), color: "", colorName: "", colorFamily: "",
+      supplierColorCode: "", pantoneCode: "", images: [], sizes: [emptySize()],
+    }]);
 
   const removeColorVariant = (id) =>
     setColorVariants((p) => p.filter((cv) => cv.id !== id));
@@ -283,19 +299,15 @@ const EditProductPage = () => {
       return;
     }
 
-    // Snap custom hex codes to the nearest named color so near-identical
-    // picks (e.g. #ff0000 vs #fe0000) don't create duplicate colors across
-    // products that only differ by a few shades.
-    const snapped = value.startsWith("#") ? nearestColorName(value) || value : value;
-    const existing = findColorOption(snapped, colorOptions);
-    const option = existing || createColorOption(snapped);
+    const option = createColorOption(value);
     setColorOptions((prev) =>
       prev.some((item) => item.value.toLowerCase() === option.value.toLowerCase())
         ? prev
         : [option, ...prev]
     );
     updateCV(id, "color", option.value);
-    updateCV(id, "colorName", prettyColorLabel(option.value));
+    updateCV(id, "colorName", option.label);
+    updateCV(id, "colorFamily", option.family || inferColorFamily(option.value));
   };
 
   // Per-color image upload
@@ -418,6 +430,9 @@ const EditProductPage = () => {
       .map((cv) => ({
         color:     cv.color.trim(),
         colorName: cv.colorName.trim() || prettyColorLabel(cv.color),
+        colorFamily: cv.colorFamily?.trim() || inferColorFamily(cv.color),
+        supplierColorCode: cv.supplierColorCode?.trim() || "",
+        pantoneCode: cv.pantoneCode?.trim() || "",
         images:    cv.images,
         sizes:     cv.sizes
           .map((s) => ({ size: normalizeSize(s.size), sku: s.sku.trim(), countInStock: Number(s.countInStock || 0) }))
@@ -788,6 +803,13 @@ const EditProductPage = () => {
                         onChange={(sel) => {
                           updateCV(cv.id, "color", sel?.value || "");
                           updateCV(cv.id, "colorName", sel?.label || prettyColorLabel(sel?.value || ""));
+                          updateCV(
+                            cv.id,
+                            "colorFamily",
+                            sel?.family && sel.family !== "CSS Standard"
+                              ? sel.family
+                              : inferColorFamily(sel?.value || "")
+                          );
                         }}
                         onCreateOption={(inputValue) => handleCreateColor(cv.id, inputValue)}
                         isValidNewOption={(inputValue) => isValidCssColor(inputValue)}
@@ -805,6 +827,29 @@ const EditProductPage = () => {
                       <input type="text" value={cv.colorName}
                         onChange={(e) => updateCV(cv.id, "colorName", e.target.value)}
                         placeholder="e.g. Midnight Black" className={inputCls} />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1.5">Color Family</label>
+                      <select value={cv.colorFamily || ""} onChange={(e) => updateCV(cv.id, "colorFamily", e.target.value)} className={inputCls}>
+                        <option value="">Auto-detect family</option>
+                        {COLOR_FAMILIES.map((family) => <option key={family} value={family}>{family}</option>)}
+                        <option value="Other">Other</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1.5">Supplier Color Code</label>
+                      <input type="text" value={cv.supplierColorCode || ""}
+                        onChange={(e) => updateCV(cv.id, "supplierColorCode", e.target.value)}
+                        placeholder="e.g. SUP-OLV-042" className={inputCls} />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1.5">Pantone / Production Reference</label>
+                      <input type="text" value={cv.pantoneCode || ""}
+                        onChange={(e) => updateCV(cv.id, "pantoneCode", e.target.value)}
+                        placeholder="e.g. 18-0527 TCX" className={inputCls} />
                     </div>
                   </div>
 
