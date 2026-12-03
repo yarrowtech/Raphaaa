@@ -73,6 +73,12 @@
   will-change: transform, opacity, filter;
 }
 
+.studio-letter {
+  display: inline-block;
+  white-space: pre;
+  will-change: transform;
+}
+
 .studio-script,
 .studio-intro em,
 .studio-process em,

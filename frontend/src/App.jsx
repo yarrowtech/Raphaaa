@@ -1,6 +1,7 @@
 import { useEffect, lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import UserLayout from "./components/Layout/UserLayout";
+import { CurveTransitionProvider } from "./components/Common/CurveTransition";
 const Home = lazy(() => import("./pages/Home"));
 import { Toaster } from "sonner";
 const Login = lazy(() => import("./pages/Login"));
@@ -104,6 +105,7 @@ const App = () => {
       <ToastContainer position="top-right" autoClose={2000} />
       <Toaster position="top-right" duration={2000} />
       <BrowserRouter>
+        <CurveTransitionProvider>
         <AutoLogout />
         <ScrollToTop />
         <SiteTracker />
@@ -535,6 +537,7 @@ const App = () => {
           </Route>
         </Routes>
         </Suspense>
+        </CurveTransitionProvider>
       </BrowserRouter>
     </Provider>
   );

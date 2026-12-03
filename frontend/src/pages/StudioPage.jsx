@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, Fragment } from "react";
 import { Link } from "react-router-dom";
+import { useCurveTransition } from "../components/Common/CurveTransition";
 import { HiOutlinePhotograph } from "react-icons/hi";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -16,6 +17,13 @@ import howItWorksFlower from "../../../Reference/Work of art/image-from-rawpixel
 import "./StudioPage.css";
 
 gsap.registerPlugin(ScrollTrigger);
+
+const Letters = ({ text }) =>
+  text.split("").map((char, index) => (
+    <span className="studio-letter" key={index}>
+      {char === " " ? " " : char}
+    </span>
+  ));
 
 const work = [
   { title: "Bridal Couture", tag: "Occasion", image: bridalImage },
@@ -47,6 +55,8 @@ const steps = [
 
 const StudioPage = () => {
   const heroRef = useRef(null);
+  const headingRef = useRef(null);
+  const navigateWithCurve = useCurveTransition();
   const galleryRef = useRef(null);
   const introRef = useRef(null);
   const processRef = useRef(null);
@@ -124,6 +134,46 @@ const StudioPage = () => {
       hero?.removeEventListener("pointermove", handlePointerMove);
       hero?.removeEventListener("pointerleave", handlePointerLeave);
       context.revert();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const heading = headingRef.current;
+    if (!heading || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+
+    const letters = [...heading.querySelectorAll(".studio-letter")];
+    const setters = letters.map((letter) => ({
+      y: gsap.quickTo(letter, "y", { duration: 0.5, ease: "power3.out" }),
+      rotate: gsap.quickTo(letter, "rotation", { duration: 0.5, ease: "power3.out" }),
+    }));
+
+    const AMPLITUDE = 26;
+    const SPREAD = 90;
+
+    const handlePointerMove = (event) => {
+      letters.forEach((letter, index) => {
+        const bounds = letter.getBoundingClientRect();
+        const center = bounds.left + bounds.width / 2;
+        const distance = event.clientX - center;
+        const falloff = Math.exp(-((distance / SPREAD) ** 2));
+        setters[index].y(-AMPLITUDE * falloff);
+        setters[index].rotate((distance / SPREAD) * 6 * falloff);
+      });
+    };
+
+    const handlePointerLeave = () => {
+      setters.forEach(({ y, rotate }) => {
+        y(0);
+        rotate(0);
+      });
+    };
+
+    heading.addEventListener("pointermove", handlePointerMove);
+    heading.addEventListener("pointerleave", handlePointerLeave);
+
+    return () => {
+      heading.removeEventListener("pointermove", handlePointerMove);
+      heading.removeEventListener("pointerleave", handlePointerLeave);
     };
   }, []);
 
@@ -264,16 +314,25 @@ const StudioPage = () => {
       <section className="studio-hero" ref={heroRef}>
         <img className="studio-hero-flower" src={lilyImage} alt="" aria-hidden="true" />
         <div className="studio-hero-content">
-          <h1 aria-label="Your Style Your Vision">
-            <span className="studio-heading-static">Your</span>{" "}
-            <span className="studio-heading-mask"><span className="studio-heading-word">Style</span></span>{" "}
-            <span className="studio-heading-static">Your</span>{" "}
-            <span className="studio-heading-mask"><span className="studio-heading-word">Vision</span></span>
+          <h1 aria-label="Your Style Your Vision" ref={headingRef}>
+            <span className="studio-heading-static"><Letters text="Your" /></span>{" "}
+            <span className="studio-heading-mask"><span className="studio-heading-word"><Letters text="Style" /></span></span>{" "}
+            <span className="studio-heading-static"><Letters text="Your" /></span>{" "}
+            <span className="studio-heading-mask"><span className="studio-heading-word"><Letters text="Vision" /></span></span>
           </h1>
           <div className="studio-script">perfect fit</div>
           <p>Collaborate with our fashion designers to create a<br className="studio-desktop-break" /> bespoke outfit that is uniquely yours.</p>
           <div className="studio-actions">
-            <Link to="/contact-us" className="studio-button studio-button-primary">Book a Call</Link>
+            <Link
+              to="/contact-us"
+              className="studio-button studio-button-primary"
+              onClick={(event) => {
+                event.preventDefault();
+                navigateWithCurve("/contact-us");
+              }}
+            >
+              Book a Call
+            </Link>
             <a href="#studio-work" className="studio-button studio-button-outline">Explore Work</a>
           </div>
         </div>
@@ -333,7 +392,16 @@ const StudioPage = () => {
       <h2>Let's Create Something</h2>
       <div className="studio-script studio-cta-script">Beautiful.</div>
       <p>Every great design begins with a conversation.</p>
-      <Link to="/contact-us" className="studio-button studio-button-light">Book Your Design Consultation</Link>
+      <Link
+        to="/contact-us"
+        className="studio-button studio-button-light"
+        onClick={(event) => {
+          event.preventDefault();
+          navigateWithCurve("/contact-us");
+        }}
+      >
+        Book Your Design Consultation
+      </Link>
       <div className="studio-signature">Its a Raphaa Creation</div>
     </section>
     </main>
