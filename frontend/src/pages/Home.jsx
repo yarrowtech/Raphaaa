@@ -184,9 +184,7 @@ const Home = () => {
 
       {/* ── Desktop / tablet layout (≥ 1024px) ── */}
       <div className="reference-home" style={{ background: "#faf9fb" }}>
-        <DiwaliHero
-          activeOffer={activeOffer}
-        />
+        <DiwaliHero />
 
         <LandingProductSection
           kicker=""

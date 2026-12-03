@@ -73,7 +73,8 @@ const ProductManagement = () => {
     if (sortOption === "name-desc")  return b.name.localeCompare(a.name);
     if (sortOption === "price-asc")  return a.price - b.price;
     if (sortOption === "price-desc") return b.price - a.price;
-    return 0;
+    // Default: newest products first.
+    return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
   });
 
   const totalPages    = Math.ceil(sorted.length / PRODUCTS_PER_PAGE);
@@ -176,7 +177,7 @@ const ProductManagement = () => {
             onChange={(e) => setSortOption(e.target.value)}
             className="pl-9 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-violet-400 transition appearance-none cursor-pointer"
           >
-            <option value="">Sort by</option>
+            <option value="">Newest First</option>
             <option value="name-asc">Name A → Z</option>
             <option value="name-desc">Name Z → A</option>
             <option value="price-asc">Price Low → High</option>

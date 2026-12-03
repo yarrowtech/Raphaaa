@@ -3,9 +3,6 @@ import { Link } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
 import Logo from "../../assets/logo1.png";
-import visa from "../../assets/visa.png";
-import mastercard from "../../assets/mastercard.png";
-import upi from "../../assets/upi.png";
 import {
   FaTruck, FaUndo, FaLock, FaHeadset,
   FaWhatsapp, FaPhone, FaEnvelope,
@@ -17,8 +14,6 @@ const Footer = () => {
   const [subscribe,   setSubscribe]   = useState("");
   const [loading,     setLoading]     = useState(false);
   const [contactInfo, setContactInfo] = useState(null);
-  const startYear = 2025;
-  const year = new Date().getFullYear();
   const socialLinks = getActiveSocialLinks(contactInfo);
 
   useEffect(() => {
@@ -259,85 +254,6 @@ const Footer = () => {
           </div>
 
         </div>
-      </div>
-
-      {/* ── Bottom Bar — rich sky→blue gradient ── */}
-      <div className="bg-linear-to-r from-sky-700 via-sky-800 to-blue-900 text-sky-100">
-
-        {/* Payment methods */}
-        <div className="max-w-7xl mx-auto px-4 pt-6 pb-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3 flex-wrap justify-center">
-            <span className="text-[11px] text-sky-300 uppercase tracking-widest">We Accept</span>
-            {[
-              { src: visa,       alt: "Visa" },
-              { src: mastercard, alt: "Mastercard" },
-              { src: upi,        alt: "UPI" },
-            ].map(({ src, alt }) => (
-              <div key={alt} className="bg-white rounded-md px-2 py-1 flex items-center justify-center">
-                <img src={src} alt={alt} className="h-4 object-contain" />
-              </div>
-            ))}
-            {["COD", "EMI"].map((label) => (
-              <div key={label} className="bg-sky-900/60 border border-sky-600 rounded-md px-2.5 py-1">
-                <span className="text-[10px] font-bold text-sky-200">{label}</span>
-              </div>
-            ))}
-          </div>
-          <p className="text-xs text-sky-300 text-center">🔒 256-bit SSL Encrypted · 100% Authentic Products</p>
-        </div>
-
-        {/* Legal entity */}
-        {(contactInfo?.gstin || contactInfo?.registeredAddress || contactInfo?.businessName) && (
-          <div className="max-w-7xl mx-auto px-4 py-4 border-t border-sky-700/50">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[11px] text-sky-400">
-              <div className="space-y-0.5">
-                <p className="text-sky-200 font-semibold">{contactInfo?.businessName || "Raphaaa by Citimart"}</p>
-                {contactInfo?.registeredAddress && <p>{contactInfo.registeredAddress}</p>}
-                {contactInfo?.gstin && (
-                  <p>GSTIN: <span className="font-mono text-sky-300">{contactInfo.gstin}</span></p>
-                )}
-                {contactInfo?.cin && (
-                  <p>CIN: <span className="font-mono text-sky-300">{contactInfo.cin}</span></p>
-                )}
-              </div>
-              {(contactInfo?.grievanceOfficerName || contactInfo?.grievanceOfficerEmail) && (
-                <div className="space-y-0.5">
-                  <p className="text-sky-200 font-semibold">Consumer Grievance Officer</p>
-                  {contactInfo.grievanceOfficerName && <p>{contactInfo.grievanceOfficerName}</p>}
-                  {contactInfo.grievanceOfficerEmail && (
-                    <a href={`mailto:${contactInfo.grievanceOfficerEmail}`} className="hover:text-sky-200 transition-colors">
-                      {contactInfo.grievanceOfficerEmail}
-                    </a>
-                  )}
-                  <p>Response: within {contactInfo.grievanceResponseTime || "48 hours"}</p>
-                  <p className="text-sky-600 mt-0.5">As per Consumer Protection (E-Commerce) Rules, 2020</p>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Copyright */}
-        <div className="max-w-7xl mx-auto px-4 py-4 border-t border-sky-700/50 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p className="text-xs text-sky-400">
-            &copy; {startYear === year ? startYear : `${startYear}–${year}`}{" "}
-            <span className="text-sky-200 font-semibold">Raphaaa</span>. All rights reserved.
-          </p>
-          <div className="flex items-center gap-4 text-xs text-sky-400">
-            {[
-              { to: "/privacy-policy",  label: "Privacy" },
-              { to: "/terms",           label: "Terms" },
-              { to: "/return-policy",   label: "Returns" },
-              { to: "/sitemap.xml",     label: "Sitemap" },
-            ].map(({ to, label }, i, arr) => (
-              <React.Fragment key={label}>
-                <Link to={to} className="hover:text-sky-200 transition-colors">{label}</Link>
-                {i < arr.length - 1 && <span className="text-sky-700">·</span>}
-              </React.Fragment>
-            ))}
-          </div>
-        </div>
-
       </div>
     </footer>
   );

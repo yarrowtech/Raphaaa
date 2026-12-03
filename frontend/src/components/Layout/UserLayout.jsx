@@ -27,6 +27,7 @@ const UserLayout = () => {
   const isHomePage = location.pathname === "/"
   const isStudioPage = location.pathname === "/studio"
   const isContactPage = location.pathname === "/contact-us"
+  const isAboutPage = location.pathname === "/about"
   const hideMobileFooterMenu = isCheckoutPage || isCartPage
   const hideNavbarOnMobile = isCartPage || location.pathname === "/profile" || isRecentlyViewedPage || isMyActivityPage || isSettingsPage || isUpdateProfilePage
   const hideFooterOnMobileRoutes = [
@@ -79,7 +80,7 @@ const UserLayout = () => {
               ? "hidden"
               : hideFooterOnMobileOnly
                 ? "hidden lg:block"
-                : isHomePage || isStudioPage || isContactPage
+                : isHomePage || isStudioPage || isContactPage || isAboutPage
                   // The home and studio pages render their own footer (or none).
                   ? "hidden"
                   : ""
