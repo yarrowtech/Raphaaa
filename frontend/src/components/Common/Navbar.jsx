@@ -153,6 +153,9 @@ const Navbar = () => {
             aria-current={location.pathname === "/studio" ? "page" : undefined}
           >
             Studio
+            <span className="ml-1.5 align-top rounded-full bg-[#E11B22] px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider text-white">
+              Beta
+            </span>
           </Link>
 
 
@@ -339,7 +342,7 @@ const Navbar = () => {
             {[
               { path: "/", label: "Home" },
               { path: "/collections/all", label: "Collections" },
-              { path: "/studio", label: "Studio" },
+              { path: "/studio", label: "Studio · Beta" },
               { path: "/wishlist", label: `Wishlist${wishlistCount ? ` (${wishlistCount})` : ""}` },
               { path: "/about", label: "About Us" },
               { path: "/contact-us", label: "Contact Us" },

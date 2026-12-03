@@ -280,7 +280,7 @@ const StudioPage = () => {
       </section>
 
     <section className="studio-media" aria-label="Studio showcase">
-      <img src={christmasHeroImage} alt="Hope, Faith and Charity vintage artwork" />
+      <img src={christmasHeroImage} alt="Hope, Faith and Charity vintage artwork" loading="lazy" decoding="async" />
     </section>
 
     <section className="studio-work" id="studio-work">
@@ -298,7 +298,7 @@ const StudioPage = () => {
               aria-hidden={index >= work.length ? "true" : undefined}
             >
               <div className="studio-project-image">
-                {item.image ? <img src={item.image} alt={item.title} /> : <HiOutlinePhotograph />}
+                {item.image ? <img src={item.image} alt={item.title} loading="lazy" decoding="async" /> : <HiOutlinePhotograph />}
               </div>
               <div className="studio-project-meta">
                 <h3>{item.title}</h3>
@@ -318,7 +318,7 @@ const StudioPage = () => {
       <div className="studio-step-grid">
         {steps.map((step) => (
           <article className="studio-step" key={step.number}>
-            {step.image && <img className="studio-step-image" src={step.image} alt={step.title} />}
+            {step.image && <img className="studio-step-image" src={step.image} alt={step.title} loading="lazy" decoding="async" />}
             <span className="studio-step-number">{step.number}</span>
             <div>
               <h3>{step.title}</h3>
