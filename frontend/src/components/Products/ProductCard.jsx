@@ -28,10 +28,11 @@ const ProductCard = ({ product, badge }) => {
     product?.name ||
     "Product";
 
-  const hasDiscount =
+  const hasDiscount = Boolean(
     product?.discountPrice &&
     product.discountPrice > 0 &&
-    product.discountPrice < product.price;
+    product.discountPrice < product.price
+  );
 
   const displayPrice = hasDiscount ? product.discountPrice : product.price;
 

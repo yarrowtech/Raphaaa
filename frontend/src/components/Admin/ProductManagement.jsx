@@ -80,6 +80,11 @@ const ProductManagement = () => {
   const totalPages    = Math.ceil(sorted.length / PRODUCTS_PER_PAGE);
   const currentList   = sorted.slice((currentPage - 1) * PRODUCTS_PER_PAGE, currentPage * PRODUCTS_PER_PAGE);
 
+  const PAGE_WINDOW = 10;
+  const windowStart = Math.floor((currentPage - 1) / PAGE_WINDOW) * PAGE_WINDOW + 1;
+  const windowEnd   = Math.min(windowStart + PAGE_WINDOW - 1, totalPages);
+  const pageNumbers = Array.from({ length: windowEnd - windowStart + 1 }, (_, i) => windowStart + i);
+
   const getProductImage = (p) =>
     p.colorVariants?.[0]?.images?.[0]?.url || p.images?.[0]?.url || null;
 
@@ -263,7 +268,7 @@ const ProductManagement = () => {
                       {/* Price */}
                       <td className="px-4 py-3">
                         <p className="font-bold text-gray-800">₹{(product.discountPrice || product.price)?.toLocaleString("en-IN")}</p>
-                        {product.discountPrice && product.discountPrice < product.price && (
+                        {Boolean(product.discountPrice) && product.discountPrice < product.price && (
                           <p className="text-[11px] text-gray-400 line-through">₹{product.price?.toLocaleString("en-IN")}</p>
                         )}
                       </td>
@@ -331,17 +336,17 @@ const ProductManagement = () => {
               >
                 <HiChevronLeft className="text-sm" />
               </button>
-              {Array.from({ length: totalPages }, (_, i) => (
+              {pageNumbers.map((page) => (
                 <button
-                  key={i}
-                  onClick={() => setCurrentPage(i + 1)}
+                  key={page}
+                  onClick={() => setCurrentPage(page)}
                   className={`w-8 h-8 rounded-xl text-xs font-bold transition ${
-                    currentPage === i + 1
+                    currentPage === page
                       ? "bg-violet-600 text-white shadow-sm"
                       : "border border-gray-200 text-gray-600 hover:bg-gray-100"
                   }`}
                 >
-                  {i + 1}
+                  {page}
                 </button>
               ))}
               <button

@@ -163,7 +163,7 @@ const NewArrivals = () => {
                   <span className="text-sky-700 font-bold text-base">
                     ₹{Math.floor(product.discountPrice && product.discountPrice < product.price ? product.discountPrice : product.price)}
                   </span>
-                  {product.discountPrice && product.discountPrice < product.price && (
+                  {Boolean(product.discountPrice) && product.discountPrice < product.price && (
                     <span className="text-gray-400 line-through text-xs">
                       ₹{Math.floor(product.price)}
                     </span>

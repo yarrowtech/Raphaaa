@@ -157,7 +157,7 @@ function MiniProductCard({ product, showDiscountBadge }) {
   const url = getProductUrl(product);
   const price = product?.discountPrice || product?.price;
   const originalPrice = product?.price;
-  const hasDiscount = product?.discountPrice && product.discountPrice < originalPrice;
+  const hasDiscount = Boolean(product?.discountPrice && product.discountPrice < originalPrice);
   const discountPct = hasDiscount
     ? Math.round(((originalPrice - product.discountPrice) / originalPrice) * 100)
     : 0;
