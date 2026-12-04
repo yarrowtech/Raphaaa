@@ -283,7 +283,7 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
             <img
               src={img}
               alt={product.name}
-              className={`w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04] ${outOfStock ? "opacity-60 grayscale-[30%]" : ""}`}
+              className={`w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.04] ${outOfStock ? "opacity-60 grayscale-[30%]" : ""}`}
               loading="lazy"
             />
 
@@ -454,7 +454,7 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
               src={img}
               alt={product.name}
               loading="lazy"
-              className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${outOfStock ? "opacity-60 grayscale-[30%]" : ""}`}
+              className={`w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ${outOfStock ? "opacity-60 grayscale-[30%]" : ""}`}
             />
 
             {topBadge && (

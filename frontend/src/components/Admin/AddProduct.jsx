@@ -986,7 +986,6 @@ const AddProduct = () => {
                 onColorNameChange={(name) => updateColorVariant(cv.id, "colorName", name)}
                 onColorFamilyChange={(family) => updateColorVariant(cv.id, "colorFamily", family)}
                 onSupplierColorCodeChange={(code) => updateColorVariant(cv.id, "supplierColorCode", code)}
-                onPantoneCodeChange={(code) => updateColorVariant(cv.id, "pantoneCode", code)}
                 onCreateColor={(inputValue) => handleCreateColor(cv.id, inputValue)}
                 onImageUpload={(files) => handleColorImageUpload(cv.id, files)}
                 onImageRemove={(idx) => removeColorImage(cv.id, idx)}
@@ -1042,7 +1041,7 @@ const ColorVariantCard = ({
   cv, cvIdx, totalColors, uploadingColor,
   draggedImage, colorOptions, onCreateColor,
   onColorChange, onColorNameChange, onColorFamilyChange,
-  onSupplierColorCodeChange, onPantoneCodeChange,
+  onSupplierColorCodeChange,
   onImageUpload, onImageRemove,
   onMoveImage, onDragStartImage, onDragEndImage,
   onAddSize, onRemoveSize, onSizeChange,
@@ -1114,17 +1113,10 @@ const ColorVariantCard = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1.5">Supplier Color Code</label>
-          <input type="text" value={cv.supplierColorCode || ""} onChange={(e) => onSupplierColorCodeChange(e.target.value)}
-            placeholder="e.g. SUP-OLV-042" className={inputCls} />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1.5">Pantone / Production Reference</label>
-          <input type="text" value={cv.pantoneCode || ""} onChange={(e) => onPantoneCodeChange(e.target.value)}
-            placeholder="e.g. 18-0527 TCX" className={inputCls} />
-        </div>
+      <div>
+        <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1.5">Supplier Color Code</label>
+        <input type="text" value={cv.supplierColorCode || ""} onChange={(e) => onSupplierColorCodeChange(e.target.value)}
+          placeholder="e.g. SUP-OLV-042" className={inputCls} />
       </div>
 
       {/* Photo upload */}
@@ -1191,7 +1183,11 @@ const ColorVariantCard = ({
           {cv.sizes.map((sz, idx) => (
             <div key={idx} className="grid grid-cols-3 gap-2 items-center">
               <Select
-                options={SIZE_OPTIONS}
+                options={SIZE_OPTIONS.filter(
+                  (opt) =>
+                    opt.value === normalizeSize(sz.size) ||
+                    !cv.sizes.some((s, i) => i !== idx && normalizeSize(s.size) === opt.value)
+                )}
                 value={sz.size ? { value: normalizeSize(sz.size), label: normalizeSize(sz.size) } : null}
                 onChange={(sel) => onSizeChange(idx, "size", sel?.value || "")}
                 placeholder="Size"

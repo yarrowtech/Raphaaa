@@ -70,13 +70,6 @@ const CollectionPage = () => {
       .catch(() => {});
   }, []);
 
-  const setQuickCategory = (cat) => {
-    const params = new URLSearchParams(searchParams);
-    if (params.get("category") === cat) params.delete("category");
-    else params.set("category", cat);
-    setSearchParams(params);
-  };
-
   /* ── Flash Sale (mobile-only, CSS lg:hidden controls visibility) ── */
   const [activeOffer, setActiveOffer] = useState(null);
   const [selectedPct] = useState("all");
@@ -260,10 +253,6 @@ const CollectionPage = () => {
               </label>
             </div>
           </div>
-          {categories.length > 0 && <div className="collection-picks" role="group" aria-label="Quick category filters">
-            <span>Picks:</span>
-            {categories.map(cat => <button key={cat} aria-pressed={selectedCategory === cat} onClick={() => setQuickCategory(cat)}>{cat}</button>)}
-          </div>}
         </section>
         {showFlashSale && (isOfferLive || isOfferUpcoming) && <Link to="/offers" className="collection-offer">
           <span>{activeOffer.title} · {isOfferLive ? "Ends in" : "Starts in"}</span>

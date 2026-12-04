@@ -40,6 +40,7 @@ const Home = () => {
     dispatch(
       fetchProductsByFilters({
         gender: mostWantedFilter || undefined,
+        sortBy: "newest",
         limit: 8,
       })
     );

@@ -483,6 +483,7 @@ router.get("/", async (req, res) => {
 
     // Sorting
     let sort = {};
+    const isPopularitySort = sortBy === "popularity";
     if (sortBy) {
       switch (sortBy) {
         case "priceAsc":
@@ -491,8 +492,13 @@ router.get("/", async (req, res) => {
         case "priceDesc":
           sort = { price: -1 };
           break;
+        case "newest":
+          sort = { createdAt: -1 };
+          break;
         case "popularity":
-          sort = { rating: -1 };
+          // Real sales count (see below) takes priority; rating/reviews are
+          // only a tiebreak/fallback for products with no sales yet.
+          sort = { rating: -1, numReviews: -1 };
           break;
         default:
           break;
@@ -508,7 +514,32 @@ router.get("/", async (req, res) => {
     // Fetch products
     const projection = shouldSortByTextScore ? { score: { $meta: "textScore" } } : undefined;
     const safeLimit = Math.max(0, Math.min(50, Number(limit) || 0));
-    let products = await Product.find(query, projection).sort(sort).limit(safeLimit);
+    let products = isPopularitySort
+      ? await Product.find(query, projection).sort(sort).limit(500)
+      : await Product.find(query, projection).sort(sort).limit(safeLimit);
+
+    // "Most wanted" should reflect actual sales, not just rating/recency —
+    // rank by units sold (from real orders) first, falling back to the
+    // rating-based sort above for products with no sales yet.
+    if (isPopularitySort && products.length > 0) {
+      const productIds = products.map((p) => p._id);
+      const soldCounts = await Order.aggregate([
+        { $unwind: "$orderItems" },
+        { $match: { "orderItems.productId": { $in: productIds } } },
+        {
+          $group: {
+            _id: "$orderItems.productId",
+            totalSold: { $sum: "$orderItems.quantity" },
+          },
+        },
+      ]);
+      const soldMap = new Map(soldCounts.map((s) => [String(s._id), s.totalSold]));
+      products = products
+        .map((p) => ({ product: p, totalSold: soldMap.get(String(p._id)) || 0 }))
+        .sort((a, b) => b.totalSold - a.totalSold)
+        .map((entry) => entry.product);
+      if (safeLimit > 0) products = products.slice(0, safeLimit);
+    }
 
     // Fallback: basic typo tolerance via regex if text search returns nothing.
     // This is intentionally limited to name/brand/category to avoid very wide scans.
