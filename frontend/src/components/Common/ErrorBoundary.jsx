@@ -19,11 +19,17 @@ const isStaleChunkError = (error) => {
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, reloading: false };
   }
 
-  static getDerivedStateFromError() {
-    return { hasError: true };
+  static getDerivedStateFromError(error) {
+    // For a stale-chunk error, skip the crash screen entirely — reloading
+    // is already in flight (see componentDidCatch) and there's nothing
+    // useful for the user to look at in the meantime.
+    if (isStaleChunkError(error)) {
+      return { hasError: true, reloading: true };
+    }
+    return { hasError: true, reloading: false };
   }
 
   componentDidCatch(error, info) {
@@ -42,6 +48,9 @@ class ErrorBoundary extends React.Component {
   }
 
   render() {
+    if (this.state.reloading) {
+      return null;
+    }
     if (this.state.hasError) {
       return (
         <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center" }}>
