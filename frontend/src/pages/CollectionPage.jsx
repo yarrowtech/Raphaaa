@@ -11,6 +11,7 @@ import { fetchProductsByFilters } from "../redux/slices/productsSlice";
 import axios from "axios";
 import { Helmet } from "react-helmet-async";
 import { cachedGet } from "../utils/httpCache";
+import { prettyColorLabel } from "../utils/colorCatalog";
 
 const SORT_OPTIONS = [
   { value: "",           label: "Recommended"         },
@@ -265,9 +266,12 @@ const CollectionPage = () => {
           </aside>
           <section className="collection-results" aria-label="Products" aria-busy={loading}>
             {activeChips.length > 0 && <div className="collection-applied">
-              {activeChips.map(([key, value]) => <button key={key} onClick={() => removeChip(key)} aria-label={`Remove ${FILTER_LABEL[key] || key}: ${value}`}>
-                {FILTER_LABEL[key] || key}: {value}<HiX />
-              </button>)}
+              {activeChips.map(([key, value]) => {
+                const displayValue = key === "color" ? prettyColorLabel(value.split(",")[0]) : value;
+                return <button key={key} onClick={() => removeChip(key)} aria-label={`Remove ${FILTER_LABEL[key] || key}: ${displayValue}`}>
+                  {FILTER_LABEL[key] || key}: {displayValue}<HiX />
+                </button>;
+              })}
               <button className="clear-filters" onClick={clearAll}>Clear all</button>
             </div>}
             <ProductGrid products={flashProducts} loading={loading} error={error} variant="editorial" wide={wideView} />

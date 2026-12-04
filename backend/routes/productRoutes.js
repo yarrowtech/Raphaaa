@@ -459,7 +459,7 @@ router.get("/", async (req, res) => {
     }
 
     if (color) {
-      query.colors = { $in: [color] };
+      query.colors = { $in: String(color).split(",") };
     }
     if (colorFamily) {
       query.colorFamilies = { $in: String(colorFamily).split(",") };
@@ -634,7 +634,7 @@ router.get("/facets", async (req, res) => {
       match.sizes = { $in: String(size).split(",") };
     }
     if (color) {
-      match.colors = { $in: [String(color)] };
+      match.colors = { $in: String(color).split(",") };
     }
     if (colorFamily) {
       match.colorFamilies = { $in: String(colorFamily).split(",") };

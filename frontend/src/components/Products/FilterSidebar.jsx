@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
-import { HiChevronDown, HiChevronUp, HiX, HiSearch } from "react-icons/hi";
+import { HiChevronDown, HiChevronUp, HiX } from "react-icons/hi";
 import { MdFilterList } from "react-icons/md";
 import { prettyColorLabel } from "../../utils/colorCatalog";
 
@@ -49,19 +49,19 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [filters, setFilters] = useState({
-    category: "", gender: "", color: "", colorFamily: "", brand: [],
+    category: "", gender: "", color: "", colorFamily: "",
     size: [], material: [], minPrice: MIN_BOUND, maxPrice: MAX_BOUND,
   });
   const [priceRange, setPriceRange] = useState([MIN_BOUND, MAX_BOUND]);
   const [open, setOpen] = useState({
-    category: true, brand: true, gender: true, colorFamily: true, color: true, size: true, material: false, price: true,
+    category: true, gender: true, colorFamily: true, color: true, size: true, material: false, price: true,
   });
   const priceDebounceTimer = useRef(null);
-  const [brandSearch, setBrandSearch] = useState("");
   const [showAllColors, setShowAllColors] = useState(false);
+  const [showAllCategories, setShowAllCategories] = useState(false);
 
   // Real per-option counts under the current filter context — GET /api/products/facets
-  const [facets, setFacets] = useState({ brands: [], categories: [], sizes: [], colors: [], colorFamilies: [] });
+  const [facets, setFacets] = useState({ categories: [], sizes: [], colors: [], colorFamilies: [] });
 
   const SIZES = facets.sizes.length ? facets.sizes.map(item => item._id) : ["XS", "S", "M", "L", "XL", "XXL", "3XL"];
 
@@ -75,7 +75,6 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
       gender:   p.gender   || "",
       color:    p.color    || "",
       colorFamily: p.colorFamily || "",
-      brand:    p.brand    ? p.brand.split(",")    : [],
       size:     p.size     ? p.size.split(",")     : [],
       material: p.material ? p.material.split(",") : [],
       minPrice: isNaN(min) ? MIN_BOUND : min,
@@ -99,7 +98,6 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
     if (p.colorFamily) params.set("colorFamily", p.colorFamily);
     if (p.size) params.set("size", p.size);
     if (p.material) params.set("material", p.material);
-    if (p.brand) params.set("brand", p.brand);
     if (p.minPrice) params.set("minPrice", p.minPrice);
     if (p.maxPrice) params.set("maxPrice", p.maxPrice);
     if (p.search) params.set("search", p.search);
@@ -110,7 +108,6 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
       .then((data) => {
         if (data?.success) {
           setFacets({
-            brands:     data.brands     || [],
             categories: data.categories || [],
             sizes:      data.sizes      || [],
             colors:     data.colors     || [],
@@ -212,9 +209,8 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
   /* active filter chips for display */
   const chips = [
     ...(filters.category ? [{ key: "category", label: filters.category }] : []),
-    ...filters.brand.map((b) => ({ key: "brand", label: b })),
     ...(filters.gender   ? [{ key: "gender",   label: filters.gender   }] : []),
-    ...(filters.color    ? [{ key: "color",    label: prettyColorLabel(filters.color) }] : []),
+    ...(filters.color    ? [{ key: "color",    label: prettyColorLabel(filters.color.split(",")[0]) }] : []),
     ...(filters.colorFamily ? [{ key: "colorFamily", label: filters.colorFamily }] : []),
     ...filters.size.map((s) => ({ key: "size",     label: s })),
     ...filters.material.map((m) => ({ key: "material", label: m })),
@@ -222,10 +218,6 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
       ? [{ key: "price", label: `₹${filters.minPrice.toLocaleString()} – ₹${filters.maxPrice.toLocaleString()}` }]
       : []),
   ];
-
-  const visibleBrands = facets.brands.filter((b) =>
-    !brandSearch || String(b._id).toLowerCase().includes(brandSearch.toLowerCase())
-  );
 
   return (
     <div className="flex flex-col h-full bg-[#FAFAFA] lg:bg-transparent" style={jakarta}>
@@ -276,9 +268,7 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
                 {label}
                 <button
                   onClick={() =>
-                    key === "brand"
-                      ? set("brand", label, "checkbox")
-                      : key === "size"
+                    key === "size"
                       ? set("size", label, "checkbox")
                       : key === "material"
                       ? set("material", label, "checkbox")
@@ -300,31 +290,52 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
         {/* Category */}
         {categories.length > 0 && (
           <FilterSection open={open} setOpen={setOpen} id="category" label="Categories" count={filters.category ? 1 : 0}>
-            <div className="space-y-0.5">
-              {categories.map((c) => {
-                const active = (filters.category || (collectionSlug !== "all" ? collectionSlug : ""))?.toLowerCase() === c.toLowerCase();
-                const cnt = countFor(facets.categories, c);
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => set("category", c)}
-                    aria-pressed={active}
-                    className={`w-full flex items-center justify-between px-2 py-2 rounded text-sm transition-all ${
-                      active
-                        ? "bg-[#F5F5F6] text-[#111111] font-semibold"
-                        : "text-[#444748] hover:bg-[#FAFAFA] hover:text-[#111111]"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 text-xs"><span aria-hidden="true" className={`w-4 h-4 border rounded-[2px] grid place-items-center ${active ? "bg-black text-white border-black" : "border-[#D4D5D9]"}`}>{active ? "✓" : ""}</span><span className="capitalize">{c}</span></span>
-                    <span className="flex items-center gap-1.5">
-                      <span className="text-[11px] text-[#94969F]">({cnt})</span>
-                      {active && <span className="w-2 h-2 rounded-full bg-[#E11B22] shrink-0" />}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            {(() => {
+              const COLLAPSED_COUNT = 8;
+              const visibleCategories = showAllCategories
+                ? categories
+                : categories.slice(0, COLLAPSED_COUNT);
+              const hiddenCount = categories.length - COLLAPSED_COUNT;
+
+              return (
+                <>
+                  <div className="space-y-0.5">
+                    {visibleCategories.map((c) => {
+                      const active = (filters.category || (collectionSlug !== "all" ? collectionSlug : ""))?.toLowerCase() === c.toLowerCase();
+                      const cnt = countFor(facets.categories, c);
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => set("category", c)}
+                          aria-pressed={active}
+                          className={`w-full flex items-center justify-between px-2 py-2 rounded text-sm transition-all ${
+                            active
+                              ? "bg-[#F5F5F6] text-[#111111] font-semibold"
+                              : "text-[#444748] hover:bg-[#FAFAFA] hover:text-[#111111]"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 text-xs"><span aria-hidden="true" className={`w-4 h-4 border rounded-[2px] grid place-items-center ${active ? "bg-black text-white border-black" : "border-[#D4D5D9]"}`}>{active ? "✓" : ""}</span><span className="capitalize">{c}</span></span>
+                          <span className="flex items-center gap-1.5">
+                            <span className="text-[11px] text-[#94969F]">({cnt})</span>
+                            {active && <span className="w-2 h-2 rounded-full bg-[#E11B22] shrink-0" />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {hiddenCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllCategories((prev) => !prev)}
+                      className="mt-1.5 text-[12px] font-semibold text-[#111111] underline hover:no-underline"
+                    >
+                      {showAllCategories ? "Show less" : `+${hiddenCount} more categories`}
+                    </button>
+                  )}
+                </>
+              );
+            })()}
           </FilterSection>
         )}
 
@@ -391,56 +402,6 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
         </FilterSection>
 
 
-        {/* Brand */}
-        {facets.brands.length > 0 && (
-          <FilterSection open={open} setOpen={setOpen} id="brand" label="Brands" count={filters.brand.length}>
-            <div className="relative mb-2">
-              <HiSearch className="absolute left-2 top-2 text-[#94969F] text-[14px]" />
-              <input
-                type="text"
-                value={brandSearch}
-                onChange={(e) => setBrandSearch(e.target.value)}
-                placeholder="Search brands..."
-                className="w-full bg-[#F5F5F6] pl-7 pr-2 py-1.5 rounded text-sm outline-none text-[#111111] placeholder:text-[#94969F]"
-              />
-            </div>
-            <div className="space-y-0.5 max-h-44 overflow-y-auto pr-1">
-              {visibleBrands.length === 0 && (
-                <p className="text-xs text-[#94969F] py-1">No brands match "{brandSearch}"</p>
-              )}
-              {visibleBrands.map(({ _id: b, count }) => {
-                const active = filters.brand.includes(b);
-                return (
-                  <label
-                    key={b}
-                    className="flex items-center justify-between cursor-pointer group px-2 py-1.5 rounded hover:bg-[#FAFAFA]"
-                  >
-                    <span className="flex items-center gap-2">
-                      <span className={`w-4 h-4 rounded-[2px] border flex items-center justify-center shrink-0 transition-all ${
-                        active ? "bg-[#E11B22] border-[#E11B22]" : "border-[#D4D5D9]"
-                      }`}>
-                        {active && (
-                          <svg className="w-2.5 h-2.5" viewBox="0 0 10 10" fill="none">
-                            <path d="M1.5 5l2.5 2.5 4.5-4.5" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                          </svg>
-                        )}
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={active}
-                        onChange={() => set("brand", b, "checkbox")}
-                        className="sr-only"
-                      />
-                      <span className={`text-sm ${active ? "text-[#111111] font-semibold" : "text-[#444748]"}`}>{b}</span>
-                    </span>
-                    <span className="text-[11px] text-[#94969F]">({count})</span>
-                  </label>
-                );
-              })}
-            </div>
-          </FilterSection>
-        )}
-
         {/* Gender */}
         {genders.length > 0 && (
           <FilterSection open={open} setOpen={setOpen} id="gender" label="Gender" count={filters.gender ? 1 : 0}>
@@ -491,27 +452,47 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
           </FilterSection>
         )}
 
-        {/* Exact shade — retained for existing products and precise filtering. */}
+        {/* Colors — distinct hex shades are grouped under one display name
+            (e.g. several near-black hexes all show once as "Black"). */}
         {facets.colors.length > 0 && (
-          <FilterSection open={open} setOpen={setOpen} id="color" label="Exact Shades" count={filters.color ? 1 : 0}>
+          <FilterSection open={open} setOpen={setOpen} id="color" label="Colors" count={filters.color ? 1 : 0}>
             {(() => {
+              const groupsByLabel = new Map();
+              facets.colors.forEach(({ _id: color, count }) => {
+                const label = prettyColorLabel(color);
+                const existing = groupsByLabel.get(label);
+                if (existing) {
+                  existing.count += count;
+                  existing.hexes.push(color);
+                  if (count > existing.topCount) {
+                    existing.swatch = color;
+                    existing.topCount = count;
+                  }
+                } else {
+                  groupsByLabel.set(label, { label, count, swatch: color, topCount: count, hexes: [color] });
+                }
+              });
+              const groupedColors = [...groupsByLabel.values()].sort((a, b) => b.count - a.count);
+
               const COLLAPSED_COUNT = 8;
               const visibleColors = showAllColors
-                ? facets.colors
-                : facets.colors.slice(0, COLLAPSED_COUNT);
-              const hiddenCount = facets.colors.length - COLLAPSED_COUNT;
+                ? groupedColors
+                : groupedColors.slice(0, COLLAPSED_COUNT);
+              const hiddenCount = groupedColors.length - COLLAPSED_COUNT;
+
+              const selectedHexes = filters.color ? filters.color.split(",") : [];
 
               return (
                 <>
                   <div className="flex flex-col gap-1">
-                    {visibleColors.map(({ _id: color, count }) => {
-                      const active = filters.color === color;
-                      const label = prettyColorLabel(color);
+                    {visibleColors.map(({ label, count, swatch, hexes }) => {
+                      const groupValue = hexes.join(",");
+                      const active = selectedHexes.length > 0 && hexes.every((h) => selectedHexes.includes(h));
                       return (
                         <button
-                          key={color}
+                          key={label}
                           type="button"
-                          onClick={() => set("color", color)}
+                          onClick={() => set("color", groupValue)}
                           className={`flex items-center gap-2 px-1.5 py-1.5 rounded transition-all ${
                             active ? "bg-[#F5F5F6]" : "hover:bg-[#FAFAFA]"
                           }`}
@@ -528,9 +509,9 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
                           <span
                             className="w-4 h-4 rounded-full shrink-0"
                             style={{
-                              backgroundColor: color,
+                              backgroundColor: swatch,
                               filter: "saturate(1.6) brightness(1.1)",
-                              border: /^(white|#fff(fff)?)$/i.test(color.trim()) ? "0.01px solid #D4D5D9" : "none",
+                              border: /^(white|#fff(fff)?)$/i.test(swatch.trim()) ? "0.01px solid #D4D5D9" : "none",
                             }}
                           />
                           <span className={`text-[12px] truncate ${active ? "text-[#111111] font-bold" : "text-[#444748]"}`}>

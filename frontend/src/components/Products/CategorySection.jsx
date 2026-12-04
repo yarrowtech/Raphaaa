@@ -4,6 +4,7 @@ import Tshirt  from "../../assets/t-shirt.webp";
 import women   from "../../assets/women.webp";
 import casual  from "../../assets/casual.webp";
 import classic from "../../assets/classic.webp";
+import jeans   from "../../assets/jeans.png";
 import axios from "axios";
 
 const CATEGORIES = [
@@ -35,7 +36,51 @@ const CATEGORIES = [
     slug:    "jackets",
     accent:  "from-slate-600 to-gray-800",
   },
+  {
+    name:    "Jeans",
+    tag:     "Denim Edit",
+    image:   jeans,
+    slug:    "search=jeans",
+    accent:  "from-indigo-600 to-violet-700",
+  },
+  {
+    name:    "Shirts",
+    tag:     "Men · Formal",
+    image:   classic,
+    slug:    "search=shirt&gender=Men",
+    accent:  "from-emerald-600 to-teal-700",
+  },
+  {
+    name:    "Dresses",
+    tag:     "Women · Festive",
+    image:   women,
+    slug:    "search=dress&gender=Women",
+    accent:  "from-fuchsia-500 to-pink-600",
+  },
+  {
+    name:    "Kids",
+    tag:     "Little Ones",
+    image:   casual,
+    slug:    "gender=Kids",
+    accent:  "from-lime-500 to-green-600",
+  },
+  {
+    name:    "Ethnic Wear",
+    tag:     "Traditional Styles",
+    image:   women,
+    slug:    "search=kurti",
+    accent:  "from-orange-500 to-red-600",
+  },
+  {
+    name:    "Oversized",
+    tag:     "Streetwear Fits",
+    image:   Tshirt,
+    slug:    "search=oversized",
+    accent:  "from-gray-700 to-black",
+  },
 ];
+
+const INITIAL_VISIBLE = 4;
 
 /* ── Skeleton ── */
 const Skeleton = () => (
@@ -45,6 +90,9 @@ const Skeleton = () => (
 const CategorySection = () => {
   const [collabActive, setCollabActive] = useState(false);
   const [ready,        setReady]        = useState(false);
+  const [showAll,      setShowAll]      = useState(false);
+
+  const visibleCategories = showAll ? CATEGORIES : CATEGORIES.slice(0, INITIAL_VISIBLE);
 
   useEffect(() => {
     axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`)
@@ -83,7 +131,7 @@ const CategorySection = () => {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 md:gap-4">
         {!ready
           ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} />)
-          : CATEGORIES.map((cat) => (
+          : visibleCategories.map((cat) => (
               <Link
                 key={cat.slug}
                 to={`/collections/all?${cat.slug}`}
@@ -133,6 +181,24 @@ const CategorySection = () => {
             ))
         }
       </div>
+
+      {ready && CATEGORIES.length > INITIAL_VISIBLE && (
+        <div className="mt-5 flex justify-center">
+          <button
+            type="button"
+            onClick={() => setShowAll((v) => !v)}
+            className="text-xs font-bold text-sky-600 hover:text-blue-700 flex items-center gap-1.5 transition group"
+          >
+            {showAll ? "Show Less" : "View More Categories"}
+            <svg
+              className={`w-3.5 h-3.5 transition-transform ${showAll ? "rotate-180" : "group-hover:translate-y-0.5"}`}
+              fill="none" stroke="currentColor" viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7"/>
+            </svg>
+          </button>
+        </div>
+      )}
 
       {/* ── Bottom strip — gender quick links ── */}
       <div className="mt-6 flex items-center justify-center gap-3 flex-wrap">
