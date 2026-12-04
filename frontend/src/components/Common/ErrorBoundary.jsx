@@ -1,5 +1,20 @@
 import React from "react";
 
+// After a new deploy, a browser tab left open (or one with a stale cached
+// index.html) still points at the old bundle's chunk hashes — those files
+// are gone from the live deployment, so the dynamic import 404s and the
+// host's SPA fallback serves index.html instead (wrong MIME type). Recover
+// automatically with a single hard reload rather than showing a crash page.
+const isStaleChunkError = (error) => {
+  const message = String(error?.message || "");
+  return (
+    /error loading dynamically imported module/i.test(message) ||
+    /Failed to fetch dynamically imported module/i.test(message) ||
+    /Importing a module script failed/i.test(message) ||
+    /ChunkLoadError/i.test(error?.name || "")
+  );
+};
+
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -12,6 +27,17 @@ class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, info) {
     console.error("Unhandled UI error:", error, info);
+
+    if (isStaleChunkError(error)) {
+      const reloadKey = "stale-chunk-reload-at";
+      const lastReload = Number(sessionStorage.getItem(reloadKey) || 0);
+      // Only auto-reload once per minute to avoid a loop if the deploy is
+      // genuinely broken.
+      if (Date.now() - lastReload > 60_000) {
+        sessionStorage.setItem(reloadKey, String(Date.now()));
+        window.location.reload();
+      }
+    }
   }
 
   render() {
