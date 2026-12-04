@@ -11,7 +11,9 @@ const AdminAboutSettings = () => {
   useEffect(() => {
     const fetchAbout = async () => {
       try {
-        const { data } = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/settings/about`);
+        const { data } = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/settings/about`, {
+          headers: { Authorization: `Bearer ${localStorage.getItem("userToken")}` },
+        });
         setContent(data.content || "");
       } catch (error) {
         console.error("Failed to fetch About Us content");
@@ -25,7 +27,9 @@ const AdminAboutSettings = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await axios.put(`${import.meta.env.VITE_BACKEND_URL}/api/settings/about`, { content });
+      await axios.put(`${import.meta.env.VITE_BACKEND_URL}/api/settings/about`, { content }, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("userToken")}` },
+      });
       toast.success("About Us updated successfully!");
     } catch (error) {
       console.error("Failed to update About Us content");

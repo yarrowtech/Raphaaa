@@ -47,7 +47,7 @@ const About = () => {
         >
           The story behind{" "}
           <em
-            style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontStyle: "italic", fontWeight: 400 }}
+            style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontStyle: "italic", fontWeight: 400, color: "#7DD3FC" }}
           >
             Raphaaa
           </em>
