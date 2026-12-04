@@ -11,6 +11,7 @@ const isStaleChunkError = (error) => {
     /error loading dynamically imported module/i.test(message) ||
     /Failed to fetch dynamically imported module/i.test(message) ||
     /Importing a module script failed/i.test(message) ||
+    /Unable to preload CSS for/i.test(message) ||
     /ChunkLoadError/i.test(error?.name || "")
   );
 };
