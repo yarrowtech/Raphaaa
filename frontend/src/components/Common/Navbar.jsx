@@ -8,6 +8,7 @@ import { IoIosClose } from "react-icons/io";
 import { useDispatch, useSelector } from "react-redux";
 import { logout } from "../../redux/slices/authSlice";
 import axios from "axios";
+import { gsap } from "gsap";
 import { GiTreasureMap } from "react-icons/gi"; // example icon
 import useSmartLoader from "../../hooks/useSmartLoader";
 import { toast } from "sonner";
@@ -28,6 +29,66 @@ const Navbar = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const [collabActive, setCollabActive] = useState(false);
+
+  /* ── Gender nav hover dropdowns (Men / Women / Kids → categories) ── */
+  const [openGender, setOpenGender] = useState(null);
+  const [genderCategories, setGenderCategories] = useState({});
+  const genderDropdownRefs = useRef({});
+  const genderCloseTimer = useRef(null);
+  const categoriesFetchedFor = useRef(new Set());
+
+  const fetchGenderCategories = (gender) => {
+    if (categoriesFetchedFor.current.has(gender)) return;
+    categoriesFetchedFor.current.add(gender);
+    axios
+      .get(`${import.meta.env.VITE_BACKEND_URL}/api/products/facets?gender=${gender}`)
+      .then(({ data }) => {
+        const cats = Array.isArray(data?.categories)
+          ? [...data.categories].sort((a, b) => b.count - a.count).slice(0, 10)
+          : [];
+        setGenderCategories((prev) => ({ ...prev, [gender]: cats }));
+      })
+      .catch(() => {
+        categoriesFetchedFor.current.delete(gender);
+      });
+  };
+
+  const openGenderDropdown = (gender) => {
+    clearTimeout(genderCloseTimer.current);
+    fetchGenderCategories(gender);
+    setOpenGender(gender);
+  };
+
+  const scheduleCloseGenderDropdown = () => {
+    clearTimeout(genderCloseTimer.current);
+    genderCloseTimer.current = setTimeout(() => setOpenGender(null), 150);
+  };
+
+  useEffect(() => {
+    ["Men", "Women", "Kids"].forEach((gender) => {
+      const el = genderDropdownRefs.current[gender];
+      if (!el) return;
+      gsap.killTweensOf(el);
+      if (openGender === gender) {
+        gsap.set(el, { pointerEvents: "auto" });
+        gsap.fromTo(
+          el,
+          { autoAlpha: 0, y: -10 },
+          { autoAlpha: 1, y: 0, duration: 0.32, ease: "power3.out" }
+        );
+      } else {
+        gsap.to(el, {
+          autoAlpha: 0,
+          y: -10,
+          duration: 0.2,
+          ease: "power2.in",
+          onComplete: () => gsap.set(el, { pointerEvents: "none" }),
+        });
+      }
+    });
+  }, [openGender]);
+
+  useEffect(() => () => clearTimeout(genderCloseTimer.current), []);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -146,7 +207,53 @@ const Navbar = () => {
             </Link>
           )}
           {["Men", "Women", "Kids"].map(gender => (
-            <Link key={gender} to={`/collections/all?gender=${gender}`} aria-current={new URLSearchParams(location.search).get("gender") === gender ? "page" : undefined}>{gender}</Link>
+            <div
+              key={gender}
+              className="relative"
+              onMouseEnter={() => openGenderDropdown(gender)}
+              onMouseLeave={scheduleCloseGenderDropdown}
+            >
+              <Link
+                to={`/collections/all?gender=${gender}`}
+                aria-current={new URLSearchParams(location.search).get("gender") === gender ? "page" : undefined}
+                aria-expanded={openGender === gender}
+              >
+                {gender}
+              </Link>
+
+              <div
+                ref={(el) => { genderDropdownRefs.current[gender] = el; }}
+                onMouseEnter={() => openGenderDropdown(gender)}
+                onMouseLeave={scheduleCloseGenderDropdown}
+                className="absolute left-1/2 -translate-x-1/2 top-full pt-3 z-50"
+                style={{ opacity: 0, pointerEvents: "none" }}
+              >
+                <div className="min-w-[220px] bg-white rounded-xl shadow-xl border border-gray-100 py-2 px-1.5">
+                  {genderCategories[gender]?.length ? (
+                    genderCategories[gender].map(({ _id: category, count }) => (
+                      <Link
+                        key={category}
+                        to={`/collections/all?gender=${gender}&category=${encodeURIComponent(category)}`}
+                        className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-[13px] font-semibold text-gray-700 hover:bg-sky-50 hover:text-sky-700 transition-colors"
+                      >
+                        <span className="truncate">{category}</span>
+                        <span className="text-[11px] font-normal text-gray-400">{count}</span>
+                      </Link>
+                    ))
+                  ) : (
+                    <div className="px-3 py-2 text-[13px] text-gray-400">Loading…</div>
+                  )}
+                  <div className="border-t border-gray-100 mt-1 pt-1">
+                    <Link
+                      to={`/collections/all?gender=${gender}`}
+                      className="block px-3 py-2 rounded-lg text-[13px] font-bold text-sky-600 hover:bg-sky-50 transition-colors"
+                    >
+                      View All {gender}
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </div>
           ))}
           <Link
             to="/studio"

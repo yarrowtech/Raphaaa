@@ -181,7 +181,7 @@ const Hero = () => {
       <section className="w-full">
         <div
           className="w-full bg-gray-100 animate-pulse"
-          style={{ height: "min(58vw, 640px)", minHeight: "320px" }}
+          style={{ height: "clamp(380px, 75vw, 640px)" }}
         />
       </section>
     );
@@ -191,7 +191,10 @@ const Hero = () => {
     <section className="w-full">
 
       {/* ── MAIN CAROUSEL ── */}
-      <div className="relative w-full" style={{ height: "min(58vw, 640px)", minHeight: "320px" }}>
+      <div
+        className="relative w-full"
+        style={{ height: "clamp(380px, 75vw, 640px)" }}
+      >
         <Swiper
           loop
           autoplay={{ delay: 4500, disableOnInteraction: false }}
@@ -265,13 +268,13 @@ const Hero = () => {
           ))}
         </Swiper>
 
-        {/* Arrow buttons */}
-        <button className="hero-prev absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 sm:w-11 sm:h-11 bg-white/20 hover:bg-white/40 backdrop-blur-md border border-white/30 rounded-full flex items-center justify-center text-white transition-all">
+        {/* Arrow buttons — hidden on touch/mobile widths, swipe handles navigation there */}
+        <button className="hero-prev hidden sm:flex absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 sm:w-11 sm:h-11 bg-white/20 hover:bg-white/40 backdrop-blur-md border border-white/30 rounded-full items-center justify-center text-white transition-all">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 19l-7-7 7-7" />
           </svg>
         </button>
-        <button className="hero-next absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 sm:w-11 sm:h-11 bg-white/20 hover:bg-white/40 backdrop-blur-md border border-white/30 rounded-full flex items-center justify-center text-white transition-all">
+        <button className="hero-next hidden sm:flex absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 sm:w-11 sm:h-11 bg-white/20 hover:bg-white/40 backdrop-blur-md border border-white/30 rounded-full items-center justify-center text-white transition-all">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 5l7 7-7 7" />
           </svg>
