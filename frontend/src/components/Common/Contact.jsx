@@ -13,30 +13,9 @@ const Contact = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [contactInfo, setContactInfo] = useState(null);
-  const [availableHeight, setAvailableHeight] = useState(null);
   const buttonRef = useRef(null);
   const checkRef = useRef(null);
-
-  useEffect(() => {
-    const updateHeight = () => {
-      const header = document.querySelector("header");
-      const headerHeight = header ? header.getBoundingClientRect().height : 0;
-      setAvailableHeight(window.innerHeight - headerHeight);
-    };
-    updateHeight();
-    window.addEventListener("resize", updateHeight);
-
-    const { overflow: htmlOverflow } = document.documentElement.style;
-    const { overflow: bodyOverflow } = document.body.style;
-    document.documentElement.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      window.removeEventListener("resize", updateHeight);
-      document.documentElement.style.overflow = htmlOverflow;
-      document.body.style.overflow = bodyOverflow;
-    };
-  }, []);
+  const wavesRef = useRef(null);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -127,74 +106,145 @@ const Contact = () => {
     return () => clearTimeout(timeout);
   }, [showSuccess]);
 
+  useEffect(() => {
+    const waves = wavesRef.current;
+    if (!waves || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return undefined;
+    }
+
+    const paths = Array.from(waves.querySelectorAll("path"));
+    const context = gsap.context(() => {
+      paths.forEach((path, index) => {
+        const length = path.getTotalLength();
+
+        gsap.fromTo(
+          path,
+          { strokeDasharray: length, strokeDashoffset: length },
+          {
+            strokeDashoffset: 0,
+            duration: 1.8 + index * 0.2,
+            delay: index * 0.12,
+            ease: "power2.out",
+            onComplete: () => {
+              gsap.set(path, { strokeDasharray: "none", strokeDashoffset: 0 });
+            },
+          }
+        );
+
+        gsap.to(path, {
+          attr: { d: path.dataset.animateTo },
+          duration: 4.8 + index * 0.65,
+          delay: 2.6 + index * 0.18,
+          ease: "sine.inOut",
+          repeat: -1,
+          yoyo: true,
+        });
+      });
+    }, waves);
+
+    return () => context.revert();
+  }, []);
+
   const fieldClass =
-    "peer w-full border-0 border-b border-black/20 bg-transparent px-0 py-1.5 text-[26px] text-black placeholder-transparent focus:outline-none focus:border-[#ff0a0a] transition-colors";
+    "peer w-full border-0 border-b border-black/20 bg-transparent px-0 pb-3 pt-2 text-lg sm:text-xl text-black placeholder-transparent outline-none transition-colors focus:border-[#ff0a0a]";
   const labelClass =
-    "pointer-events-none absolute left-0 top-1.5 text-black/45 text-[26px] transition-all duration-150 peer-focus:-top-3 peer-focus:text-sm peer-focus:text-[#ff0a0a] peer-not-placeholder-shown:-top-3 peer-not-placeholder-shown:text-sm peer-not-placeholder-shown:text-black/45";
+    "pointer-events-none absolute left-0 top-2 text-lg text-black/45 transition-all duration-150 peer-focus:-top-3 peer-focus:text-xs peer-focus:uppercase peer-focus:tracking-[0.12em] peer-focus:text-[#ff0a0a] peer-not-placeholder-shown:-top-3 peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:uppercase peer-not-placeholder-shown:tracking-[0.12em] peer-not-placeholder-shown:text-black/45";
 
   return (
     <div
-      className="w-full overflow-hidden bg-white text-[#0b0b0b] flex flex-col"
-      style={{
-        fontFamily: "Arial, Helvetica, sans-serif",
-        height: availableHeight != null ? `${availableHeight}px` : "100vh",
-      }}
+      className="relative w-full overflow-hidden bg-[#ffffff] text-[#0b0b0b]"
+      style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
     >
-      {/* Hero */}
-      <section className="w-full px-6 md:px-16 pt-3 md:pt-5 pb-2 md:pb-3">
-        <p className="uppercase tracking-[0.25em] text-base text-[#ff0a0a] font-semibold mb-1">
-          Contact
-        </p>
-        <h1
-          className="font-medium leading-[0.92] -tracking-[0.03em]"
-          style={{ fontSize: "clamp(48px, 8vw, 150px)" }}
-        >
-          Let's start a{" "}
-          <em
-            style={{ fontFamily: "Georgia, 'Times New Roman', serif", fontStyle: "italic", fontWeight: 400 }}
-          >
-            conversation
-          </em>
-        </h1>
-        <p className="mt-2 max-w-2xl text-xl md:text-2xl italic text-black/70 leading-snug font-family-Times New-Roman">
-          Questions about an order, a custom design, or just want to say hello?
-          Send us a message and our team will get back to you shortly.
-        </p>
-      </section>
+      <svg
+        ref={wavesRef}
+        className="pointer-events-none absolute inset-0 z-0 h-full w-full"
+        viewBox="0 0 1200 900"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M -80 1010 C 210 950, 175 650, 500 675 C 790 700, 1030 170, 1320 20"
+          data-animate-to="M -80 1010 C 260 875, 145 710, 520 635 C 835 572, 1060 230, 1320 20"
+          fill="none"
+          stroke="#7DD3FC"
+          strokeWidth="3"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+          opacity="0.12"
+        />
+        <path
+          d="M -80 1045 C 225 980, 190 685, 515 710 C 805 735, 900 280, 1280 -70"
+          data-animate-to="M -80 1045 C 275 910, 160 745, 535 670 C 850 607, 935 350, 1280 -70"
+          fill="none"
+          stroke="#FF0000"
+          strokeWidth="4"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+          opacity="0.22"
+        />
+        <path
+          d="M -80 1080 C 240 1015, 205 720, 530 745 C 820 770, 915 315, 1280 -35"
+          data-animate-to="M -80 1080 C 290 945, 175 780, 550 705 C 865 642, 950 385, 1280 -35"
+          fill="none"
+          stroke="#7DD3FC"
+          strokeWidth="3"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+          opacity="0.12"
+        />
+      </svg>
 
-      {/* Body */}
-      <section className="w-full px-6 md:px-16 pb-3 md:pb-4 flex-1 min-h-0 flex items-center">
-        <div className="w-full grid md:grid-cols-5 gap-x-14 gap-y-3 border-t border-black/10 pt-3 md:pt-4">
-          {/* Left: info */}
-          <div className="md:col-span-2 flex flex-col gap-3 overflow-hidden">
+      <section className="relative z-10 mx-auto flex min-h-[calc(100dvh-96px)] w-full max-w-[1600px] items-center px-5 py-10 sm:px-8 sm:py-14 lg:px-12 xl:px-20">
+        <div className="grid w-full gap-12 lg:grid-cols-2 lg:gap-0">
+          {/* Left: hero + info */}
+          <div className="flex flex-col justify-center lg:pr-12 xl:pr-20">
             <div>
-              <h2 className="text-base uppercase tracking-[0.2em] text-black/45 mb-2">Reach Us</h2>
-              <div className="flex flex-col gap-2">
+              <p className="mb-4 text-sm font-semibold uppercase tracking-[0.28em] text-[#ff0a0a] sm:text-base">
+                Contact
+              </p>
+              <h1
+                className="max-w-[720px] text-[clamp(3rem,6vw,6.5rem)] font-medium leading-[0.92] tracking-[-0.055em]"
+              >
+                Let's start a
+                <em className="block font-normal text-[#7DD3FC]" style={{ fontFamily: "Instrument Serif, 'Times New Roman', serif" }}>
+                  conversation
+                </em>
+              </h1>
+              <p className="mt-7 max-w-xl text-base leading-relaxed text-black/60 sm:text-lg">
+                Questions about an order, a custom design, or just want to say hello?
+                Send us a message and our team will get back to you shortly.
+              </p>
+            </div>
+
+            <div className="mt-9 border-t border-black/10 pt-7 sm:mt-12">
+              <h2 className="mb-5 text-xs font-semibold uppercase tracking-[0.22em] text-black/40">Reach Us</h2>
+              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                 <div>
-                  <p className="text-sm uppercase tracking-wide text-black/40 mb-0.5">Email</p>
-                  <p className="text-2xl font-medium">
+                  <p className="mb-1 text-xs uppercase tracking-[0.14em] text-black/40">Email</p>
+                  <p className="break-words text-base font-medium sm:text-lg">
                     {contactInfo?.showGmail ? contactInfo.gmail : "Hidden"}
                   </p>
                 </div>
+
                 <div>
-                  <p className="text-sm uppercase tracking-wide text-black/40 mb-0.5">Phone</p>
-                  <p className="text-2xl font-medium">
-                    {contactInfo?.showPhone ? contactInfo.phone : "Hidden"}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm uppercase tracking-wide text-black/40 mb-0.5">Response Time</p>
-                  <p className="text-2xl font-medium">Within 24–48 hours</p>
+                  <p className="mb-1 text-xs uppercase tracking-[0.14em] text-black/40">Response Time</p>
+                  <p className="text-base font-medium sm:text-lg">Within 24–48 hours</p>
                 </div>
               </div>
             </div>
-
-
           </div>
 
           {/* Right: form */}
-          <form onSubmit={handleSubmit} className="md:col-span-3 flex flex-col gap-3">
-            <div className="grid sm:grid-cols-2 gap-x-8 gap-y-3">
+          <form
+            onSubmit={handleSubmit}
+            className="flex flex-col justify-center gap-9 border-t border-black/10 pt-10 lg:border-l lg:border-t-0 lg:pl-12 lg:pt-0 xl:pl-20"
+          >
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-[#ff0a0a]">Message us</p>
+              <h2 className="text-3xl font-medium tracking-[-0.03em] sm:text-4xl">Send us a message</h2>
+            </div>
+
+            <div className="grid gap-x-8 gap-y-9 sm:grid-cols-2">
               <div className="relative">
                 <input
                   type="text"
@@ -247,17 +297,17 @@ const Contact = () => {
               <label className={labelClass}>Your Message</label>
             </div>
 
-            <div className="flex items-center gap-6 mt-1">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
               <button
                 ref={buttonRef}
                 type="submit"
                 disabled={isSubmitting}
-                className={`min-w-[220px] min-h-[58px] px-8 rounded-full font-medium text-xl transition-colors duration-200 flex items-center justify-center gap-2
+                className={`flex min-h-[58px] w-full items-center justify-center gap-2 rounded-full px-8 text-lg font-medium transition-all duration-200 sm:w-auto sm:min-w-[220px]
                   ${isSubmitting
-                    ? "bg-black/30 text-white cursor-not-allowed"
+                    ? "bg-black/50 text-white cursor-not-allowed"
                     : showSuccess
                       ? "text-white"
-                      : "bg-[#ff0a0a] text-white hover:-translate-y-0.5"}`}
+                      : "bg-[#7DD3FC] text-white hover:-translate-y-0.5"}`}
               >
                 {showSuccess ? (
                   <>

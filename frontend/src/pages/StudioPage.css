@@ -166,6 +166,7 @@
 .studio-wardrobe {
   display: inline-block;
   transform-origin: center bottom;
+  color: var(--studio-red);
   will-change: transform, opacity, filter;
 }
 

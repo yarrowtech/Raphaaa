@@ -273,7 +273,7 @@ const StudioPage = () => {
         rotationX: 0,
         scale: 1,
         filter: "blur(0px)",
-        color: "#0b0b0b",
+        color: "#ff0a0a",
         duration: 1.35,
         ease: "back.out(1.7)",
         scrollTrigger: {

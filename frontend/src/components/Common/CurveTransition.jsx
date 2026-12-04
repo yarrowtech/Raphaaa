@@ -87,7 +87,7 @@ export const CurveTransitionProvider = ({ children }) => {
         preserveAspectRatio="none"
         aria-hidden="true"
       >
-        <path ref={pathRef} fill="#ff0a0a" />
+        <path ref={pathRef} fill="#7DD3FC" />
       </svg>
     </CurveTransitionContext.Provider>
   );
