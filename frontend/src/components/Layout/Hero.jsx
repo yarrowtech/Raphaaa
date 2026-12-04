@@ -116,7 +116,11 @@ const offerToSlide = (offer) => ({
 
 const Hero = () => {
   const [collabActive, setCollabActive] = useState(false);
-  const [slides, setSlides] = useState(DEFAULT_SLIDES);
+  // Don't show the hardcoded default slides up front — wait for the
+  // admin-managed slides to resolve so the old placeholder hero never
+  // flashes before the real one, even for a moment.
+  const [slides, setSlides] = useState([]);
+  const [slidesReady, setSlidesReady] = useState(false);
   const [offerSlides, setOfferSlides] = useState([]);
 
   useEffect(() => {
@@ -143,9 +147,12 @@ const Hero = () => {
             position:    s.contentPosition || "bottom",
             overlay:     getOverlayClass(s),
           })));
+        } else {
+          setSlides(DEFAULT_SLIDES);
         }
       })
-      .catch(() => {}); // silently fall back to DEFAULT_SLIDES
+      .catch(() => setSlides(DEFAULT_SLIDES))
+      .finally(() => setSlidesReady(true));
 
     // Offers created from /admin/create-offers — shown as extra hero slides
     // while they're live. Coupons (couponCode set) are excluded.
@@ -168,6 +175,17 @@ const Hero = () => {
   const displaySlides = offerSlides.length > 0 ? [...offerSlides, ...slides] : slides;
 
   if (collabActive) return null;
+
+  if (!slidesReady) {
+    return (
+      <section className="w-full">
+        <div
+          className="w-full bg-gray-100 animate-pulse"
+          style={{ height: "min(58vw, 640px)", minHeight: "320px" }}
+        />
+      </section>
+    );
+  }
 
   return (
     <section className="w-full">
