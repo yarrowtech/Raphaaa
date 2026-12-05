@@ -22,6 +22,9 @@ const Home = () => {
   );
 
   const [activeOffer, setActiveOffer] = useState(null);
+  const [offerDismissed, setOfferDismissed] = useState(
+    () => sessionStorage.getItem("homeOfferDismissed") === "true"
+  );
   const [collabActive, setCollabActive] = useState(null);
   const [wishlistItems, setWishlistItems] = useState([]);
 
@@ -184,15 +187,27 @@ const Home = () => {
 
       {/* ── Desktop / tablet layout (≥ 1024px) ── */}
       <div className="reference-home" style={{ background: "#faf9fb" }}>
-        {activeOffer && (
-          <Link
-            to="/offers"
-            className="flex items-center justify-center text-center text-white text-sm font-semibold"
+        {activeOffer && !offerDismissed && (
+          <div
+            className="relative flex items-center justify-center text-center text-white text-sm font-semibold"
             style={{ height: "40px", background: "#111111" }}
           >
-            {activeOffer.title || "Limited time offer"}
-            {activeOffer.offerPercentage > 0 ? ` — ${activeOffer.offerPercentage}% OFF` : ""}
-          </Link>
+            <Link to="/offers" className="px-8">
+              {activeOffer.title || "Limited time offer"}
+              {activeOffer.offerPercentage > 0 ? ` — ${activeOffer.offerPercentage}% OFF` : ""}
+            </Link>
+            <button
+              type="button"
+              aria-label="Dismiss offer banner"
+              onClick={() => {
+                sessionStorage.setItem("homeOfferDismissed", "true");
+                setOfferDismissed(true);
+              }}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-white/70 hover:text-white"
+            >
+              ✕
+            </button>
+          </div>
         )}
 
         <HomeBanner />
@@ -256,7 +271,7 @@ const Home = () => {
               className="inline-flex items-center font-bold"
               style={{ height: "54px", padding: "0 24px", background: "#ffffff", color: "#111111", border: "1px solid #D4D5D9", borderRadius: "4px", fontSize: "15px", fontWeight: 700 }}
             >
-              Launch fit finder
+              Find My Fit
             </button>
           </div>
         </div>

@@ -601,11 +601,18 @@ const Login = () => {
                       ref={canvasRef}
                       width={140}
                       height={44}
+                      role="img"
+                      aria-label={
+                        captchaQuestion.a !== undefined
+                          ? `Captcha: what is ${captchaQuestion.a} plus ${captchaQuestion.b}?`
+                          : "Captcha image"
+                      }
                       style={{ borderRadius: 8, border: "1px solid #D8CEC2", background: "#f4f4f5" }}
                     />
                     <button
                       type="button"
                       onClick={refreshCaptcha}
+                      aria-label="Refresh captcha"
                       style={{
                         width: 40,
                         height: 40,
@@ -628,6 +635,7 @@ const Login = () => {
                     value={captchaAnswer}
                     onChange={(e) => setCaptchaAnswer(e.target.value)}
                     placeholder="Answer"
+                    aria-label="Captcha answer"
                     style={{
                       flex: 1,
                       height: 44,
@@ -660,6 +668,7 @@ const Login = () => {
 
               <button
                 type="submit"
+                disabled={loading}
                 style={{
                   height: 52,
                   border: 0,
@@ -671,7 +680,7 @@ const Login = () => {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  cursor: "pointer",
+                  cursor: loading ? "not-allowed" : "pointer",
                   background: "#7DD3FC",
                   opacity: loading ? 0.6 : 1,
                 }}

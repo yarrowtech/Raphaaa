@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
 import { FaEye, FaEyeSlash } from "react-icons/fa"; // 👁️ icons added
@@ -19,6 +19,8 @@ const ResetPasswordUser = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (form.password.length < 6)
+      return toast.error("Password must be at least 6 characters");
     if (form.password !== form.confirmPassword)
       return toast.error("Passwords do not match");
 
@@ -38,14 +40,23 @@ const ResetPasswordUser = () => {
   };
 
   return (
-    <div className="h-[75vh] flex justify-center items-center p-6">
-      <form onSubmit={handleSubmit} className="p-8 rounded-lg max-w-md w-full relative">
-        <h2 className="text-3xl font-bold text-gray-800 mb-6 text-center">
+    <div
+      className="h-[75vh] flex justify-center items-center p-6"
+      style={{ background: "#F6F1EA", fontFamily: "Manrope, sans-serif" }}
+    >
+      <form
+        onSubmit={handleSubmit}
+        className="p-8 rounded-2xl max-w-md w-full relative bg-white shadow-sm"
+      >
+        <h2
+          className="text-3xl font-bold mb-6 text-center"
+          style={{ color: "#1C1A17" }}
+        >
           Reset Password
         </h2>
 
         {/* Password field with eye toggle */}
-        <div className="relative mb-4">
+        <div className="relative mb-1">
           <input
             type={showPassword ? "text" : "password"}
             name="password"
@@ -63,6 +74,9 @@ const ResetPasswordUser = () => {
             {showPassword ? <FaEyeSlash /> : <FaEye />}
           </button>
         </div>
+        <p className="text-xs mb-4" style={{ color: "#6E645B" }}>
+          At least 6 characters
+        </p>
 
         {/* Confirm Password field with eye toggle */}
         <div className="relative mb-6">
@@ -93,6 +107,11 @@ const ResetPasswordUser = () => {
         >
           {loading ? "Resetting..." : "Reset Password"}
         </button>
+        <p className="text-sm text-center mt-5" style={{ color: "#6E645B" }}>
+          <Link to="/login" style={{ color: "#1C1A17", fontWeight: 600 }}>
+            Back to login
+          </Link>
+        </p>
       </form>
     </div>
   );

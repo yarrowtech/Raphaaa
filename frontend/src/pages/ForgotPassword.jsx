@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import axios from "axios";
 
@@ -26,11 +27,23 @@ const ForgotPassword = () => {
   };
 
   return (
-    <div className="h-[75vh] flex justify-center items-center p-6">
-      <form onSubmit={handleSubmit} className="p-8 rounded-lg max-w-md w-full">
-        <h2 className="text-3xl font-bold text-gray-800 mb-6 text-center">
+    <div
+      className="h-[75vh] flex justify-center items-center p-6"
+      style={{ background: "#F6F1EA", fontFamily: "Manrope, sans-serif" }}
+    >
+      <form
+        onSubmit={handleSubmit}
+        className="p-8 rounded-2xl max-w-md w-full bg-white shadow-sm"
+      >
+        <h2
+          className="text-3xl font-bold mb-2 text-center"
+          style={{ color: "#1C1A17" }}
+        >
           Forgot Password
         </h2>
+        <p className="text-sm mb-6 text-center" style={{ color: "#6E645B" }}>
+          Enter your registered email and we'll send you a reset link.
+        </p>
         <input
           type="email"
           value={email}
@@ -48,6 +61,11 @@ const ForgotPassword = () => {
         >
           {loading ? "Sending..." : "Send Reset Link"}
         </button>
+        <p className="text-sm text-center mt-5" style={{ color: "#6E645B" }}>
+          <Link to="/login" style={{ color: "#1C1A17", fontWeight: 600 }}>
+            Back to login
+          </Link>
+        </p>
       </form>
     </div>
   );
