@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
+import { Helmet } from "react-helmet-async";
 import { Link } from "react-router-dom";
 import { BsLightningCharge } from "react-icons/bs";
 import { FiClock, FiArrowRight } from "react-icons/fi";
@@ -105,6 +106,10 @@ const OffersShowcase = () => {
 
   return (
     <div className="min-h-screen bg-linear-to-b from-sky-50 via-white to-sky-50/30">
+      <Helmet>
+        <title>Offers & Deals | Raphaaa</title>
+        <meta name="description" content="Browse live offers and limited-time deals on Raphaaa streetwear and lifestyle collections." />
+      </Helmet>
 
       {/* ── Page Header ───────────────────────────────────────── */}
       <div className="relative overflow-hidden bg-linear-to-r from-sky-500 via-sky-600 to-blue-700">

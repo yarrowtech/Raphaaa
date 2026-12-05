@@ -155,9 +155,6 @@
 @media (prefers-reduced-motion: reduce) {
   .reference-home *, .reference-collection * { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 }
-.festive-garland { display: block; width: 100%; object-fit: fill; }
-.festive-garland-top { height: 110px; }
-.festive-garland-bottom { height: 80px; }
 .collection-footer .landing-footer-grid { grid-template-columns: repeat(5,minmax(0,1fr)) !important; }
 .collection-footer .footer-brand { display: none; }
 .collection-footer .landing-footer-grid > :last-child { grid-column: span 2; }
@@ -169,23 +166,4 @@
 @media (max-width: 767px) {
   .collection-footer .landing-footer-grid { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
   .collection-footer .footer-shop { grid-column: auto; }
-  .festive-garland-top { height: auto; min-width: 740px; }
-  .festive-garland-bottom { height: 56px; min-width: 740px; }
-}
-
-/* Diwali hero decorations */
-.diwali-hero .rp-bulb { animation: diwaliTwinkle 1.8s ease-in-out infinite; }
-@keyframes diwaliTwinkle { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
-.diwali-hero .rp-flame { animation: diwaliFlame 1.2s ease-in-out infinite; }
-@keyframes diwaliFlame { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15, .9); } }
-.diwali-hero .rp-ember { animation: diwaliEmber 5s linear infinite; }
-@keyframes diwaliEmber { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-160px); opacity: 0; } }
-.diwali-hero .rp-burst { animation: diwaliBurst 3.2s ease-out infinite; }
-@keyframes diwaliBurst { 0% { transform: scale(.3); opacity: 0; } 15% { opacity: 1; } 70% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.15); opacity: 0; } }
-.diwali-hero .rp-sway { animation: diwaliSway 5s ease-in-out infinite; }
-@keyframes diwaliSway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2.5deg); } }
-.diwali-diya-strip .rp-flame { animation: diwaliFlame 1.2s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .diwali-hero .rp-bulb, .diwali-hero .rp-flame, .diwali-hero .rp-ember, .diwali-hero .rp-burst, .diwali-hero .rp-sway,
-  .diwali-diya-strip .rp-flame { animation: none; }
 }

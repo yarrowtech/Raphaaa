@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Helmet } from "react-helmet-async";
 import { loginUser, googleLoginSuccess } from "../redux/slices/authSlice";
 import { useDispatch, useSelector } from "react-redux";
 import { mergecart } from "../redux/slices/cartSlice";
@@ -233,6 +234,10 @@ const Login = () => {
 
   // ---- NEW DESIGN FOLLOWS ----
   return (
+    <>
+    <Helmet>
+      <title>Login | Raphaaa</title>
+    </Helmet>
     <div className="flex h-[80vh]" style={{ fontFamily: "Manrope, sans-serif", background: "#F6F1EA" }}>
       <div
         className="w-full md:w-full flex flex-col justify-center items-center p-6 sm:p-12"
@@ -756,6 +761,7 @@ const Login = () => {
         </form>
       </div>
     </div>
+    </>
   );
 };
 

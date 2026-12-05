@@ -95,6 +95,10 @@ router.get("/delivery/check", async (req, res) => {
     });
   }
 
+  const cacheKey = `delivery:${pincode}:${cod}:${weight || ""}`;
+  const cached = await getJson("delivery-check", cacheKey);
+  if (cached) return res.json(cached);
+
   try {
     const sr = await checkDeliveryServiceability({
       deliveryPostcode: pincode,
@@ -116,7 +120,7 @@ router.get("/delivery/check", async (req, res) => {
       // Non-blocking fallback: location is optional
     }
 
-    return res.json({
+    const responseBody = {
       success: true,
       isDeliverable: sr.serviceable,
       message: sr.serviceable
@@ -131,7 +135,9 @@ router.get("/delivery/check", async (req, res) => {
       availableCouriers: sr.availableCouriers,
       pickupPostcode: sr.pickupPostcode,
       deliveryPostcode: sr.deliveryPostcode,
-    });
+    };
+    setJson("delivery-check", cacheKey, responseBody, 600).catch(() => {});
+    return res.json(responseBody);
   } catch (error) {
     console.error("Delivery check error:", error?.response?.data || error.message);
     const msg = String(error?.message || "");
@@ -513,7 +519,8 @@ router.get("/", async (req, res) => {
 
     // Fetch products
     const projection = shouldSortByTextScore ? { score: { $meta: "textScore" } } : undefined;
-    const safeLimit = Math.max(0, Math.min(50, Number(limit) || 0));
+    const DEFAULT_LIMIT = 24;
+    const safeLimit = Math.max(1, Math.min(50, Number(limit) || DEFAULT_LIMIT));
     let products = isPopularitySort
       ? await Product.find(query, projection).sort(sort).limit(500)
       : await Product.find(query, projection).sort(sort).limit(safeLimit);
@@ -1122,6 +1129,16 @@ router.post("/:productId/reviews", protect, async (req, res) => {
     const { rating, comment, image } = req.body;
     const { productId } = req.params;
 
+    const numericRating = Number(rating);
+    if (!Number.isFinite(numericRating) || numericRating < 1 || numericRating > 5) {
+      return res.status(400).json({ message: "Rating must be a number between 1 and 5" });
+    }
+
+    const product = await Product.findById(productId).select("_id");
+    if (!product) {
+      return res.status(404).json({ message: "Product not found" });
+    }
+
     // Prevent duplicate reviews by the same user (optional)
     const existingReview = await Review.findOne({
       product: productId,
@@ -1137,7 +1154,7 @@ router.post("/:productId/reviews", protect, async (req, res) => {
     const review = new Review({
       product: productId,
       user: req.user._id,
-      rating,
+      rating: numericRating,
       comment,
       image,
     });
@@ -1153,6 +1170,8 @@ router.post("/:productId/reviews", protect, async (req, res) => {
       numReviews: allReviews.length,
       rating: avgRating,
     });
+
+    deleteByPrefix("products").catch(() => {});
 
     res.status(201).json({ message: "Review submitted", review });
   } catch (err) {

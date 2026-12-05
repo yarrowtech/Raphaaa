@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
+import { Helmet } from "react-helmet-async";
 import { FaArrowRight } from "react-icons/fa";
 import { motion } from "framer-motion";
 // import ProductGrid from "../components/Products/ProductGrid";
@@ -66,7 +67,12 @@ const ExclusiveDrop = () => {
   }, [flippedCard]);
 
   return (
-    // <section className="container mx-auto px-4 py-14">
+    <>
+    <Helmet>
+      <title>Exclusive Drops | Raphaaa</title>
+      <meta name="description" content="Shop limited-edition exclusive drops from Raphaaa before they sell out." />
+    </Helmet>
+    {/* <section className="container mx-auto px-4 py-14"> */}
     <motion.section
       initial={{ x: "100%", opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
@@ -189,6 +195,7 @@ const ExclusiveDrop = () => {
       </div>
     {/* </section> */}
     </motion.section>
+    </>
   );
 };
 

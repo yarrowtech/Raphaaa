@@ -1283,8 +1283,10 @@ router.post("/refund/:paymentId", protect, async (req, res) => {
 router.post("/webhook", async (req, res) => {
   try {
     const webhookSignature = req.headers["x-razorpay-signature"];
-    const webhookBody = JSON.stringify(req.body);
-    
+    // Verify against the exact raw bytes Razorpay signed — re-serializing
+    // the already-parsed req.body is not guaranteed to match byte-for-byte.
+    const webhookBody = req.rawBody ? req.rawBody.toString("utf8") : JSON.stringify(req.body);
+
     const expectedSignature = crypto
       .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET)
       .update(webhookBody)

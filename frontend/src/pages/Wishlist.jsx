@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Helmet } from "react-helmet-async";
 import { useDispatch, useSelector } from "react-redux";
 import axios from "axios";
 import { toast } from "sonner";
@@ -148,6 +149,10 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
   }
 
   return (
+    <>
+    <Helmet>
+      <title>My Wishlist | Raphaaa</title>
+    </Helmet>
     <div className="min-h-screen md:bg-linear-to-b md:from-sky-50 md:via-white md:to-sky-50/30 pb-24 md:pb-10">
       <div className="md:max-w-6xl md:mx-auto md:px-4 md:sm:px-6 md:py-8">
         {showBackBar && (
@@ -396,6 +401,7 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
 
       </div>
     </div>
+    </>
   );
 };
 

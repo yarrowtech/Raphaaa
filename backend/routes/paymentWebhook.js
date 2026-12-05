@@ -37,6 +37,13 @@ router.post("/", async (req, res) => {
       const order = await Order.findById(paymentDoc.orderId);
       if (!order) return res.status(404).json({ error: "Order not found" });
 
+      // Razorpay can redeliver the same webhook event on retry — if this
+      // order was already marked paid, stock has already been decremented,
+      // so bail out here instead of double-decrementing it.
+      if (order.isPaid) {
+        return res.json({ received: true });
+      }
+
       order.isPaid = true;
       order.paidAt = new Date();
       order.paymentStatus = "paid";

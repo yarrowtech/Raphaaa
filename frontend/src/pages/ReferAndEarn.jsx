@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
+import { Helmet } from "react-helmet-async";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { FiCopy, FiShare2 } from "react-icons/fi";
@@ -54,6 +55,11 @@ export default function ReferAndEarn() {
   );
 
   return (
+    <>
+    <Helmet>
+      <title>Refer & Earn | Raphaaa</title>
+      <meta name="description" content="Invite friends to Raphaaa and earn wallet rewards on their first order." />
+    </Helmet>
     <div className="min-h-screen py-10 px-4">
       <div className="max-w-2xl mx-auto space-y-6">
 
@@ -171,5 +177,6 @@ export default function ReferAndEarn() {
         </p>
       </div>
     </div>
+    </>
   );
 }

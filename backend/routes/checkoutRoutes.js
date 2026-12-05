@@ -146,7 +146,19 @@ router.post("/:id/finalize", protect, async(req, res) => {
         if (!checkout) {
             return res.status(404).json({ message: "Checkout session not found" });
         }
-        if(checkout.isPaid && !checkout.isFinalized) {
+
+        // Atomically claim the finalize step so two concurrent requests for the
+        // same checkout can't both pass the isPaid/isFinalized check below and
+        // create duplicate orders.
+        const claimed = checkout.isPaid && !checkout.isFinalized
+            ? await Checkout.findOneAndUpdate(
+                { _id: checkout._id, isPaid: true, isFinalized: false },
+                { $set: { isFinalized: true, finalizedAt: Date.now() } },
+                { new: false }
+              )
+            : null;
+
+        if (claimed) {
             // create final order based on the checkout details
             const finalOrder = await Order.create({
                 user: checkout.user,
@@ -179,11 +191,6 @@ router.post("/:id/finalize", protect, async(req, res) => {
                 note: `Redeemed for order ${finalOrder.orderId}`,
               });
             }
-
-            // mark the checkout as finalized
-            checkout.isFinalized = true;
-            checkout.finalizedAt = Date.now();
-            await checkout.save();
 
             // Delete the cart associated with the user
             await Cart.findOneAndDelete({ user: checkout.user });

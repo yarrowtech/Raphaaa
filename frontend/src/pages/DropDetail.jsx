@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import ProductGrid from "../components/Products/ProductGrid";
 import axios from "axios";
 import { toast } from "sonner";
+import { Helmet } from "react-helmet-async";
 
 const DropDetail = () => {
   const { slug } = useParams();
@@ -50,6 +51,10 @@ const DropDetail = () => {
 
   return (
   <>
+    <Helmet>
+      <title>{collabTitle || `${footballer} Drop`} | Raphaaa</title>
+      <meta name="description" content={`Shop the ${footballer} exclusive collection drop on Raphaaa.`} />
+    </Helmet>
     {/* Drop Overview */}
     <section className="py-20 px-4 lg:px-0">
       <div className="container mx-auto flex flex-col-reverse lg:flex-row items-center bg-white/70 backdrop-blur-md rounded-3xl shadow-xl hover:shadow-2xl overflow-hidden border border-gray-100 transition-all duration-500">

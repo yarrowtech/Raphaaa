@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Helmet } from "react-helmet-async";
 import { registerUser, googleLoginSuccess } from "../redux/slices/authSlice";
 import { useDispatch, useSelector } from "react-redux";
 import { mergecart } from "../redux/slices/cartSlice";
@@ -133,6 +134,10 @@ const Register = () => {
 
   // Render
   return (
+    <>
+    <Helmet>
+      <title>Create Account | Raphaaa</title>
+    </Helmet>
     <div className="flex h-[80vh]">
       <div className="w-full md:w-full flex flex-col justify-center items-center p-6 sm:p-12">
         {!otpMode ? (
@@ -343,6 +348,7 @@ const Register = () => {
         )}
       </div>
     </div>
+    </>
   );
 };
 

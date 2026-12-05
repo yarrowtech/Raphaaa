@@ -114,7 +114,11 @@ const corsConfig = {
 };
 
 const app = express();
-app.use(express.json());
+// Keep the raw request bytes around (via `verify`) so webhook signature checks
+// (Razorpay signs the raw body, not a re-serialized JSON.stringify) can use
+// the exact bytes the sender signed instead of a potentially-different
+// re-serialization of the already-parsed body.
+app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
 app.use(requestTracing);
 app.options(/(.*)/, cors(corsConfig)); // handle ALL preflight requests (Express 5 regex syntax)
 app.use(cors(corsConfig));

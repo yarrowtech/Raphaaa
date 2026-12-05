@@ -4,10 +4,9 @@ import { fetchProductsByFilters } from "../redux/slices/productsSlice";
 import axios from "axios";
 import { Helmet } from "react-helmet-async";
 import FitFinder from "../components/Products/FitFinder";
-import DiwaliHero from "../components/Layout/DiwaliHero";
+import HomeBanner from "../components/Layout/HomeBanner";
 import LandingProductSection from "../components/Products/LandingProductSection";
 import LandingFooter from "../components/Layout/LandingFooter";
-import DiwaliDiyaStrip from "../components/Layout/DiwaliDiyaStrip";
 import { toast } from "sonner";
 import { useNavigate, Link } from "react-router-dom";
 
@@ -185,7 +184,18 @@ const Home = () => {
 
       {/* ── Desktop / tablet layout (≥ 1024px) ── */}
       <div className="reference-home" style={{ background: "#faf9fb" }}>
-        <DiwaliHero />
+        {activeOffer && (
+          <Link
+            to="/offers"
+            className="flex items-center justify-center text-center text-white text-sm font-semibold"
+            style={{ height: "40px", background: "#111111" }}
+          >
+            {activeOffer.title || "Limited time offer"}
+            {activeOffer.offerPercentage > 0 ? ` — ${activeOffer.offerPercentage}% OFF` : ""}
+          </Link>
+        )}
+
+        <HomeBanner />
 
         <LandingProductSection
           kicker=""
@@ -256,7 +266,6 @@ const Home = () => {
         </React.Suspense>
 
         <LandingFooter />
-        <DiwaliDiyaStrip />
         <FitFinder open={fitOpen} onClose={() => setFitOpen(false)} />
       </div>
     </>
