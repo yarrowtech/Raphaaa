@@ -155,6 +155,7 @@ const CollectionPage = () => {
 
     dispatch(
       fetchProductsByFilters({
+        limit: 1000,
         ...(categoryFromSlug && !queryParams.category
           ? { category: categoryFromSlug }
           : {}),

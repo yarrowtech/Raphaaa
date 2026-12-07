@@ -520,7 +520,7 @@ router.get("/", async (req, res) => {
     // Fetch products
     const projection = shouldSortByTextScore ? { score: { $meta: "textScore" } } : undefined;
     const DEFAULT_LIMIT = 24;
-    const safeLimit = Math.max(1, Math.min(50, Number(limit) || DEFAULT_LIMIT));
+    const safeLimit = Math.max(1, Math.min(1000, Number(limit) || DEFAULT_LIMIT));
     let products = isPopularitySort
       ? await Product.find(query, projection).sort(sort).limit(500)
       : await Product.find(query, projection).sort(sort).limit(safeLimit);

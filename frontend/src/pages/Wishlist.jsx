@@ -4,11 +4,58 @@ import { Helmet } from "react-helmet-async";
 import { useDispatch, useSelector } from "react-redux";
 import axios from "axios";
 import { toast } from "sonner";
-import { FaHeart, FaTrash, FaCartPlus, FaChevronRight } from "react-icons/fa";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Heart,
+  PackageOpen,
+  ShoppingBag,
+  Trash2,
+} from "lucide-react";
 import { addToCart } from "../redux/slices/cartSlice";
 
+const getProductUrl = (item) => {
+  const slug = item?.name
+    ? item.name.toLowerCase().trim().replace(/\s+/g, "-")
+    : String(item?._id || "");
+  const sku = item?.skuCode || item?.sku || item?._id;
+  return `/product/${slug}/p/${encodeURIComponent(String(sku || ""))}`;
+};
+
+const getProductImage = (item) =>
+  item?.colorVariants?.[0]?.images?.[0]?.url ||
+  item?.images?.[0]?.url ||
+  "/placeholder.png";
+
+const getDefaultCartSelection = (item) => {
+  const colorVariant = item?.colorVariants?.[0];
+  const sizeVariant = colorVariant?.sizes?.find((entry) => entry?.countInStock !== 0)
+    || colorVariant?.sizes?.[0];
+
+  return {
+    color: colorVariant?.color || colorVariant?.colorName || "",
+    size: sizeVariant?.size || "",
+    sku: sizeVariant?.sku || item?.skuCode || item?.sku || item?._id,
+  };
+};
+
+const formatPrice = (value) =>
+  Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+
+const WishlistSkeleton = () => (
+  <div className="grid grid-cols-2 gap-x-2.5 gap-y-8 sm:gap-x-4 md:grid-cols-3 lg:grid-cols-4">
+    {Array.from({ length: 8 }).map((_, index) => (
+      <div key={index} className="animate-pulse">
+        <div className="aspect-4/5 rounded-md bg-[#f2f2f2]" />
+        <div className="mt-3 h-3 w-20 rounded bg-[#ededed]" />
+        <div className="mt-2 h-4 w-4/5 rounded bg-[#ededed]" />
+        <div className="mt-3 h-9 rounded bg-[#ededed]" />
+      </div>
+    ))}
+  </div>
+);
+
 const Wishlist = ({ embedded = false, onBack = null }) => {
-  void embedded;
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
@@ -18,26 +65,12 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
   const [removingId, setRemovingId] = useState(null);
   const [addingId, setAddingId] = useState(null);
 
-  const getProductUrl = (item) => {
-    const slug = item?.name
-      ? item.name.toLowerCase().trim().replace(/\s+/g, "-")
-      : String(item?._id || "");
-    const sku = item?.skuCode || item?.sku || item?._id;
-    return `/product/${slug}/p/${encodeURIComponent(String(sku || ""))}`;
-  };
-
-  const getDefaultCartSelection = (item) => {
-    const colorVariant = item?.colorVariants?.[0];
-    const sizeVariant = colorVariant?.sizes?.[0];
-    return {
-      color: colorVariant?.color || colorVariant?.colorName || "",
-      size: sizeVariant?.size || "",
-      sku: sizeVariant?.sku || item?.skuCode || item?.sku || item?._id,
-    };
-  };
-
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+
     const fetchWishlist = async () => {
       try {
         setLoading(true);
@@ -47,11 +80,12 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
         );
         setWishlistItems(Array.isArray(data) ? data : []);
       } catch {
-        toast.error("Failed to load wishlist");
+        toast.error("We couldn't load your wishlist. Please try again.");
       } finally {
         setLoading(false);
       }
     };
+
     fetchWishlist();
   }, [user]);
 
@@ -61,10 +95,11 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
       await axios.delete(`${import.meta.env.VITE_BACKEND_URL}/api/wishlist/remove/${id}`, {
         headers: { Authorization: `Bearer ${localStorage.getItem("userToken")}` },
       });
-      setWishlistItems((prev) => prev.filter((item) => item._id !== id));
-      toast.success("Removed from wishlist");
-    } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to remove");
+      setWishlistItems((items) => items.filter((item) => item._id !== id));
+      window.dispatchEvent(new Event("wishlist-updated"));
+      toast.success("Removed from your wishlist");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to remove this item");
     } finally {
       setRemovingId(null);
     }
@@ -76,18 +111,25 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
       const guestId = localStorage.getItem("guestId");
       const { color, size, sku } = getDefaultCartSelection(item);
       await dispatch(
-        addToCart({ productId: item._id, quantity: 1, color, size, sku, userId: user?._id, guestId })
+        addToCart({
+          productId: item._id,
+          quantity: 1,
+          color,
+          size,
+          sku,
+          userId: user?._id,
+          guestId,
+        })
       ).unwrap();
-      toast.success("Added to cart");
-    } catch (err) {
-      toast.error(err?.message || "Failed to add to cart");
+      toast.success("Added to your bag");
+    } catch (error) {
+      toast.error(error?.message || "Failed to add this item to your bag");
     } finally {
       setAddingId(null);
     }
   };
 
-  const hasDiscount = (item) => item.discountPrice && item.discountPrice < item.price;
-  const showBackBar = Boolean(onBack) || Boolean(location.state?.fromProfile);
+  const showBackButton = Boolean(onBack) || Boolean(location.state?.fromProfile);
   const handleBack = () => {
     if (typeof onBack === "function") {
       onBack();
@@ -96,311 +138,227 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
     navigate("/profile");
   };
 
-  /* ── Loading ── */
-  if (loading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4">
-        <div className="w-10 h-10 rounded-full border-4 border-sky-200 border-t-sky-500 animate-spin" />
-        <p className="text-sm text-gray-400 font-medium">Loading wishlist…</p>
-      </div>
-    );
-  }
-
-  /* ── Empty ── */
-  if (wishlistItems.length === 0) {
-    return (
-      <div className="min-h-screen bg-white md:bg-linear-to-b md:from-sky-50 md:via-white md:to-sky-50/30 flex flex-col">
-        {showBackBar && (
-          <div className="px-4 pt-4 md:pt-0 md:px-4 mb-4 md:mb-6">
-            <div className="flex items-center gap-3 rounded-2xl bg-white border border-gray-100 shadow-sm px-4 py-3">
-              <button
-                type="button"
-                onClick={handleBack}
-                className="w-9 h-9 rounded-full bg-sky-50 text-sky-600 flex items-center justify-center shrink-0"
-                aria-label="Back to profile"
-              >
-                <FaChevronRight className="rotate-180 text-sm" />
-              </button>
-              <div className="min-w-0">
-                <h1 className="text-sm md:text-base font-bold text-gray-900 leading-none">My Wishlist</h1>
-                <p className="text-[11px] text-gray-400 mt-0.5">Back to profile</p>
-              </div>
-            </div>
-          </div>
-        )}
-        <div className={`px-4 pt-8 pb-4 md:hidden ${showBackBar ? "hidden" : ""}`}>
-          <h1 className="text-2xl font-black text-gray-900">Wishlist</h1>
-        </div>
-        <div className="flex-1 flex flex-col items-center justify-center text-center px-6 pb-24">
-          <div className="w-20 h-20 rounded-full bg-red-50 flex items-center justify-center mb-4">
-            <FaHeart className="text-3xl text-red-300" />
-          </div>
-          <h2 className="text-xl font-bold text-gray-700">Your wishlist is empty</h2>
-          <p className="text-sm text-gray-400 mt-1 max-w-xs">Save items you like and come back to them anytime.</p>
-          <Link
-            to="/collections/all"
-            className="inline-flex items-center gap-2 mt-6 px-6 py-3 rounded-full bg-linear-to-r from-sky-500 to-blue-600 text-white text-sm font-semibold shadow-sm"
-          >
-            Explore Products <FaChevronRight className="text-xs" />
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  const pageClass = embedded
+    ? "bg-white"
+    : "min-h-screen bg-white pb-24 lg:pb-16";
 
   return (
     <>
-    <Helmet>
-      <title>My Wishlist | Raphaaa</title>
-    </Helmet>
-    <div className="min-h-screen md:bg-linear-to-b md:from-sky-50 md:via-white md:to-sky-50/30 pb-24 md:pb-10">
-      <div className="md:max-w-6xl md:mx-auto md:px-4 md:sm:px-6 md:py-8">
-        {showBackBar && (
-          <div className="px-4 pt-4 md:pt-0 md:px-0 mb-4 md:mb-6">
-            {/* <div className="flex items-center gap-3 rounded-2xl bg-white border border-gray-100 shadow-sm px-4 py-3">
-              <button
-                type="button"
-                onClick={handleBack}
-                className="w-9 h-9 rounded-full bg-sky-50 text-sky-600 flex items-center justify-center shrink-0"
-                aria-label="Back to profile"
-              >
-                <FaChevronRight className="rotate-180 text-sm" />
-              </button>
-              <div className="min-w-0">
-                <h1 className="text-sm md:text-base font-bold text-gray-900 leading-none">My Wishlist</h1>
-                <p className="text-[11px] text-gray-400 mt-0.5">Back to profile</p>
-              </div>
-            </div> */}
-          </div>
-        )}
+      <Helmet>
+        <title>My Wishlist | Raphaaa</title>
+        <meta
+          name="description"
+          content="Review your saved Raphaaa styles and move your favourites to your bag."
+        />
+      </Helmet>
 
-        {/* ════ MOBILE header ════ */}
-        <div className={`md:hidden px-4 pt-8 pb-4 ${showBackBar ? "hidden" : ""}`}>
-          <h1 className="text-2xl font-black text-gray-900">Wishlist</h1>
-        </div>
-
-        {/* ════ DESKTOP header ════ */}
-        <div className={`hidden md:flex mb-6 items-center justify-between gap-4 ${showBackBar ? "hidden" : ""}`}>
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-red-50 flex items-center justify-center">
-              <FaHeart className="text-red-400 text-sm" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900 leading-none">My Wishlist</h1>
-              <p className="text-xs text-gray-400 mt-0.5">Saved products you can revisit anytime</p>
-            </div>
-          </div>
-          <Link
-            to="/collections/all"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-sky-500 hover:text-sky-600"
-          >
-            Continue shopping <FaChevronRight className="text-[10px]" />
-          </Link>
-        </div>
-
-        {/* ════ Recently viewed — mobile only ════ */}
-        <div className="md:hidden px-4 mb-5">
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-[15px] font-bold text-gray-900">Recently viewed</p>
-            <Link
-              to="/recently-viewed"
-              state={{ from: "/wishlist" }}
-              className="w-8 h-8 rounded-full bg-linear-to-r from-sky-500 to-blue-600 flex items-center justify-center shadow-sm"
+      <main className={pageClass}>
+        <div className={`mx-auto w-full max-w-350 px-4 sm:px-6 lg:px-10 ${embedded ? "py-5" : "py-7 md:py-12"}`}>
+          {showBackButton && (
+            <button
+              type="button"
+              onClick={handleBack}
+              className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-[#111111] transition-colors hover:text-[#E11B22]"
             >
-              <FaChevronRight className="text-white text-xs" />
+              <ArrowLeft size={17} strokeWidth={2} />
+              Back to profile
+            </button>
+          )}
+
+          <header className="border-b border-[#eeeeee] pb-5 md:flex md:items-end md:justify-between md:pb-7">
+            <div>
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.24em] text-[#94969f] md:text-xs">
+                Your saved edit
+              </p>
+              <div className="flex items-baseline gap-3">
+                <h1 className="text-3xl font-extrabold tracking-[-0.04em] text-[#111111] sm:text-4xl md:text-5xl">
+                  Wishlist
+                </h1>
+                {!loading && wishlistItems.length > 0 && (
+                  <span className="text-sm font-semibold text-[#707072]">
+                    {wishlistItems.length} {wishlistItems.length === 1 ? "item" : "items"}
+                  </span>
+                )}
+              </div>
+              <p className="mt-2 max-w-lg text-sm leading-6 text-[#707072] md:mt-3 md:text-base">
+                The pieces you love, saved in one place.
+              </p>
+            </div>
+
+            <Link
+              to="/collections/all"
+              className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[#111111] underline decoration-[#cfcfcf] underline-offset-4 transition hover:decoration-[#111111] md:mt-0"
+            >
+              Continue shopping
+              <ArrowRight size={16} />
             </Link>
-          </div>
-          <div className="flex gap-2.5 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
-            {wishlistItems.map((item) => {
-              const img = item.colorVariants?.[0]?.images?.[0]?.url || item.images?.[0]?.url || "/placeholder.png";
-              return (
-                <Link key={item._id} to={getProductUrl(item)} className="shrink-0">
-                  <div className="w-12 h-12 rounded-full border-2 border-gray-100 overflow-hidden bg-gray-50">
-                    <img src={img} alt="" className="w-full h-full object-cover" />
-                  </div>
+          </header>
+
+          <section className="pt-6 md:pt-8" aria-live="polite">
+            {loading ? (
+              <WishlistSkeleton />
+            ) : wishlistItems.length === 0 ? (
+              <div className="mx-auto flex max-w-xl flex-col items-center py-16 text-center md:py-24">
+                <div className="relative mb-7 flex h-24 w-24 items-center justify-center rounded-full bg-[#f7f7f7]">
+                  <PackageOpen size={39} strokeWidth={1.35} className="text-[#707072]" />
+                  <span className="absolute -right-1 top-1 flex h-9 w-9 items-center justify-center rounded-full border-4 border-white bg-[#E11B22] text-white">
+                    <Heart size={16} fill="currentColor" />
+                  </span>
+                </div>
+                <h2 className="text-2xl font-extrabold tracking-[-0.025em] text-[#111111]">
+                  Nothing saved yet
+                </h2>
+                <p className="mt-3 max-w-sm text-sm leading-6 text-[#707072]">
+                  Tap the heart on anything you love and it will be waiting for you here.
+                </p>
+                <Link
+                  to="/collections/all"
+                  className="mt-8 inline-flex min-h-12 items-center justify-center gap-2 rounded-sm bg-[#111111] px-7 text-sm font-bold text-white transition-colors hover:bg-[#2a2a2a]"
+                >
+                  Discover the collection
+                  <ArrowRight size={16} />
                 </Link>
-              );
-            })}
-          </div>
-        </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-x-2.5 gap-y-9 sm:gap-x-4 md:grid-cols-3 md:gap-y-12 lg:grid-cols-4 lg:gap-x-5">
+                {wishlistItems.map((item) => {
+                  const hasDiscount = Boolean(
+                    Number(item.discountPrice) > 0 &&
+                    Number(item.discountPrice) < Number(item.price)
+                  );
+                  const displayPrice = hasDiscount ? item.discountPrice : item.price;
+                  const discountPercent = hasDiscount
+                    ? item.offerPercentage || Math.round((1 - item.discountPrice / item.price) * 100)
+                    : 0;
+                  const outOfStock = item.countInStock === 0;
+                  const lowStock = item.countInStock > 0 && item.countInStock < 5;
+                  const color = item.colorVariants?.[0]?.color || item.colorVariants?.[0]?.colorName;
+                  const size = item.colorVariants?.[0]?.sizes?.[0]?.size;
+                  const isRemoving = removingId === item._id;
+                  const isAdding = addingId === item._id;
 
-        {/* ════ Desktop item count ════ */}
-        <div className="hidden md:flex items-center justify-between mb-4">
-          <p className="text-sm font-semibold text-gray-500">
-            {wishlistItems.length} item{wishlistItems.length !== 1 ? "s" : ""} saved
-          </p>
-        </div>
+                  return (
+                    <article key={item._id} className={`group min-w-0 ${isRemoving ? "opacity-50" : ""}`}>
+                      <div className="relative aspect-4/5 overflow-hidden rounded-sm bg-[#f5f5f5]">
+                        <Link to={getProductUrl(item)} className="block h-full w-full">
+                          <img
+                            src={getProductImage(item)}
+                            alt={item.name || "Saved product"}
+                            loading="lazy"
+                            onError={(event) => {
+                              event.currentTarget.onerror = null;
+                              event.currentTarget.src = "/placeholder.png";
+                            }}
+                            className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.025]"
+                          />
+                        </Link>
 
-        {/* ════ Product list ════ */}
-        <div className="space-y-3 md:space-y-4 px-4 md:px-0">
-          {wishlistItems.map((item) => {
-            const img        = item.colorVariants?.[0]?.images?.[0]?.url || item.images?.[0]?.url || "/placeholder.png";
-            const outOfStock = item.countInStock === 0;
-            const lowStock   = item.countInStock > 0 && item.countInStock < 5;
-            const color      = item.colorVariants?.[0]?.color;
-            const size       = item.colorVariants?.[0]?.sizes?.[0]?.size;
-
-            return (
-              <div
-                key={item._id}
-                onClick={() => navigate(getProductUrl(item))}
-                role="link"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigate(getProductUrl(item)); }
-                }}
-                className="group cursor-pointer bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-50 md:border-gray-100 md:p-3 md:hover:border-sky-200 md:hover:shadow-md transition-all duration-200"
-              >
-                <div className="flex min-h-32.5 md:min-h-0 md:gap-4">
-
-                  {/* ── Image ── */}
-                  <div className="relative shrink-0 w-27.5 md:w-28 md:h-28 rounded-2xl md:rounded-xl overflow-hidden bg-gray-100 md:bg-gray-50 self-stretch md:self-auto">
-                    <Link to={getProductUrl(item)} className="block w-full h-full" onClick={(e) => e.stopPropagation()}>
-                      <img
-                        src={img}
-                        alt={item.name}
-                        className="w-full h-full object-cover md:group-hover:scale-105 md:transition-transform md:duration-300"
-                      />
-                    </Link>
-
-                    {/* Discount badge */}
-                    {hasDiscount(item) && (
-                      <span className="absolute top-1.5 left-1.5 bg-red-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md shadow-sm">
-                        {item.offerPercentage || Math.round(100 - (item.discountPrice / item.price) * 100)}% OFF
-                      </span>
-                    )}
-
-                    {/* Mobile: delete button — bottom-left of image */}
-                    <button
-                      onClick={(e) => { e.stopPropagation(); removeWishlist(item._id); }}
-                      disabled={removingId === item._id}
-                      className="md:hidden absolute bottom-2 left-2 w-7 h-7 rounded-full bg-white shadow-md flex items-center justify-center disabled:opacity-50"
-                    >
-                      <FaTrash className="text-red-500 text-[10px]" />
-                    </button>
-                  </div>
-
-                  {/* ── Content ── */}
-                  <div className="flex-1 min-w-0 p-3 md:p-0 flex flex-col justify-between">
-
-                    {/* Name / Brand */}
-                    <div>
-                      {/* Mobile: small gray description style */}
-                      <div className="md:hidden">
-                        {item.brand && (
-                          <p className="text-[10px] font-bold uppercase tracking-widest text-sky-600 mb-0.5">{item.brand}</p>
+                        {hasDiscount && (
+                          <span className="absolute left-2 top-2 rounded-sm bg-white/95 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wide text-[#E11B22] shadow-sm backdrop-blur-sm sm:left-3 sm:top-3 sm:text-[10px]">
+                            {discountPercent}% off
+                          </span>
                         )}
-                        <p className="text-[15px] font-semibold text-gray-900 leading-snug line-clamp-2">{item.name}</p>
-                      </div>
-                      {/* Desktop: larger bold */}
-                      <div className="hidden md:block">
-                        {item.brand && <p className="text-[12px] font-bold text-sky-600 uppercase tracking-[0.18em] mb-1">{item.brand}</p>}
-                        <h2 className="text-[22px] font-bold text-gray-900 leading-snug line-clamp-2 hover:text-sky-700 transition">
-                          {item.name}
-                        </h2>
-                        {(item.category || item.gender) && (
-                          <p className="text-[11px] text-gray-400 mt-0.5 capitalize">{[item.gender, item.category].filter(Boolean).join(" · ")}</p>
-                        )}
-                      </div>
-                    </div>
 
-                    {/* Price + actions */}
-                    <div>
-                      {/* Price row */}
-                      <div className="flex items-baseline gap-2 mt-1 mb-2">
-                        {hasDiscount(item) ? (
-                          <>
-                            <span className="text-xs text-gray-400 line-through">₹{item.price?.toLocaleString()}</span>
-                            <span className="text-[15px] font-extrabold text-gray-900">₹{item.discountPrice?.toLocaleString()}</span>
-                            <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
-                              {item.offerPercentage || Math.round(100 - (item.discountPrice / item.price) * 100)}% OFF
-                            </span>
-                          </>
-                        ) : (
-                          <span className="text-[15px] font-extrabold text-gray-900">₹{item.price?.toLocaleString()}</span>
-                        )}
-                      </div>
-
-                      {/* Mobile: pills + cart button */}
-                      <div className="md:hidden flex items-center justify-between">
-                        <div className="flex gap-1.5 flex-wrap">
-                          {color && (
-                            <span className="px-2.5 py-0.5 rounded-full border border-gray-200 text-[11px] font-medium text-gray-600 bg-gray-100">
-                              {color}
-                            </span>
-                          )}
-                          {size && (
-                            <span className="px-2.5 py-0.5 rounded-full border border-gray-200 text-[11px] font-medium text-gray-600 bg-gray-100">
-                              {size}
-                            </span>
-                          )}
-                        </div>
                         <button
                           type="button"
-                          onClick={(e) => { e.stopPropagation(); handleAddToCart(item); }}
-                          disabled={addingId === item._id}
-                          className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center disabled:opacity-50 shrink-0"
-                          title="Add to cart"
+                          onClick={() => removeWishlist(item._id)}
+                          disabled={isRemoving}
+                          aria-label={`Remove ${item.name || "item"} from wishlist`}
+                          className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[#E11B22] shadow-sm backdrop-blur-sm transition hover:scale-105 hover:bg-white disabled:cursor-wait sm:right-3 sm:top-3 sm:h-10 sm:w-10"
                         >
-                          <FaCartPlus className="text-sky-600 text-base" />
+                          {isRemoving ? (
+                            <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#E11B22]/25 border-t-[#E11B22]" />
+                          ) : (
+                            <Heart size={18} fill="currentColor" strokeWidth={1.75} />
+                          )}
                         </button>
+
+                        {outOfStock && (
+                          <div className="absolute inset-x-0 bottom-0 bg-[#111111]/80 px-3 py-2 text-center text-[10px] font-bold uppercase tracking-[0.16em] text-white backdrop-blur-sm">
+                            Currently unavailable
+                          </div>
+                        )}
                       </div>
 
-                      {/* Desktop: stock badge + action buttons */}
-                      <div className="hidden md:block">
-                        <div className="mt-1">
-                          {outOfStock ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 bg-red-50 border border-red-100 px-2 py-0.5 rounded-full">
-                              <span className="w-1.5 h-1.5 rounded-full bg-red-500 inline-block" /> Out of Stock
-                            </span>
-                          ) : lowStock ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 bg-amber-50 border border-amber-100 px-2 py-0.5 rounded-full">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block" /> Only {item.countInStock} left
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" /> In Stock
+                      <div className="pt-3">
+                        <div className="flex min-w-0 items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-[10px] font-bold uppercase tracking-[0.16em] text-[#707072] sm:text-[11px]">
+                              {item.brand || item.category || "Raphaaa"}
+                            </p>
+                            <Link
+                              to={getProductUrl(item)}
+                              className="mt-1 block truncate text-sm font-semibold text-[#111111] transition-colors hover:text-[#E11B22] sm:text-[15px]"
+                            >
+                              {item.name}
+                            </Link>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeWishlist(item._id)}
+                            disabled={isRemoving}
+                            aria-label={`Remove ${item.name || "item"}`}
+                            title="Remove"
+                            className="hidden shrink-0 p-1 text-[#94969f] transition-colors hover:text-[#E11B22] sm:block"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+
+                        <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                          <span className="text-sm font-extrabold text-[#111111] sm:text-base">
+                            ₹{formatPrice(displayPrice)}
+                          </span>
+                          {hasDiscount && (
+                            <>
+                              <span className="text-[11px] text-[#94969f] line-through sm:text-xs">
+                                ₹{formatPrice(item.price)}
+                              </span>
+                              <span className="text-[10px] font-bold text-[#E11B22] sm:text-[11px]">
+                                ({discountPercent}% OFF)
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        <div className="mt-2 flex min-h-5 items-center gap-2 text-[10px] font-medium text-[#707072] sm:text-[11px]">
+                          {color && <span>{color}</span>}
+                          {color && size && <span className="h-3 w-px bg-[#d4d5d9]" />}
+                          {size && <span>Size {size}</span>}
+                          {lowStock && (
+                            <span className="ml-auto font-bold text-[#E11B22]">
+                              Only {item.countInStock} left
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-2 mt-3">
-                          <Link
-                            to={getProductUrl(item)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="flex-1 text-center text-xs font-bold py-2 rounded-xl bg-linear-to-r from-sky-500 to-blue-600 text-white shadow-sm"
-                          >
-                            View Product
-                          </Link>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); removeWishlist(item._id); }}
-                            disabled={removingId === item._id}
-                            className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border border-gray-200 text-gray-500 hover:border-red-300 hover:text-red-500 hover:bg-red-50 transition disabled:opacity-50"
-                          >
-                            <FaTrash className="text-[11px]" />
-                            <span>{removingId === item._id ? "Removing…" : "Remove"}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); handleAddToCart(item); }}
-                            disabled={addingId === item._id}
-                            className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border border-sky-200 text-sky-600 hover:bg-sky-50 transition disabled:opacity-50"
-                          >
-                            <FaCartPlus className="text-[11px]" />
-                            <span>{addingId === item._id ? "Adding…" : "Add to cart"}</span>
-                          </button>
-                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleAddToCart(item)}
+                          disabled={outOfStock || isAdding || isRemoving}
+                          className="mt-3 flex min-h-10 w-full items-center justify-center gap-2 rounded-sm border border-[#111111] bg-[#111111] px-3 text-xs font-bold text-white transition-colors hover:bg-white hover:text-[#111111] disabled:cursor-not-allowed disabled:border-[#e5e5e5] disabled:bg-[#f5f5f5] disabled:text-[#94969f] sm:min-h-11 sm:text-sm"
+                        >
+                          {isAdding ? (
+                            <>
+                              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current/25 border-t-current" />
+                              Adding…
+                            </>
+                          ) : (
+                            <>
+                              <ShoppingBag size={16} strokeWidth={2} />
+                              {outOfStock ? "Out of stock" : "Add to bag"}
+                            </>
+                          )}
+                        </button>
                       </div>
-                    </div>
-
-                  </div>
-                </div>
+                    </article>
+                  );
+                })}
               </div>
-            );
-          })}
+            )}
+          </section>
         </div>
-
-      </div>
-    </div>
+      </main>
     </>
   );
 };

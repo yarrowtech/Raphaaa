@@ -264,6 +264,12 @@ const Navbar = () => {
               Beta
             </span>
           </Link>
+          <Link
+            to="/virtual-try-on"
+            aria-current={location.pathname === "/virtual-try-on" ? "page" : undefined}
+          >
+            Virtual Try-On
+          </Link>
 
 
 
@@ -450,6 +456,7 @@ const Navbar = () => {
               { path: "/", label: "Home" },
               { path: "/collections/all", label: "Collections" },
               { path: "/studio", label: "Studio · Beta" },
+              { path: "/virtual-try-on", label: "Virtual Try-On" },
               { path: "/wishlist", label: `Wishlist${wishlistCount ? ` (${wishlistCount})` : ""}` },
               { path: "/about", label: "About Us" },
               { path: "/contact-us", label: "Contact Us" },
