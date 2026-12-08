@@ -247,6 +247,7 @@ router.post("/", protect, admin, adminOrMerchantise, async (req, res) => {
       material,
       gender,
       images,
+      arOverlayImage,
       isFeatured,
       isPublished,
       tags,
@@ -326,6 +327,7 @@ router.post("/", protect, admin, adminOrMerchantise, async (req, res) => {
       material: cleanStr(material),
       gender: normalizeGender(gender),
       images: normalizedColorVariants.length > 0 ? (images || []) : (images || []),
+      arOverlayImage: arOverlayImage || undefined,
       isFeatured,
       isPublished,
       tags: Array.isArray(tags) ? tags.filter(Boolean) : [],
@@ -939,6 +941,7 @@ router.put("/:id", protect, admin, async (req, res) => {
       material,
       gender,
       images,
+      arOverlayImage,
       isFeatured,
       isPublished,
       tags,
@@ -1032,6 +1035,7 @@ router.put("/:id", protect, admin, async (req, res) => {
       product.material = material ?? product.material;
       product.gender = normalizeGender(gender ?? product.gender);
       product.images = images ?? product.images;
+      product.arOverlayImage = arOverlayImage ?? product.arOverlayImage;
       product.isFeatured = isFeatured !== undefined ? isFeatured : product.isFeatured;
       product.isPublished = isPublished !== undefined ? isPublished : product.isPublished;
       product.tags = tags ?? product.tags;

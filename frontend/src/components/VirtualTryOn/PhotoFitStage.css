@@ -1,0 +1,89 @@
+.photo-fit-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.photo-fit-result {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transition: transform 0.35s ease;
+}
+
+.photo-fit-result.is-generating {
+  filter: brightness(0.58) blur(1px);
+}
+
+.photo-fit-overlay-msg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  text-align: center;
+  padding: 1.5rem;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+  font-size: 0.9rem;
+}
+
+.photo-fit-overlay-msg p,
+.photo-fit-overlay-msg small {
+  margin: 0;
+}
+
+.photo-fit-overlay-msg small {
+  color: rgba(255, 255, 255, 0.75);
+  max-width: 28rem;
+  line-height: 1.5;
+}
+
+.photo-fit-spinner {
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: photo-fit-spin 0.8s linear infinite;
+}
+
+.photo-fit-overlay-msg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.5rem;
+  padding: 0.65rem 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 999px;
+  color: #fff;
+  background: transparent;
+  cursor: pointer;
+}
+
+.photo-fit-overlay-msg button svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.photo-fit-overlay-msg--hint {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+@keyframes photo-fit-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-fit-spinner { animation: none; }
+  .photo-fit-result { transition: none; }
+}

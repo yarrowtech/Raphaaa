@@ -1,0 +1,54 @@
+[project]
+name = "catvton-service"
+version = "0.1.0"
+description = "CatVTON virtual try-on inference service (bf16, CUDA) for Raphaaa"
+requires-python = ">=3.10,<3.12"
+dependencies = [
+    "torch",
+    "torchvision",
+    "accelerate",
+    "diffusers",
+    "matplotlib",
+    "numpy<2",
+    "opencv-python",
+    "pillow",
+    "pyyaml",
+    "scipy",
+    "setuptools",
+    "scikit-image",
+    "tqdm",
+    "transformers",
+    "fvcore",
+    "cloudpickle",
+    "omegaconf",
+    "pycocotools",
+    "av",
+    "peft",
+    "huggingface_hub",
+    "sentencepiece",
+    "protobuf",
+    "fastapi",
+    "uvicorn[standard]",
+    "python-multipart",
+]
+
+# detectron2 (needed for DensePose) is not on PyPI and must be built from
+# source against the torch version above. It is installed separately by
+# scripts/install.sh with --no-build-isolation --no-deps, same as the
+# official CatVTON demo does. Do not add it here — uv/pip cannot resolve
+# its C++ extension build without torch already present in the venv.
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+# cu128 covers current-generation (Blackwell, e.g. RTX 50-series) and older
+# Ampere/Ada GPUs alike. If your driver/CUDA runtime is older, change this to
+# match https://pytorch.org/get-started/locally/ (e.g. cu121, cu124).
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+
+[tool.uv]
+no-build-isolation-package = ["detectron2"]

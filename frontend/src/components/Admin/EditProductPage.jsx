@@ -106,6 +106,7 @@ const EditProductPage = () => {
     name: "", description: "", price: 0, countInStock: 0, sku: "",
     category: "", brand: "", collections: "", material: "", gender: "",
     images: [],
+    arOverlayImage: { url: "", publicId: "" },
     sizeChart: { imageUrl: "", title: "Size Chart" },
     offerPercentage: 0, discountPrice: 0,
     isFeatured: false, isPublished: false, tags: "",
@@ -116,6 +117,7 @@ const EditProductPage = () => {
   const [colorVariants, setColorVariants] = useState([]);
   const [uploading, setUploading]         = useState(false);
   const [uploadingColor, setUploadingColor] = useState(null);
+  const [uploadingAr, setUploadingAr]     = useState(false);
   const [deleting, setDeleting]           = useState(null);
   const [draggedImage, setDraggedImage]   = useState(null);
   const [metaOptions, setMetaOptions]     = useState({ category: [], collection: [], gender: [], material: [] });
@@ -186,6 +188,7 @@ const EditProductPage = () => {
       material:       savedProductData.material ?? selectedProduct.material ?? "",
       gender:         normalizeGenderLabel(savedProductData.gender ?? selectedProduct.gender),
       images:         savedProductData.images ?? selectedProduct.images ?? [],
+      arOverlayImage: savedProductData.arOverlayImage ?? selectedProduct.arOverlayImage ?? { url: "", publicId: "" },
       sizeChart:      savedProductData.sizeChart ?? selectedProduct.sizeChart ?? { imageUrl: "", title: "Size Chart" },
       offerPercentage: savedProductData.offerPercentage ?? selectedProduct.offerPercentage ?? 0,
       discountPrice:  savedProductData.discountPrice ?? selectedProduct.discountPrice ?? 0,
@@ -347,6 +350,34 @@ const EditProductPage = () => {
       )
     );
     setDeleting(null);
+  };
+
+  // AR try-on overlay (single transparent PNG cutout of the garment)
+  const handleArOverlayUpload = async (file) => {
+    if (!file) return;
+    setUploadingAr(true);
+    const fd = new FormData();
+    fd.append("image", file);
+    try {
+      const { data } = await axios.post(`${API_BASE}/api/upload`, fd, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setProductData((p) => ({ ...p, arOverlayImage: { url: data.imageUrl, publicId: data.publicId } }));
+    } catch {
+      toast.error("Failed to upload AR overlay image");
+    }
+    setUploadingAr(false);
+  };
+
+  const handleArOverlayRemove = async () => {
+    const current = productData.arOverlayImage;
+    if (!current?.url) return;
+    try {
+      await axios.post(`${API_BASE}/api/upload/delete`, { imageUrl: current.url }, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch { /* ignore — remove from UI regardless */ }
+    setProductData((p) => ({ ...p, arOverlayImage: { url: "", publicId: "" } }));
   };
 
   const moveColorImage = (colorId, fromIndex, toIndex) =>
@@ -693,6 +724,47 @@ const EditProductPage = () => {
               </div>
             </div>
           )}
+        </SectionCard>
+
+        {/* ── AR Try-On ── */}
+        <SectionCard title="AR Try-On Overlay" subtitle="Transparent PNG cutout of the garment, used for the live webcam AR preview">
+          <div className="flex flex-wrap items-end gap-4">
+            <div>
+              <input
+                id="ar-overlay-input"
+                type="file"
+                accept="image/png"
+                hidden
+                onChange={(e) => handleArOverlayUpload(e.target.files?.[0])}
+              />
+              <label
+                htmlFor="ar-overlay-input"
+                className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-gray-900 text-white text-sm font-semibold hover:opacity-90 transition cursor-pointer"
+              >
+                {uploadingAr ? "Uploading…" : productData.arOverlayImage?.url ? "Replace overlay" : "Upload overlay PNG"}
+              </label>
+            </div>
+            {productData.arOverlayImage?.url && (
+              <button
+                type="button"
+                onClick={handleArOverlayRemove}
+                className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-gray-700 text-sm font-semibold hover:bg-gray-50 transition"
+              >
+                Remove
+              </button>
+            )}
+          </div>
+          {productData.arOverlayImage?.url && (
+            <div className="mt-4">
+              <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1.5">Overlay Preview</p>
+              <div className="w-40 h-40 rounded-xl border border-gray-200 shadow-sm bg-[repeating-conic-gradient(#f3f4f6_0%_25%,white_0%_50%)] bg-[length:16px_16px] flex items-center justify-center">
+                <img src={productData.arOverlayImage.url} alt="AR overlay" className="max-w-full max-h-full" />
+              </div>
+            </div>
+          )}
+          <p className="mt-3 text-xs text-gray-400">
+            Without this image, customers see a message that AR try-on isn't available for this product.
+          </p>
         </SectionCard>
 
         {/* ── Visibility ── */}

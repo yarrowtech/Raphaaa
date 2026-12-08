@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "sonner";
 import axios from "axios";
 import { ChevronLeft, ChevronRight, Minus, Plus, Shirt, Camera, Upload, X, Check } from "lucide-react";
 import { addToCart } from "../redux/slices/cartSlice";
+import HybridTryOnStage from "../components/VirtualTryOn/HybridTryOnStage";
 import "./VirtualTryOnPage.css";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -19,6 +20,8 @@ const itemVariants = { hidden: { opacity: 0, y: 35 }, visible: (i) => ({ opacity
 
 export default function VirtualTryOnPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedProductId = searchParams.get("product");
   const dispatch = useDispatch();
   const { user, guestId } = useSelector((state) => state.auth);
   const pageRef = useRef(null);
@@ -55,6 +58,7 @@ export default function VirtualTryOnPage() {
   const variantImages = selectedColorVariant?.images?.map((image) => image.url).filter(Boolean) || [];
   const activeImages = variantImages.length ? variantImages : activeProduct?.images?.length ? activeProduct.images : [];
   const activePriceLabel = activeProduct?.priceLabel || activeProduct?.price || "";
+  const activeOverlayUrl = activeProduct?.arOverlayUrl || selectedColorVariant?.images?.[0]?.url || activeImages[0] || "";
 
   useEffect(() => {
     const ctx = gsap.context(() => {
@@ -90,10 +94,20 @@ export default function VirtualTryOnPage() {
   useEffect(() => {
     const controller = new AbortController();
     setCatalogLoading(true);
-    axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/products?limit=12`, { signal: controller.signal })
-      .then(({ data }) => {
+    const backend = import.meta.env.VITE_BACKEND_URL;
+    Promise.all([
+      axios.get(`${backend}/api/products?limit=12`, { signal: controller.signal }),
+      requestedProductId
+        ? axios.get(`${backend}/api/products/${requestedProductId}`, { signal: controller.signal }).catch(() => null)
+        : Promise.resolve(null),
+    ])
+      .then(([{ data }, requestedRes]) => {
         const rows = Array.isArray(data) ? data : data?.products || [];
-        const normalized = rows.filter((product) => product?._id && product?.images?.[0]?.url).map((product) => ({
+        const requestedProduct = requestedRes?.data;
+        const merged = requestedProduct && !rows.some((row) => row._id === requestedProduct._id)
+          ? [requestedProduct, ...rows]
+          : rows;
+        const normalized = merged.filter((product) => product?._id && product?.images?.[0]?.url).map((product) => ({
           id: product._id,
           name: product.name || "Raphaaa piece",
           price: Number(product.displayPrice ?? product.discountPrice ?? product.price ?? 0),
@@ -110,11 +124,21 @@ export default function VirtualTryOnPage() {
           countInStock: Number(product.countInStock || 0),
           returnDays: Number(product.returnPolicy?.days || 0),
           sizeChart: product.sizeChart || null,
+          arOverlayUrl: product.arOverlayImage?.url || "",
           slug: String(product.name || "product").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, ""),
         }));
         setCatalogProducts(normalized);
         setCatalogError(normalized.length === 0);
         shouldCenterCarouselRef.current = true;
+        if (requestedProductId) {
+          const index = normalized.findIndex((product) => product.id === requestedProductId);
+          if (index >= 0) {
+            setSelectedProduct(index);
+            setCarouselIndex(index);
+            setShowPhotoStep(true);
+            return;
+          }
+        }
         setCarouselIndex(0);
       })
       .catch((error) => {
@@ -122,7 +146,7 @@ export default function VirtualTryOnPage() {
       })
       .finally(() => setCatalogLoading(false));
     return () => controller.abort();
-  }, []);
+  }, [requestedProductId]);
 
   useEffect(() => {
     if (cameraOpen && cameraRef.current && streamRef.current) {
@@ -325,7 +349,19 @@ export default function VirtualTryOnPage() {
             <div className="vto-photo-copy">
               <span>Step 01</span>
               <h2 id="photo-step-title">See it on<br /><em>the real you.</em></h2>
-              <p>Upload a clear, full-length photo or use your camera. For the best result, face forward in good lighting with your arms relaxed.</p>
+              <p>Upload a clear photo or use your camera. For the best result, face forward with both shoulders visible and in good lighting.</p>
+              <p className="vto-photo-warning">Make sure <strong>both shoulders are clearly visible</strong> in the photo — the garment is fitted to your shoulder line, so a photo that's too close, too far, or at an angle won't fit correctly.</p>
+              {activeProduct?.id && (
+                <div className="vto-selected-garment">
+                  <span className="vto-selected-garment-image" style={{ background: activeColour }}>
+                    {activeProduct.image && <img src={activeProduct.image} alt="" />}
+                  </span>
+                  <span>
+                    <small>Trying on</small>
+                    <strong>{activeProduct.name}</strong>
+                  </span>
+                </div>
+              )}
               <div className="vto-photo-actions">
                 <button onClick={() => uploadRef.current?.click()}><Upload />Upload photo</button>
                 <button onClick={openCamera}><Camera />Open camera</button>
@@ -358,13 +394,28 @@ export default function VirtualTryOnPage() {
           </div>
         </aside>
         <div className="vto-stage">
-          {activeImages.length > 1 && <div className="vto-view-switcher" role="group" aria-label="Product photos">{activeImages.map((_, index) => <button key={index} className={selectedImageIndex === index ? "is-active" : ""} onClick={() => setSelectedImageIndex(index)}>Photo {index + 1}</button>)}</div>}
+          {!photo && activeImages.length > 1 && <div className="vto-view-switcher" role="group" aria-label="Product photos">{activeImages.map((_, index) => <button key={index} className={selectedImageIndex === index ? "is-active" : ""} onClick={() => setSelectedImageIndex(index)}>Photo {index + 1}</button>)}</div>}
           <div ref={stageRef} className={`vto-model-wrap vto-real-product-preview ${photo ? "has-user-photo" : ""}`}>
-            {photo && <img className="vto-user-photo" src={photo} alt="Your try-on reference" />}
-            {activeImages.length ? <img className="vto-product-preview-image" src={activeImages[Math.min(selectedImageIndex, activeImages.length - 1)]} alt={activeProduct.name} style={{ transform: `scale(${zoom})` }} /> : <div className="vto-stage-empty">{catalogLoading ? "Loading catalogue…" : "Catalogue photography is unavailable."}</div>}
+            {photo ? (
+              <HybridTryOnStage
+                photoUrl={photo}
+                overlayUrl={activeOverlayUrl}
+                productId={activeProduct.id}
+                color={activeColour}
+                zoom={zoom}
+              />
+            ) : activeImages.length ? (
+              <img className="vto-product-preview-image" src={activeImages[Math.min(selectedImageIndex, activeImages.length - 1)]} alt={activeProduct.name} style={{ transform: `scale(${zoom})` }} />
+            ) : (
+              <div className="vto-stage-empty">{catalogLoading ? "Loading catalogue…" : "Catalogue photography is unavailable."}</div>
+            )}
           </div>
           <div className="vto-stage-tools"><button aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(1.35, +(z + .1).toFixed(2)))}><Plus /></button><button aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(.7, +(z - .1).toFixed(2)))}><Minus /></button></div>
-          <p className="vto-hint">Actual catalogue photography · Use zoom to adjust</p>
+          <p className="vto-hint">
+            {photo
+              ? "AI-generated garment fit · Use zoom to inspect"
+              : "Actual catalogue photography · Use zoom to adjust"}
+          </p>
         </div>
         <aside className="vto-details">
           {!activeProduct.id ? <div className="vto-config-status">{catalogLoading ? "Loading product details…" : "Product details are unavailable."}</div> : <>

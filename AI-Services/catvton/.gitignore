@@ -1,0 +1,31 @@
+# Environment
+.venv/
+__pycache__/
+*.pyc
+.uv-cache/
+.pip-cache/
+
+# Model weights — these are always downloaded at runtime (snapshot_download
+# caches under ~/.cache/huggingface, outside the repo) or installed from
+# source (detectron2). Nothing with these extensions should ever be
+# committed, no matter where it ends up on disk inside this folder.
+*.safetensors
+*.ckpt
+*.pth
+*.pt
+*.bin
+*.onnx
+*.pkl
+*.task
+*.msgpack
+*.h5
+
+# In case HF_HOME/TORCH_HOME/local checkpoint dirs ever get pointed inside
+# this project instead of the default cache location.
+checkpoints/
+Models/
+models_cache/
+.cache/
+hf_cache/
+outputs/
+resource/demo/output/

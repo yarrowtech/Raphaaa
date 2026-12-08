@@ -166,6 +166,7 @@ app.get("/", (req, res) => {
 // API Routes 
 app.use("/api/users", userRoutes);
 app.use("/api/products", productRoutes);
+app.use("/api/virtual-try-on", require("./routes/virtualTryOnRoutes"));
 app.use("/api/cart", cartRoutes);
 app.use("/api/checkout", checkoutRoutes);
 app.use("/api/orders", orderRoutes);

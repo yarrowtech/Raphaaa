@@ -13,7 +13,7 @@ import {
 import { addToCart } from "../../redux/slices/cartSlice";
 import Skeleton from "react-loading-skeleton";
 import "react-loading-skeleton/dist/skeleton.css";
-import { BsPatchCheckFill, BsSearch } from "react-icons/bs";
+import { BsPatchCheckFill, BsSearch, BsCamera } from "react-icons/bs";
 import { AiOutlineHeart, AiFillHeart } from "react-icons/ai";
 import axios from "axios";
 import { FiShoppingCart, FiZap } from "react-icons/fi";
@@ -1471,6 +1471,16 @@ const ProductDetails = () => {
                           className="w-11 h-11 flex items-center justify-center rounded-full bg-white text-[#17181A] hover:scale-105 transition"
                         >
                           <FiShare2 className="text-base" />
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/virtual-try-on?product=${selectedProduct._id}`);
+                          }}
+                          aria-label="Try this on with your camera"
+                          className="w-11 h-11 flex items-center justify-center rounded-full bg-white text-[#17181A] hover:scale-105 transition"
+                        >
+                          <BsCamera className="text-base" />
                         </button>
                       </div>
                     </div>

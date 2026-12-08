@@ -148,6 +148,12 @@ const productSchema = new mongoose.Schema({
             },
         },
     ],
+    // Transparent PNG cutout of the garment, used to render the live
+    // webcam AR try-on overlay (pose-anchored, client-side).
+    arOverlayImage: {
+        url: { type: String, default: "" },
+        publicId: { type: String, default: "" },
+    },
     sizeChart: {
         templateId: {
             type: mongoose.Schema.Types.ObjectId,
