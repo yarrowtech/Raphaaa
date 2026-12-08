@@ -1,19 +1,143 @@
 import { useState } from "react";
 import { IoIosClose } from "react-icons/io";
-import { useNavigate } from "react-router-dom";
-import { useSelector } from "react-redux";
+import { FaHeart, FaTrash, FaBell, FaCheck } from "react-icons/fa";
+import { useNavigate, Link } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import axios from "axios";
+import { toast } from "sonner";
+import { addToCart } from "../../redux/slices/cartSlice";
+import useModalFocus from "../../hooks/useModalFocus";
+
+const API = import.meta.env.VITE_BACKEND_URL;
+
+const getProductUrl = (item) => {
+  const slug = item?.name
+    ? item.name.toLowerCase().trim().replace(/\s+/g, "-")
+    : String(item?._id || "");
+  const sku = item?.skuCode || item?.sku || item?._id;
+  return `/product/${slug}/p/${encodeURIComponent(String(sku || ""))}`;
+};
+
+const getImage = (item) =>
+  item?.colorVariants?.[0]?.images?.[0]?.url || item?.images?.[0]?.url || "/placeholder.png";
+
+// Total stock: sum of variant sizes when variants exist, else product-level stock.
+const getStock = (item) => {
+  const sizes = (item?.colorVariants || []).flatMap((v) => v?.sizes || []);
+  const withStock = sizes.filter((s) => typeof s?.countInStock === "number");
+  if (withStock.length) return withStock.reduce((sum, s) => sum + s.countInStock, 0);
+  return Number(item?.countInStock || 0);
+};
+
+const hasDiscount = (item) => item?.discountPrice && item.discountPrice < item.price;
 
 const WishlistDrawer = ({ drawerOpen, toggleWishlistDrawer, wishlistItems }) => {
   const modalRef = useModalFocus(drawerOpen, toggleWishlistDrawer);
   const navigate = useNavigate();
+  const dispatch = useDispatch();
   const { user } = useSelector((state) => state.auth);
+  const { cart } = useSelector((state) => state.cart);
+  const [buyingId, setBuyingId] = useState(null);
+  const [notifyingId, setNotifyingId] = useState(null);
+  const [notifiedIds, setNotifiedIds] = useState(() => new Set());
+  const [removingId, setRemovingId] = useState(null);
+
+  const count = wishlistItems?.length || 0;
 
   const goToProduct = (item) => {
     toggleWishlistDrawer();
-    if (!user) {
-      navigate(`/login?redirect=checkout`);
-    } else {
-      navigate(`/checkout?productId=${productId}`);
+    navigate(getProductUrl(item));
+  };
+
+  // Buy Now: add the first in-stock colour/size to the cart, then go to checkout.
+  const handleBuyNow = async (item) => {
+    const variants = item?.colorVariants || [];
+    let color = "";
+    let size = "";
+    let sku = item?.skuCode || item?.sku || item?._id;
+    for (const v of variants) {
+      const s = (v?.sizes || []).find((sz) => typeof sz?.countInStock !== "number" || sz.countInStock > 0);
+      if (s) {
+        color = v?.color || v?.colorName || "";
+        size = s?.size || "";
+        sku = s?.sku || sku;
+        break;
+      }
+    }
+    if (variants.length && !size) {
+      toast.error("This product is out of stock.");
+      return;
+    }
+
+    const alreadyInCart = (cart?.products || []).some(
+      (p) => String(p.productId) === String(item._id) && p.size === size && p.color === color
+    );
+
+    try {
+      setBuyingId(item._id);
+      if (!alreadyInCart) {
+        await dispatch(
+          addToCart({
+            productId: item._id,
+            quantity: 1,
+            color,
+            size,
+            sku,
+            userId: user?._id,
+            guestId: localStorage.getItem("guestId"),
+          })
+        ).unwrap();
+      }
+      toggleWishlistDrawer();
+      navigate(user ? "/checkout" : "/login?redirect=%2Fcheckout");
+    } catch (err) {
+      toast.error(err?.message || "Failed to add product. Try again.");
+    } finally {
+      setBuyingId(null);
+    }
+  };
+
+  const handleNotifyMe = async (item) => {
+    let email = String(
+      user?.email || JSON.parse(localStorage.getItem("userInfo") || "{}")?.email || ""
+    ).trim().toLowerCase();
+    if (!email) {
+      email = String(window.prompt("Enter your email to get notified when this item is back in stock:") || "")
+        .trim().toLowerCase();
+    }
+    if (!/.+@.+\..+/.test(email)) {
+      toast.error("Please enter a valid email address.");
+      return;
+    }
+    try {
+      setNotifyingId(item._id);
+      await axios.post(`${API}/api/alerts/subscribe`, {
+        type: "back_in_stock",
+        productId: item._id,
+        sku: item?.skuCode || item?.sku || "",
+        email,
+      });
+      setNotifiedIds((prev) => new Set(prev).add(item._id));
+      toast.success("We'll email you when it's back in stock.");
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to subscribe for restock alert.");
+    } finally {
+      setNotifyingId(null);
+    }
+  };
+
+  const handleRemove = async (item) => {
+    try {
+      setRemovingId(item._id);
+      await axios.delete(`${API}/api/wishlist/remove/${item._id}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("userToken")}` },
+      });
+      window.dispatchEvent(new Event("wishlist-updated"));
+      toast.success("Removed from wishlist");
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to remove");
+    } finally {
+      setRemovingId(null);
     }
   };
 
@@ -26,7 +150,11 @@ const WishlistDrawer = ({ drawerOpen, toggleWishlistDrawer, wishlistItems }) => 
 
       {/* Drawer */}
       <div
-        className={`fixed top-0 right-0 w-3/4 sm:w-1/2 md:w-[30rem] h-full bg-white shadow-lg transform transition-transform duration-300 flex flex-col z-50 ${
+        ref={modalRef}
+        role="dialog"
+        aria-modal={drawerOpen ? true : undefined}
+        aria-label="Wishlist"
+        className={`fixed top-0 right-0 w-[88%] sm:w-1/2 md:w-120 max-w-full h-full bg-gray-50 shadow-2xl transform transition-transform duration-300 flex flex-col z-50 overflow-hidden ${
           drawerOpen ? "translate-x-0" : "translate-x-full"
         }`}
         onClick={(e) => e.stopPropagation()}
@@ -45,7 +173,6 @@ const WishlistDrawer = ({ drawerOpen, toggleWishlistDrawer, wishlistItems }) => 
             </div>
           </div>
           <button
-            aria-label="Close wishlist"
             onClick={toggleWishlistDrawer}
             className="w-9 h-9 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-600"
             aria-label="Close wishlist"

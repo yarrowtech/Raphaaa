@@ -4,6 +4,13 @@ const dotenv = require("dotenv");
 const path = require("path");
 dotenv.config({ path: path.join(__dirname, ".env") });
 const mongoose = require("mongoose");
+
+// Don't let one failed async DB call (e.g. a slow MongoDB connection at startup)
+// crash the whole server; log it instead.
+process.on("unhandledRejection", (reason) => {
+  console.error("[UNHANDLED REJECTION]:", reason?.message || reason);
+});
+
 const connectDB = require("./config/db");
 const Product = require("./models/Product");
 const userRoutes = require("./routes/userRoutes");
