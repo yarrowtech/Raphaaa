@@ -50,6 +50,19 @@ export function computeGarmentPlacement(pose, width, height, imageWidth, imageHe
 
   if (leftShoulder.visibility < VISIBLE || rightShoulder.visibility < VISIBLE) return "move-closer";
 
+  // This placement is shoulder-anchored only and assumes a close, roughly
+  // front-facing upper-body shot — it has no notion of hip/leg geometry or
+  // perspective. A full-body photo can still pass the checks below (shoulder
+  // width/angle look "reasonable") while the fixed width/height ratios badly
+  // misjudge the actual garment scale, bleeding the overlay into the
+  // background. Clearly-visible hips are a reliable signal that this is a
+  // full-body shot, not the close upper-body shot this math is built for.
+  const LEFT_HIP = 23;
+  const RIGHT_HIP = 24;
+  if ((pose[LEFT_HIP]?.visibility ?? 0) > 0.5 && (pose[RIGHT_HIP]?.visibility ?? 0) > 0.5) {
+    return "move-closer";
+  }
+
   const shoulderMid = { x: (leftShoulder.x + rightShoulder.x) / 2, y: (leftShoulder.y + rightShoulder.y) / 2 };
   const shoulderWidth = Math.hypot(rightShoulder.x - leftShoulder.x, rightShoulder.y - leftShoulder.y);
   if (!shoulderWidth) return "move-closer";

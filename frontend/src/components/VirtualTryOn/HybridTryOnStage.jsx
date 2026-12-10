@@ -24,6 +24,32 @@ const getLandmarker = () => {
   return sharedLandmarkerPromise;
 };
 
+// The backend center-crops+resizes the person photo to the AI model's fixed
+// aspect ratio (see AI-Services/catvton/utils.py resize_and_crop) before
+// generating, so the returned image's framing differs from the original
+// photo's. Detecting pose directly on that recrop is less reliable (it can
+// clip a shoulder or distort proportions); detecting on the original photo
+// — already proven reliable — and remapping the two shoulder landmarks
+// through the same crop math gets the best of both.
+function remapLandmarksThroughCrop(pose, origW, origH, targetW, targetH) {
+  if (!pose) return pose;
+  let newW = origW;
+  let newH = origH;
+  if (origW / origH < targetW / targetH) {
+    newH = Math.floor((origW * targetH) / targetW);
+  } else {
+    newW = Math.floor((origH * targetW) / targetH);
+  }
+  const cropLeft = Math.floor((origW - newW) / 2);
+  const cropTop = Math.floor((origH - newH) / 2);
+
+  return pose.map((lm) => ({
+    ...lm,
+    x: (lm.x * origW - cropLeft) / newW,
+    y: (lm.y * origH - cropTop) / newH,
+  }));
+}
+
 const HINTS = {
   "no-pose": "We couldn't detect a person in this photo. Try a clearer, well-lit photo facing the camera.",
   "move-closer": "Your shoulders aren't clearly visible. Try a photo where your upper body is closer to the camera.",
@@ -76,10 +102,11 @@ export default function HybridTryOnStage({ photoUrl, overlayUrl, productId, colo
 
         aiObjectUrl = URL.createObjectURL(response.data);
 
-        const [landmarker, aiImg, patternImg] = await Promise.all([
+        const [landmarker, aiImg, patternImg, originalImg] = await Promise.all([
           getLandmarker(),
           loadImage(aiObjectUrl),
           loadImage(overlayUrl),
+          loadImage(photoUrl),
         ]);
         if (cancelled) return;
 
@@ -89,8 +116,16 @@ export default function HybridTryOnStage({ photoUrl, overlayUrl, productId, colo
         const ctx = canvas.getContext("2d");
         ctx.drawImage(aiImg, 0, 0, canvas.width, canvas.height);
 
-        const pose = landmarker.detect(aiImg)?.landmarks?.[0];
+        const originalPose = landmarker.detect(originalImg)?.landmarks?.[0];
+        const pose = remapLandmarksThroughCrop(
+          originalPose,
+          originalImg.naturalWidth,
+          originalImg.naturalHeight,
+          canvas.width,
+          canvas.height
+        );
         const placement = computeGarmentPlacement(pose, canvas.width, canvas.height, patternImg.naturalWidth, patternImg.naturalHeight);
+        if (cancelled) return;
         if (typeof placement === "string") {
           setStatus("hint");
           setMessage(HINTS[placement] || "We couldn't fit this photo. Please try another.");
