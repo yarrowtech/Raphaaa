@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { HiOutlineShoppingBag, HiChevronDown } from "react-icons/hi";
 import { HiMiniBars3BottomRight } from "react-icons/hi2";
@@ -13,6 +13,7 @@ import { GiTreasureMap } from "react-icons/gi"; // example icon
 import useSmartLoader from "../../hooks/useSmartLoader";
 import { toast } from "sonner";
 import Logo from "../../assets/logo1.png";
+import useAvailableGenders from "../../hooks/useAvailableGenders";
 
 const Navbar = () => {
   const [wishlistDrawerOpen, setWishlistDrawerOpen] = useState(false);
@@ -32,6 +33,8 @@ const Navbar = () => {
 
   /* ── Gender nav hover dropdowns (Men / Women / Kids → categories) ── */
   const [openGender, setOpenGender] = useState(null);
+  const availableGenders = useAvailableGenders();
+  const navGenders = useMemo(() => availableGenders || ["Men", "Women"], [availableGenders]);
   const [genderCategories, setGenderCategories] = useState({});
   const genderDropdownRefs = useRef({});
   const genderCloseTimer = useRef(null);
@@ -65,7 +68,7 @@ const Navbar = () => {
   };
 
   useEffect(() => {
-    ["Men", "Women", "Kids"].forEach((gender) => {
+    navGenders.forEach((gender) => {
       const el = genderDropdownRefs.current[gender];
       if (!el) return;
       gsap.killTweensOf(el);
@@ -86,7 +89,7 @@ const Navbar = () => {
         });
       }
     });
-  }, [openGender]);
+  }, [openGender, navGenders]);
 
   useEffect(() => () => clearTimeout(genderCloseTimer.current), []);
 
@@ -212,7 +215,7 @@ const Navbar = () => {
               Exclusive Drop
             </Link>
           )}
-          {["Men", "Women", "Kids"].map(gender => (
+          {navGenders.map(gender => (
             <div
               key={gender}
               className="relative"

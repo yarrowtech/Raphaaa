@@ -20,15 +20,14 @@ const HomeBanner = () => {
   }, []);
 
   return (
-    <section
-      className="home-banner relative overflow-hidden w-full"
-      style={{ height: "clamp(380px, 75vw, 700px)", background: "#111827" }}
-    >
+    // Height follows the image's own proportions, so the whole banner is always
+    // visible — nothing is cropped off the sides on any screen size.
+    <section className="home-banner relative w-full bg-[#111827]">
       <img
         src={customHeroSlide?.image || heroImg}
-        alt=""
-        className="absolute inset-0 h-full w-full object-cover"
-        style={{ objectPosition: "center" }}
+        alt={customHeroSlide?.title || "Raphaaa"}
+        className="block w-full h-auto"
+        fetchPriority="high"
       />
     </section>
   );

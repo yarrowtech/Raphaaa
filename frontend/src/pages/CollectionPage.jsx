@@ -12,6 +12,7 @@ import axios from "axios";
 import { Helmet } from "react-helmet-async";
 import { cachedGet } from "../utils/httpCache";
 import { prettyColorLabel } from "../utils/colorCatalog";
+import useAvailableGenders, { onlyAvailable } from "../hooks/useAvailableGenders";
 
 const SORT_OPTIONS = [
   { value: "",           label: "Recommended"         },
@@ -58,6 +59,7 @@ const CollectionPage = () => {
   /* ── Meta options (shared by the quick-pick pills + FilterSidebar) ── */
   const [categories, setCategories] = useState([]);
   const [genders,    setGenders]    = useState([]);
+  const availableGenders = useAvailableGenders();
   const [materials,  setMaterials]  = useState([]);
 
   useEffect(() => {
@@ -263,7 +265,7 @@ const CollectionPage = () => {
         <div className="collection-body">
           {sidebarOpen && <div className="collection-backdrop" onClick={() => setSidebarOpen(false)} />}
           <aside ref={sidebarRef} aria-label="Product filters" className={`collection-sidebar ${sidebarOpen ? "is-open" : ""}`}>
-            <FilterSidebar onClose={() => setSidebarOpen(false)} collectionSlug={collection} categories={categories} genders={genders} materials={materials} />
+            <FilterSidebar onClose={() => setSidebarOpen(false)} collectionSlug={collection} categories={categories} genders={onlyAvailable(genders, availableGenders)} materials={materials} />
           </aside>
           <section className="collection-results" aria-label="Products" aria-busy={loading}>
             {activeChips.length > 0 && <div className="collection-applied">

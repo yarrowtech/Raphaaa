@@ -185,14 +185,12 @@ const LandingProductCard = ({ product, wishlistItems = [], onToggleWish }) => {
 
       <div className="landing-card-details flex flex-col" style={{ padding: "14px 16px 16px", gap: "10px" }}>
         <div className="flex flex-col" style={{ gap: "2px" }}>
-          {product.brand && (
-            <div className="truncate" style={{ fontSize: "14px", fontWeight: 700, letterSpacing: "0.04em", color: "#111111" }}>
-              {product.brand}
-            </div>
-          )}
           <Link to={pUrl}>
-            <div className="truncate" style={{ fontSize: "13px", color: "#444748" }}>{product.name}</div>
+            <div className="truncate" style={{ fontSize: "14px", fontWeight: 700, color: "#111111" }}>{product.name}</div>
           </Link>
+          <div className="truncate" style={{ fontSize: "12px", fontWeight: 600, letterSpacing: "0.08em", color: "#444748" }}>
+            RAPHAAA
+          </div>
         </div>
 
         <div className="landing-prices flex items-baseline" style={{ gap: "8px" }}>

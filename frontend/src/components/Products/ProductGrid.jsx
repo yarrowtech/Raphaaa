@@ -38,6 +38,7 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
   const [now, setNow] = useState(Date.now());
   const [fallbackProducts, setFallbackProducts] = useState([]);
   const [fallbackLoading, setFallbackLoading] = useState(false);
+  const [assist, setAssist] = useState(null); // { mode, corrected, unavailable }
   const navigate   = useNavigate();
   const { search } = useLocation();
   const sortBy     = useMemo(() => new URLSearchParams(search).get("sortBy"), [search]);
@@ -73,18 +74,34 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
     }
     let cancelled = false;
     setFallbackLoading(true);
-    cachedGet(
-      "products:new-arrivals",
-      () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/products/new-arrivals`),
-      60 * 1000
-    )
+    setAssist(null);
+
+    // A search found nothing: fix typos/synonyms ("shig" → shirt), flag items we
+    // don't sell ("shoe"), and show the closest matches or best sellers.
+    const request = searchTerm
+      ? axios
+          .get(`${import.meta.env.VITE_BACKEND_URL}/api/products/search-assist`, {
+            params: { search: searchTerm, gender: new URLSearchParams(search).get("gender") || undefined },
+          })
+          .then(({ data }) => {
+            if (cancelled) return [];
+            setAssist({ mode: data.mode, corrected: data.corrected, unavailable: data.unavailable || [] });
+            return data.products;
+          })
+      : cachedGet(
+          "products:new-arrivals",
+          () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/products/new-arrivals`),
+          60 * 1000
+        );
+
+    request
       .then((data) => {
         if (!cancelled) setFallbackProducts(Array.isArray(data) ? data : []);
       })
       .catch(() => { if (!cancelled) setFallbackProducts([]); })
       .finally(() => { if (!cancelled) setFallbackLoading(false); });
     return () => { cancelled = true; };
-  }, [loading, safe.length]);
+  }, [loading, safe.length, searchTerm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -559,14 +576,46 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
 
   if (!loading && safe.length === 0) return (
     <div>
-      <div className="flex flex-col items-center justify-center py-16 text-center gap-2">
-        <p className="text-base font-semibold text-gray-600">
-          {searchTerm ? `No results for "${searchTerm}"` : "No products found"}
-        </p>
-        <p className="text-sm text-gray-400">
-          {searchTerm ? "Here's something you might like instead" : "Try adjusting your filters"}
-        </p>
-      </div>
+      {searchTerm && assist?.mode === "corrected" ? (
+        <div className="flex flex-col items-start gap-1 pb-6">
+          <p className="text-base text-gray-800">
+            Showing results for <span className="font-semibold">"{assist.corrected}"</span>
+          </p>
+          <p className="text-sm text-gray-500">
+            No exact matches for "{searchTerm}".{" "}
+            <button
+              type="button"
+              onClick={() => navigate(`/collections/all?search=${encodeURIComponent(assist.corrected)}`)}
+              className="text-sky-700 font-medium underline underline-offset-2"
+            >
+              Search "{assist.corrected}" instead
+            </button>
+          </p>
+        </div>
+      ) : searchTerm && assist?.mode === "related" ? (
+        <div className="flex flex-col items-start gap-1 pb-6">
+          <p className="text-base text-gray-800">
+            Results related to <span className="font-semibold">"{searchTerm}"</span>
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center justify-center py-12 text-center gap-2">
+          <p className="text-base font-semibold text-gray-700">
+            {!searchTerm
+              ? "No products found"
+              : assist?.unavailable?.length
+                ? `We don't sell ${assist.unavailable.join(", ")} yet`
+                : `No results for "${searchTerm}"`}
+          </p>
+          <p className="text-sm text-gray-500">
+            {!searchTerm
+              ? "Try adjusting your filters"
+              : assist?.unavailable?.length
+                ? "Here are our most-loved picks right now"
+                : "Check the spelling or try a broader word. Meanwhile, here's what's trending"}
+          </p>
+        </div>
+      )}
 
       {!fallbackLoading && fallbackProducts.length > 0 && (
         <div className={editorial ? `collection-product-grid ${wide ? "is-wide" : ""}` : "grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8"}>

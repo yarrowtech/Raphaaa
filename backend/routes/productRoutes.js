@@ -17,6 +17,7 @@ const { getJson, setJson, deleteByPrefix } = require("../utils/redisCache");
 const { decorateProductWithTimedOffer } = require("../utils/timedOfferPricing");
 const { getCanonicalAudience } = require("../utils/sizeChartAudience");
 const { applyPrebookingConfigUpdate } = require("../utils/prebooking");
+const { analyseSearch, termsFilter } = require("../utils/searchAssist");
 
 const router = express.Router();
 
@@ -597,6 +598,98 @@ router.get("/", async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).send("Internal Server Error");
+  }
+});
+
+// @route GET /api/products/genders
+// @desc  Genders that have at least one published product, with counts —
+//        the storefront hides empty sections (e.g. Kids) from menus and filters.
+// @access Public
+router.get("/genders", async (req, res) => {
+  try {
+    const cached = await getJson("products", "genders");
+    if (cached) return res.json(cached);
+
+    const rows = await Product.aggregate([
+      { $match: { isPublished: true, gender: { $nin: [null, ""] } } },
+      { $group: { _id: "$gender", count: { $sum: 1 } } },
+    ]);
+    const totals = new Map();
+    for (const r of rows) {
+      const g = normalizeGender(r._id);
+      if (g) totals.set(g, (totals.get(g) || 0) + r.count);
+    }
+    const ORDER = ["Men", "Women", "Kids"];
+    const out = [...totals]
+      .map(([gender, count]) => ({ gender, count }))
+      .sort((a, b) => (ORDER.indexOf(a.gender) + 1 || 99) - (ORDER.indexOf(b.gender) + 1 || 99));
+
+    await setJson("products", "genders", out, 120);
+    res.json(out);
+  } catch (error) {
+    console.error("genders error:", error);
+    res.status(500).json({ message: "Failed to load genders" });
+  }
+});
+
+// @route GET /api/products/search-assist?search=shig&gender=&category=
+// @desc  Rescue a search that found nothing: fix typos / synonyms, flag items we
+//        don't sell, and always return something worth showing.
+// @access Public
+router.get("/search-assist", async (req, res) => {
+  try {
+    const raw = String(req.query.search || "").trim().slice(0, 100);
+    if (!raw) return res.json({ query: "", corrected: null, unavailable: [], mode: "popular", products: [] });
+
+    const base = { isPublished: true };
+    const g = normalizeGenderQuery(req.query.gender);
+    if (g) base.gender = g;
+    const limit = Math.max(1, Math.min(48, Number(req.query.limit) || 24));
+
+    const { corrected, unavailable, terms } = await analyseSearch(raw);
+    let products = [];
+    let mode = "popular";
+
+    if (terms.length) {
+      products = await Product.find({ ...base, ...termsFilter(terms, true) }).sort({ createdAt: -1 }).limit(limit);
+      if (!products.length && terms.length > 1) {
+        products = await Product.find({ ...base, ...termsFilter(terms) }).sort({ createdAt: -1 }).limit(limit);
+      }
+      if (products.length) mode = corrected ? "corrected" : "related";
+    }
+
+    // Nothing related — show best sellers, then newest, so the page is never empty.
+    if (!products.length) {
+      const top = await Order.aggregate([
+        { $match: { createdAt: { $gte: new Date(Date.now() - 90 * 864e5) } } },
+        { $unwind: "$orderItems" },
+        { $group: { _id: "$orderItems.productId", sold: { $sum: "$orderItems.quantity" } } },
+        { $sort: { sold: -1 } },
+        { $limit: limit },
+      ]);
+      const ids = top.map((t) => t._id);
+      const byId = new Map((await Product.find({ ...base, _id: { $in: ids } })).map((p) => [String(p._id), p]));
+      products = ids.map((id) => byId.get(String(id))).filter(Boolean);
+      if (products.length < limit) {
+        const more = await Product.find({ ...base, _id: { $nin: products.map((p) => p._id) } })
+          .sort({ createdAt: -1 })
+          .limit(limit - products.length);
+        products = products.concat(more);
+      }
+      mode = "popular";
+    }
+
+    const timedOffers = await getTimedOffersForDisplay();
+    res.json({
+      query: raw,
+      corrected: mode === "corrected" ? corrected : null,
+      unavailable,
+      mode,
+      products: decorateProductsWithTimedOffers(products, timedOffers),
+    });
+  } catch (error) {
+    console.error("search-assist error:", error);
+    res.status(500).json({ message: "Search failed" });
   }
 });
 

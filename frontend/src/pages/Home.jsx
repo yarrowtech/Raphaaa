@@ -9,6 +9,7 @@ import LandingProductSection from "../components/Products/LandingProductSection"
 import LandingFooter from "../components/Layout/LandingFooter";
 import { toast } from "sonner";
 import { useNavigate, Link } from "react-router-dom";
+import useAvailableGenders, { onlyAvailable } from "../hooks/useAvailableGenders";
 
 const FeaturedCollection = React.lazy(() => import("../components/Products/FeaturedCollection"));
 const PreviouslyViewed = React.lazy(() => import("./PreviouslyViewed"));
@@ -30,6 +31,7 @@ const Home = () => {
 
   const [categories, setCategories] = useState([]);
   const [genders, setGenders] = useState([]);
+  const availableGenders = useAvailableGenders();
   const [secondCategory, setSecondCategory] = useState(null);
   const [secondProducts, setSecondProducts] = useState([]);
   const [secondLoading, setSecondLoading] = useState(true);
@@ -159,9 +161,9 @@ const Home = () => {
   const genderFilters = useMemo(
     () => [
       { value: "", label: "All" },
-      ...genders.map((g) => ({ value: g, label: g })),
+      ...onlyAvailable(genders, availableGenders).map((g) => ({ value: g, label: g })),
     ],
-    [genders]
+    [genders, availableGenders]
   );
 
   if (collabActive) {

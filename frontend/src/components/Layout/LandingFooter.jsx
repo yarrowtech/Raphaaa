@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
+import Logo from "../../assets/logo1.png";
+import useAvailableGenders from "../../hooks/useAvailableGenders";
 
 /**
  * LandingFooter — matches the reference's <footer> literally: bg #f5f3f5,
@@ -14,6 +16,7 @@ const LandingFooter = ({ variant = "landing" }) => {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const year = new Date().getFullYear();
+  const availableGenders = useAvailableGenders();
 
   const handleSubscribe = async (e) => {
     e.preventDefault();
@@ -49,15 +52,15 @@ const LandingFooter = ({ variant = "landing" }) => {
       <div className="landing-footer-grid grid" style={{ gridTemplateColumns: "1.2fr 1fr 1fr 1.6fr", gap: "40px" }}>
         {variant === "collection" && <nav aria-label="Shop" className="footer-shop flex flex-col gap-2 text-xs">
           <h3>Shop</h3>
-          {["Men", "Women", "Kids"].map(gender => <Link key={gender} to={`/collections/all?gender=${gender}`}>{gender}'s fashion</Link>)}
+          {(availableGenders || ["Men", "Women"]).map(gender => <Link key={gender} to={`/collections/all?gender=${gender}`}>{gender}'s fashion</Link>)}
           <Link to="/collections/all">All collections</Link>
           <Link to="/offers">Offers</Link>
         </nav>}
         {/* Brand */}
         <div className="footer-brand flex flex-col" style={{ gap: "8px" }}>
-          <div style={{ fontSize: "22px", fontWeight: 800, letterSpacing: "-0.02em", color: "#111111" }}>
-            RAPHAAA
-          </div>
+          <Link to="/" aria-label="Raphaaa home" className="inline-flex">
+            <img src={Logo} alt="Raphaaa" style={{ height: "32px", width: "auto" }} />
+          </Link>
           <div style={{ fontSize: "13px", color: "#707072" }}>
             Luxury &amp; casual engineered garments.
           </div>
