@@ -2020,15 +2020,16 @@ const ProductDetails = () => {
                           ["Material", selectedProduct.material],
                           ["Material Composition", selectedProduct.materialComposition],
                           ["Gender", selectedProduct.gender],
-                          ["Net Quantity", selectedProduct.netQuantity],
                           ["Country of Origin", selectedProduct.countryOfOrigin],
                           ["Wash Care", selectedProduct.washCare],
                           ["Manufacturer", selectedProduct.manufacturerInfo],
-                          selectedProduct.dimensions && [
-                            "Dimensions",
-                            `${selectedProduct.dimensions.length || 0} × ${selectedProduct.dimensions.width || 0} × ${selectedProduct.dimensions.height || 0} cm`,
-                          ],
-                          selectedProduct.weight && ["Weight", `${selectedProduct.weight} gm`],
+                          // Only when at least one real measurement was entered (skip "0 × 0 × 0")
+                          (() => {
+                            const d = selectedProduct.dimensions || {};
+                            const parts = [d.length, d.width, d.height].map((v) => Number(v) || 0);
+                            return parts.some((v) => v > 0) && ["Dimensions", `${parts.join(" × ")} cm`];
+                          })(),
+                          Number(selectedProduct.weight) > 0 && ["Weight", `${selectedProduct.weight} gm`],
                         ]
                           .filter((row) => row && row[1])
                           .map(([label, value], i) => (
