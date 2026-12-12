@@ -9,6 +9,10 @@ import "slick-carousel/slick/slick-theme.css";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { HelmetProvider } from "react-helmet-async";
 import ErrorBoundary from "./components/Common/ErrorBoundary.jsx";
+import { installSecureImages } from "./utils/secureImages";
+
+// Must run before React renders any <img>: hides Cloudinary URLs (see utils/secureImages.js)
+installSecureImages();
 
 const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 

@@ -28,6 +28,7 @@ import { Helmet } from "react-helmet-async";
 import { formatCountdown, isSaleLive, isSaleUpcoming } from "../../utils/offerCountdown";
 import { cachedGet } from "../../utils/httpCache";
 import { trackEvent } from "../Common/SiteTracker";
+import { useSecureImage, proxyImageUrl } from "../../utils/secureImages";
 import { HiScale } from "react-icons/hi2";
 import {
   getPendingCoupons,
@@ -233,6 +234,9 @@ const ProductDetails = () => {
   const modalCurrentImage = modalIsGallery
     ? (modalImages[modalIndex] || modalImage || effectiveMainImage || selectedProduct?.images?.[0]?.url || "")
     : (modalImage || effectiveMainImage || selectedProduct?.images?.[0]?.url || "");
+
+  // Hover-zoom lens uses a CSS background, so give it the secured (blob:) image too.
+  const zoomImageSrc = useSecureImage(effectiveMainImage || selectedProduct?.images?.[0]?.url || "");
 
   // Analytics: record each gallery image (front, back, …) the shopper actually
   // looks at — once per image per visit to this product page.
@@ -1293,8 +1297,8 @@ const ProductDetails = () => {
         name: selectedProduct.name,
         description: selectedProduct.description || selectedProduct.name,
         image:
-          selectedProduct.colorVariants?.[0]?.images?.map((img) => img.url) ||
-          selectedProduct.images?.map((img) => img.url) ||
+          selectedProduct.colorVariants?.[0]?.images?.map((img) => proxyImageUrl(img.url)) ||
+          selectedProduct.images?.map((img) => proxyImageUrl(img.url)) ||
           [],
         sku: selectedProduct.skuCode || selectedProduct.sku || selectedProduct._id,
         brand: {
@@ -1340,10 +1344,11 @@ const ProductDetails = () => {
             <meta property="og:type" content="product" />
             <meta
               property="og:image"
-              content={
+              content={proxyImageUrl(
                 selectedProduct.colorVariants?.[0]?.images?.[0]?.url ||
                 selectedProduct.images?.[0]?.url ||
                 ""
+              )
               }
             />
             <meta property="og:url" content={typeof window !== "undefined" ? window.location.href : ""} />
@@ -2600,7 +2605,7 @@ const ProductDetails = () => {
                 left: zoomPanel.left,
                 width: zoomPanel.size,
                 height: zoomPanel.size,
-                backgroundImage: `url(${effectiveMainImage || selectedProduct?.images?.[0]?.url})`,
+                backgroundImage: zoomImageSrc ? `url(${zoomImageSrc})` : "none",
                 backgroundSize: "300%",
                 backgroundRepeat: "no-repeat",
                 backgroundPosition: `${zoom.x}% ${zoom.y}%`,
