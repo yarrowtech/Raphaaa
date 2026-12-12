@@ -46,6 +46,102 @@ router.get("/", protect, admin, async (req, res) => {
     }
 });
 
+const productCard = (p) => ({
+    _id: p._id,
+    name: p.name,
+    image: p.images?.[0]?.url || "",
+    price: p.discountPrice || p.price,
+    category: p.category,
+});
+
+// @route GET /api/admin/users/stats
+// @desc Customer insights: signup sources, password resets, product views
+// @access Private/Admin
+router.get("/stats", protect, admin, async (req, res) => {
+    try {
+        const now = Date.now();
+        const DAY = 864e5;
+        const users = await User.find({})
+            .select("role createdBy passwordResetAt createdAt recentlyViewed mobileVerified")
+            .populate("recentlyViewed.product", "name images price discountPrice category")
+            .lean();
+
+        const byRole = {};
+        let adminCreated = 0, selfCreated = 0, adminCreatedReset = 0, new30 = 0, new7 = 0, activeViewers = 0;
+        const productViews = new Map();
+        const signupTrend = Array.from({ length: 30 }, (_, i) => ({
+            date: new Date(now - (29 - i) * DAY).toISOString().slice(0, 10),
+            count: 0,
+        }));
+        const trendIdx = new Map(signupTrend.map((t, i) => [t.date, i]));
+
+        for (const u of users) {
+            byRole[u.role] = (byRole[u.role] || 0) + 1;
+            if (u.createdBy === "admin") {
+                adminCreated += 1;
+                if (u.passwordResetAt) adminCreatedReset += 1;
+            } else selfCreated += 1;
+            const created = u.createdAt ? new Date(u.createdAt).getTime() : 0;
+            if (created >= now - 30 * DAY) new30 += 1;
+            if (created >= now - 7 * DAY) new7 += 1;
+            const k = created ? new Date(created).toISOString().slice(0, 10) : "";
+            if (trendIdx.has(k)) signupTrend[trendIdx.get(k)].count += 1;
+
+            const views = (u.recentlyViewed || []).filter((v) => v.product);
+            if (views.length) activeViewers += 1;
+            for (const v of views) {
+                const id = String(v.product._id);
+                if (!productViews.has(id)) productViews.set(id, { product: v.product, viewers: 0 });
+                productViews.get(id).viewers += 1;
+            }
+        }
+
+        const buyers = await Order.distinct("user", { isPaid: true, user: { $ne: null } });
+
+        res.json({
+            total: users.length,
+            byRole,
+            adminCreated,
+            selfCreated,
+            adminCreatedReset,
+            adminCreatedPendingReset: adminCreated - adminCreatedReset,
+            new30,
+            new7,
+            buyers: buyers.length,
+            activeViewers,
+            signupTrend,
+            topProducts: [...productViews.values()]
+                .sort((a, b) => b.viewers - a.viewers)
+                .slice(0, 8)
+                .map(({ product, viewers }) => ({ ...productCard(product), viewers })),
+        });
+    } catch (error) {
+        console.error("user stats error:", error);
+        res.status(500).json({ message: "Failed to load user stats" });
+    }
+});
+
+// @route GET /api/admin/users/:id/views
+// @desc Products a user has viewed (most recent first)
+// @access Private/Admin
+router.get("/:id/views", protect, admin, async (req, res) => {
+    try {
+        const user = await User.findById(req.params.id)
+            .select("recentlyViewed")
+            .populate("recentlyViewed.product", "name images price discountPrice category")
+            .lean();
+        if (!user) return res.status(404).json({ message: "User not found" });
+        res.json(
+            (user.recentlyViewed || [])
+                .filter((v) => v.product)
+                .map((v) => ({ ...productCard(v.product), viewedAt: v.viewedAt }))
+        );
+    } catch (error) {
+        console.error("user views error:", error);
+        res.status(500).json({ message: "Failed to load viewed products" });
+    }
+});
+
 // @route GET /api/admin/users/mobile-logins
 // @desc List users who have a mobile number on file (phone/OTP logins)
 // @access Private/Admin
@@ -168,6 +264,8 @@ router.post("/", protect, admin, adminOrMerchantise, async (req, res) => {
             email: normalizedEmail,
             password,
             role: role || "customer",
+            createdBy: "admin",
+            createdByAdmin: req.user._id,
             ...(mobile10 ? { mobile: mobile10, mobileVerified: true } : {}),
         });
         await user.save();

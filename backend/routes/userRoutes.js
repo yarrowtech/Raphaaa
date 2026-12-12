@@ -495,6 +495,8 @@ router.put("/update-profile", protect, async (req, res) => {
     // ✅ Only update password if provided and not empty
     if (password && password.trim() !== "") {
       user.password = password; // Will be hashed by model pre-save
+      user.passwordResetAt = new Date();
+      user.passwordResetCount = (user.passwordResetCount || 0) + 1;
     }
 
     const updatedUser = await user.save();
@@ -668,6 +670,8 @@ router.put("/reset-password/:token", async (req, res) => {
 
     const hashed = await bcrypt.hash(password, 10);
     user.password = password;
+    user.passwordResetAt = new Date();
+    user.passwordResetCount = (user.passwordResetCount || 0) + 1;
     user.resetToken = undefined;
     user.resetTokenExpire = undefined;
     await user.save();
@@ -894,6 +898,7 @@ router.post("/reset-password", protect, async (req, res) => {
 
     // Set & save — will be hashed by pre-save hook in User model
     user.password = finalPass;
+    user.adminPasswordResetAt = new Date();
     await user.save(); // hashes via userSchema.pre('save') :contentReference[oaicite:7]{index=7}
 
     // Email the new password

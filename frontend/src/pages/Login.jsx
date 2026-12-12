@@ -278,12 +278,12 @@ const Login = () => {
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {otpStep === "mobile" && (
                 <>
-                  <label
+                  {/* <label
                     htmlFor="phone"
                     style={{ fontSize: 13, fontWeight: 600, color: "#3A342E" }}
                   >
                     Phone number
-                  </label>
+                  </label> */}
                   <div
                     style={{
                       display: "flex",

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import {
@@ -15,8 +15,120 @@ import {
   HiOutlinePencilSquare,
   HiOutlineTrash,
   HiOutlineWallet,
+  HiOutlineUserPlus,
+  HiEllipsisVertical,
 } from "react-icons/hi2";
 import axios from "axios";
+
+const productUrl = (p) =>
+  `/product/${String(p?.name || "item").toLowerCase().replace(/\s+/g, "-")}/p/${p._id}`;
+
+// ── Stats dashboard shown above the user list ──
+const UserStats = ({ stats, onPick }) => {
+  const pct = (n, d) => (d ? Math.round((n / d) * 100) : 0);
+  const customers = stats.byRole?.customer || 0;
+  const tiles = [
+    { label: "Total Users", value: stats.total, sub: `${customers} customers`, accent: "text-gray-900" },
+    { label: "New (7 days)", value: stats.new7, sub: `${stats.new30} in last 30 days`, accent: "text-blue-600" },
+    { label: "Self Registered", value: stats.selfCreated, sub: `${pct(stats.selfCreated, stats.total)}% of users`, accent: "text-gray-900", pick: ["self", ""] },
+    { label: "Created by Admin", value: stats.adminCreated, sub: `${pct(stats.adminCreated, stats.total)}% of users`, accent: "text-indigo-600", pick: ["admin", ""] },
+    { label: "Admin-created · Reset Password", value: stats.adminCreatedReset, sub: `${stats.adminCreatedPendingReset} still on temp password`, accent: "text-emerald-600", pick: ["admin", "reset"] },
+    { label: "Paying Customers", value: stats.buyers, sub: `${pct(stats.buyers, customers)}% conversion`, accent: "text-amber-600" },
+    { label: "Browsing Users", value: stats.activeViewers, sub: "have viewed products", accent: "text-pink-600" },
+  ];
+  const maxDay = Math.max(1, ...stats.signupTrend.map((d) => d.count));
+
+  return (
+    <div className="space-y-4 mb-8">
+      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
+        {tiles.map((t) => (
+          <button
+            key={t.label}
+            type="button"
+            disabled={!t.pick}
+            onClick={() => t.pick && onPick(...t.pick)}
+            className={`text-left bg-white border border-gray-100 rounded-2xl p-4 shadow-sm transition ${
+              t.pick ? "hover:border-gray-300 hover:shadow cursor-pointer" : "cursor-default"
+            }`}
+          >
+            <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide leading-tight">{t.label}</p>
+            <p className={`text-2xl font-extrabold mt-1 tabular-nums ${t.accent}`}>{t.value}</p>
+            <p className="text-xs text-gray-400 mt-0.5">{t.sub}</p>
+          </button>
+        ))}
+      </div>
+
+      <div className="grid lg:grid-cols-3 gap-4">
+        {/* Signup trend */}
+        <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm lg:col-span-1">
+          <div className="flex items-baseline justify-between mb-4">
+            <h4 className="text-sm font-bold text-gray-800">New sign-ups</h4>
+            <span className="text-xs text-gray-400">last 30 days</span>
+          </div>
+          <div className="flex items-end gap-[3px] h-28">
+            {stats.signupTrend.map((d) => (
+              <div
+                key={d.date}
+                title={`${d.date}: ${d.count}`}
+                className="flex-1 bg-blue-500/80 hover:bg-blue-600 rounded-t"
+                style={{ height: `${Math.max(2, (d.count / maxDay) * 100)}%` }}
+              />
+            ))}
+          </div>
+          <div className="mt-4 space-y-1.5">
+            {Object.entries(stats.byRole || {})
+              .sort((a, b) => b[1] - a[1])
+              .map(([role, n]) => (
+                <div key={role} className="flex items-center gap-2 text-xs">
+                  <span className="w-24 text-gray-500">{roleLabel(role)}</span>
+                  <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-gray-800 rounded-full" style={{ width: `${pct(n, stats.total)}%` }} />
+                  </div>
+                  <span className="w-8 text-right font-semibold text-gray-700 tabular-nums">{n}</span>
+                </div>
+              ))}
+          </div>
+        </div>
+
+        {/* Most viewed products */}
+        <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm lg:col-span-2">
+          <div className="flex items-baseline justify-between mb-4">
+            <h4 className="text-sm font-bold text-gray-800">Most viewed by users</h4>
+            <span className="text-xs text-gray-400">unique viewers</span>
+          </div>
+          {stats.topProducts.length === 0 ? (
+            <p className="text-sm text-gray-400">No product views recorded yet.</p>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {stats.topProducts.map((p) => (
+                <a
+                  key={p._id}
+                  href={productUrl(p)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group rounded-xl border border-gray-100 overflow-hidden hover:shadow-md transition"
+                >
+                  <div className="relative aspect-square bg-gray-100 overflow-hidden">
+                    {p.image && (
+                      <img src={p.image} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition" />
+                    )}
+                    <span className="absolute top-2 left-2 bg-black/75 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full">
+                      👁 {p.viewers}
+                    </span>
+                  </div>
+                  <div className="p-2">
+                    <p className="text-xs font-semibold text-gray-800 truncate">{p.name}</p>
+                    <p className="text-xs text-gray-500">₹{Number(p.price || 0).toLocaleString("en-IN")}</p>
+                  </div>
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
 
 const ROLE_STYLES = {
   admin: "bg-linear-to-r from-purple-500 to-indigo-500",
@@ -62,6 +174,56 @@ const UserManagement = () => {
   const [editUser, setEditUser] = useState(null);
   const [editForm, setEditForm] = useState({ name: "", email: "", mobile: "", role: "customer" });
   const [editSaving, setEditSaving] = useState(false);
+  const [showAddUser, setShowAddUser] = useState(false);
+  const [actionMenu, setActionMenu] = useState(null); // { user, top, right, up, bottom }
+
+  // Close the row action menu on Escape, scroll or resize.
+  useEffect(() => {
+    if (!actionMenu) return;
+    const close = () => setActionMenu(null);
+    const onKey = (e) => e.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [actionMenu]);
+  const [sourceFilter, setSourceFilter] = useState(""); // "", "self", "admin"
+  const [resetFilter, setResetFilter] = useState(""); // "", "reset", "pending", "admin_reset"
+  const [stats, setStats] = useState(null);
+  const [viewedProducts, setViewedProducts] = useState([]);
+
+  const authHeaders = () => ({
+    headers: { Authorization: `Bearer ${localStorage.getItem("userToken")}` },
+  });
+
+  const loadStats = useCallback(() => {
+    axios
+      .get(`${import.meta.env.VITE_BACKEND_URL}/api/admin/users/stats`, authHeaders())
+      .then(({ data }) => setStats(data))
+      .catch(() => setStats(null));
+  }, []);
+
+  useEffect(() => {
+    if (user?.role === "admin") loadStats();
+  }, [user?.role, loadStats]);
+
+  // Products the viewed user has browsed
+  useEffect(() => {
+    setViewedProducts([]);
+    if (!viewedUser?._id) return;
+    let cancelled = false;
+    axios
+      .get(`${import.meta.env.VITE_BACKEND_URL}/api/admin/users/${viewedUser._id}/views`, authHeaders())
+      .then(({ data }) => !cancelled && setViewedProducts(Array.isArray(data) ? data : []))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [viewedUser?._id]);
 
   useEffect(() => {
     if (user && user.role !== "admin" && user.role !== "merchantise") {
@@ -218,7 +380,7 @@ const UserManagement = () => {
     });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const mobile = formData.mobile.replace(/\D/g, "").slice(-10);
     if (formData.mobile && mobile.length !== 10) {
@@ -229,8 +391,15 @@ const UserManagement = () => {
       toast.error("Enter an email address or a phone number");
       return;
     }
-    dispatch(addUser({ ...formData, mobile }));
-    setFormData({ name: "", email: "", mobile: "", password: "", role: "customer" });
+    const res = await dispatch(addUser({ ...formData, mobile }));
+    if (res.type?.endsWith("/fulfilled")) {
+      toast.success(res.payload?.message || "User created");
+      setFormData({ name: "", email: "", mobile: "", password: "", role: "customer" });
+      setShowAddUser(false);
+      loadStats();
+    } else {
+      toast.error(res.payload || "Failed to create user");
+    }
   };
 
   // Phone-only accounts carry a placeholder email — don't show it as real.
@@ -296,7 +465,17 @@ const UserManagement = () => {
       }
       return false;
     })
-    .filter((u) => (roleFilter ? u.role === roleFilter : true));
+    .filter((u) => (roleFilter ? u.role === roleFilter : true))
+    .filter((u) => {
+      if (!sourceFilter) return true;
+      return (u.createdBy || "self") === sourceFilter;
+    })
+    .filter((u) => {
+      if (resetFilter === "reset") return !!u.passwordResetAt;
+      if (resetFilter === "pending") return u.createdBy === "admin" && !u.passwordResetAt;
+      if (resetFilter === "admin_reset") return !!u.adminPasswordResetAt;
+      return true;
+    });
 
   const totalPages = Math.max(1, Math.ceil(filteredUsers.length / usersPerPage));
   const page = Math.min(currentPage, totalPages);
@@ -310,7 +489,7 @@ const UserManagement = () => {
   // Snap back to page 1 whenever the result set changes underneath the pager.
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, roleFilter, usersPerPage]);
+  }, [searchTerm, roleFilter, sourceFilter, resetFilter, usersPerPage]);
 
   // Keep currentPage in range after deletes shrink the list.
   useEffect(() => {
@@ -319,14 +498,53 @@ const UserManagement = () => {
 
   return (
     <div className="max-w-7xl mx-auto p-6">
-      <h2 className="text-2xl font-bold mb-4"> User Management</h2>
-      {loading && <p>Loading...</p>}
-      {error && <p className="text-red-500">Error: {error}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <h2 className="text-2xl font-bold text-gray-900">User Management</h2>
+          <p className="text-sm text-gray-500">Customers, staff accounts and how they shop</p>
+        </div>
+        <button
+          onClick={() => setShowAddUser(true)}
+          className="inline-flex items-center gap-2 bg-gray-900 hover:bg-black text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition"
+        >
+          <HiOutlineUserPlus className="text-lg" /> Add User
+        </button>
+      </div>
+      {loading && !users.length && <p className="text-sm text-gray-400 mb-4">Loading…</p>}
+      {error && <p className="text-red-500 mb-4">Error: {error}</p>}
 
-      {/* Add new user form */}
-      {/* ... unchanged add user form ... */}
-      <div className="p-6 bg-white shadow-md rounded-lg mb-6">
-        <h3 className="text-lg font-bold mb-6">Add New User</h3>
+      {/* ── Stats ── */}
+      {user?.role === "admin" && stats && (
+        <UserStats
+          stats={stats}
+          onPick={(src, rst) => {
+            setSourceFilter(src);
+            setResetFilter(rst);
+            setRoleFilter("");
+          }}
+        />
+      )}
+
+      {/* Add new user modal */}
+      {showAddUser && (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4"
+        onClick={() => !loading && setShowAddUser(false)}
+      >
+      <div
+        className="p-6 bg-white shadow-2xl rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-6">
+          <h3 className="text-lg font-bold">Add New User</h3>
+          <button
+            type="button"
+            onClick={() => setShowAddUser(false)}
+            className="w-8 h-8 flex items-center justify-center rounded-full border border-gray-200 text-gray-500 hover:bg-gray-100 text-lg font-bold"
+          >
+            ×
+          </button>
+        </div>
         <form onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -435,10 +653,17 @@ const UserManagement = () => {
             </div>
           </div>
 
-          <div className="mt-6">
+          <div className="mt-6 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setShowAddUser(false)}
+              className="px-5 py-2 rounded-lg border border-gray-200 text-gray-600 font-semibold hover:bg-gray-50"
+            >
+              Cancel
+            </button>
             <button
               type="submit"
-              className="bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-6 rounded shadow"
+              className="bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-6 rounded-lg shadow disabled:opacity-60"
               disabled={loading}
             >
               {loading ? "Adding..." : "Add User"}
@@ -446,6 +671,8 @@ const UserManagement = () => {
           </div>
         </form>
       </div>
+      </div>
+      )}
 
       {/* user list management */}
       <div className="bg-white border border-gray-100 shadow-sm rounded-2xl p-6 mt-8">
@@ -478,6 +705,29 @@ const UserManagement = () => {
             <option value="marketing">Marketing</option>
             <option value="delivery_boy">Delivery Boy</option>
           </select>
+          {user?.role === "admin" && (
+            <>
+              <select
+                value={sourceFilter}
+                onChange={(e) => setSourceFilter(e.target.value)}
+                className="sm:w-48 px-4 py-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+              >
+                <option value="">All Sign-up Sources</option>
+                <option value="self">Self Registered</option>
+                <option value="admin">Created by Admin</option>
+              </select>
+              <select
+                value={resetFilter}
+                onChange={(e) => setResetFilter(e.target.value)}
+                className="sm:w-52 px-4 py-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+              >
+                <option value="">Any Password Status</option>
+                <option value="reset">Reset by User</option>
+                <option value="pending">Admin-created, Not Reset Yet</option>
+                <option value="admin_reset">Reset by Admin</option>
+              </select>
+            </>
+          )}
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-gray-100">
@@ -488,6 +738,7 @@ const UserManagement = () => {
                 <th className="py-3 px-4 font-semibold text-left">Email</th>
                 <th className="py-3 px-4 font-semibold text-left">Phone</th>
                 <th className="py-3 px-4 font-semibold text-left">Role</th>
+                <th className="py-3 px-4 font-semibold text-left">Source</th>
                 {/* {user.role === "admin" && (
                   <th className="py-3 px-4 font-semibold text-left">Change Role</th>
                 )} */}
@@ -548,6 +799,33 @@ const UserManagement = () => {
                       </span>
                     </td>
 
+                    {/* Source + password status */}
+                    <td className="py-3 px-4">
+                      <div className="flex flex-col items-start gap-1">
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                            u.createdBy === "admin"
+                              ? "bg-indigo-50 text-indigo-700"
+                              : "bg-gray-100 text-gray-600"
+                          }`}
+                        >
+                          {u.createdBy === "admin" ? "Admin created" : "Self sign-up"}
+                        </span>
+                        {u.passwordResetAt ? (
+                          <span
+                            className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"
+                            title={`Last reset ${new Date(u.passwordResetAt).toLocaleString()}`}
+                          >
+                            ✓ Password reset
+                          </span>
+                        ) : u.createdBy === "admin" ? (
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
+                            Temp password
+                          </span>
+                        ) : null}
+                      </div>
+                    </td>
+
                     {/* Change Role */}
                     {/* {user.role === "admin" && (
                       <td className="py-3 px-4">
@@ -574,62 +852,42 @@ const UserManagement = () => {
                     )} */}
 
                     {/* Actions */}
-                    <td className="py-3 px-4">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => setViewedUser(u)}
-                          title="View details"
-                          aria-label="View details"
-                          className="w-8 h-8 flex items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-600 transition"
-                        >
-                          <HiOutlineEye className="text-base" />
-                        </button>
-                        {(user?.role === "admin" ||
-                          (user?.role === "merchantise" && u.role === "delivery_boy")) && (
-                          <button
-                            onClick={() => openEdit(u)}
-                            title="Edit user"
-                            aria-label="Edit user"
-                            className="w-8 h-8 flex items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-amber-50 hover:border-amber-200 hover:text-amber-600 transition"
-                          >
-                            <HiOutlinePencilSquare className="text-base" />
-                          </button>
-                        )}
-                        {user?.role === "admin" && u.role === "customer" && (
-                          <button
-                            onClick={() => setWalletCreditModal({ userId: u._id, userName: u.name })}
-                            title="Credit wallet"
-                            aria-label="Credit wallet"
-                            className="w-8 h-8 flex items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-emerald-50 hover:border-emerald-200 hover:text-emerald-600 transition"
-                          >
-                            <HiOutlineWallet className="text-base" />
-                          </button>
-                        )}
-                        {u._id !== user._id &&
-                          (user?.role === "admin" ||
-                            (user?.role === "merchantise" && u.role === "delivery_boy")) && (
-                            <button
-                              onClick={() => handleDeleteUser(u._id)}
-                              title="Delete user"
-                              aria-label="Delete user"
-                              className="w-8 h-8 flex items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-red-50 hover:border-red-200 hover:text-red-600 transition"
-                            >
-                              <HiOutlineTrash className="text-base" />
-                            </button>
-                          )}
-                      </div>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        onClick={(e) => {
+                          const r = e.currentTarget.getBoundingClientRect();
+                          setActionMenu((m) =>
+                            m?.user._id === u._id
+                              ? null
+                              : { user: u, top: r.bottom + 4, right: window.innerWidth - r.right, up: r.bottom + 200 > window.innerHeight, bottom: window.innerHeight - r.top + 4 }
+                          );
+                        }}
+                        title="Actions"
+                        aria-label="Actions"
+                        aria-haspopup="menu"
+                        aria-expanded={actionMenu?.user._id === u._id}
+                        className={`w-8 h-8 inline-flex items-center justify-center rounded-lg border transition ${
+                          actionMenu?.user._id === u._id
+                            ? "bg-gray-100 border-gray-300 text-gray-800"
+                            : "border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-800"
+                        }`}
+                      >
+                        <HiEllipsisVertical className="text-lg" />
+                      </button>
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
                   <td
-                    colSpan={user.role === "admin" ? 6 : 5}
+                    colSpan={6}
                     className="text-center py-12 text-gray-400"
                   >
                     <p className="text-3xl mb-2">🧑‍🤝‍🧑</p>
                     <p className="text-sm font-medium">
-                      {searchTerm || roleFilter ? "No users match your filters" : "No users yet"}
+                      {searchTerm || roleFilter || sourceFilter || resetFilter
+                        ? "No users match your filters"
+                        : "No users yet"}
                     </p>
                   </td>
                 </tr>
@@ -725,6 +983,57 @@ const UserManagement = () => {
           </div>
         </div>
       </div>
+
+      {/* Row actions menu */}
+      {actionMenu && (() => {
+        const u = actionMenu.user;
+        const canManage =
+          user?.role === "admin" || (user?.role === "merchantise" && u.role === "delivery_boy");
+        const run = (fn) => () => {
+          setActionMenu(null);
+          fn();
+        };
+        const items = [
+          { label: "View details", icon: HiOutlineEye, cls: "text-gray-700 hover:bg-gray-50", onClick: run(() => setViewedUser(u)) },
+          canManage && { label: "Edit user", icon: HiOutlinePencilSquare, cls: "text-gray-700 hover:bg-gray-50", onClick: run(() => openEdit(u)) },
+          user?.role === "admin" && u.role === "customer" && {
+            label: "Credit wallet", icon: HiOutlineWallet, cls: "text-gray-700 hover:bg-gray-50",
+            onClick: run(() => setWalletCreditModal({ userId: u._id, userName: u.name })),
+          },
+          canManage && u._id !== user._id && {
+            label: "Delete user", icon: HiOutlineTrash, cls: "text-red-600 hover:bg-red-50", danger: true,
+            onClick: run(() => handleDeleteUser(u._id)),
+          },
+        ].filter(Boolean);
+        return (
+          <>
+            <div className="fixed inset-0 z-40" onClick={() => setActionMenu(null)} />
+            <div
+              role="menu"
+              className="fixed z-50 w-48 bg-white border border-gray-100 rounded-xl shadow-lg py-1.5"
+              style={
+                actionMenu.up
+                  ? { bottom: actionMenu.bottom, right: actionMenu.right }
+                  : { top: actionMenu.top, right: actionMenu.right }
+              }
+            >
+              {items.map((it) => (
+                <React.Fragment key={it.label}>
+                  {it.danger && <div className="my-1 border-t border-gray-100" />}
+                  <button
+                    role="menuitem"
+                    onClick={it.onClick}
+                    className={`w-full flex items-center gap-2.5 px-3.5 py-2 text-sm font-medium transition ${it.cls}`}
+                  >
+                    <it.icon className="text-base shrink-0" />
+                    {it.label}
+                  </button>
+                </React.Fragment>
+              ))}
+            </div>
+          </>
+        );
+      })()}
 
       {confirmModal.visible && (
         <div
@@ -1008,6 +1317,48 @@ const UserManagement = () => {
               {s && s.total === 0 && !viewLoading && (
                 <p className="text-sm text-gray-400">This user hasn't placed any orders yet.</p>
               )}
+
+              {/* Browsing history */}
+              <div>
+                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-3">
+                  Recently Viewed Products ({viewedProducts.length})
+                </p>
+                {viewedProducts.length === 0 ? (
+                  <p className="text-sm text-gray-400">No product views recorded for this user.</p>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {viewedProducts.slice(0, 12).map((p) => (
+                      <a
+                        key={p._id}
+                        href={productUrl(p)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="group rounded-xl border border-gray-100 overflow-hidden hover:shadow-md transition"
+                      >
+                        <div className="aspect-3/4 bg-gray-100 overflow-hidden">
+                          {p.image && (
+                            <img src={p.image} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition" />
+                          )}
+                        </div>
+                        <div className="p-2">
+                          <p className="text-xs font-semibold text-gray-800 truncate">{p.name}</p>
+                          <p className="text-xs text-gray-500">{fmtINR(p.price)}</p>
+                          <p className="text-[10px] text-gray-400">{fmtDate(p.viewedAt)}</p>
+                        </div>
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Account history */}
+              <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-gray-500">
+                <span>Source: <strong className="text-gray-800">{uv.createdBy === "admin" ? "Created by admin" : "Self sign-up"}</strong></span>
+                <span>Password reset by user: <strong className="text-gray-800">{uv.passwordResetAt ? `${fmtDate(uv.passwordResetAt)} (${uv.passwordResetCount || 1}×)` : "Never"}</strong></span>
+                {uv.adminPasswordResetAt && (
+                  <span>Reset by admin: <strong className="text-gray-800">{fmtDate(uv.adminPasswordResetAt)}</strong></span>
+                )}
+              </div>
 
               {/* Addresses */}
               {uv.addresses?.length > 0 && (

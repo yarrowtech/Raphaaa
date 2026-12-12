@@ -66,7 +66,17 @@ const userSchema = new mongoose.Schema(
     otpCode: { type: String },
     otpExpires: { type: Date },
     resetToken: String,
-resetTokenExpire: Date,
+    resetTokenExpire: Date,
+
+    // Account provenance: "admin" when created from the admin panel,
+    // "self" when the user signed up themselves.
+    createdBy: { type: String, enum: ["self", "admin"], default: "self" },
+    createdByAdmin: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    // Last time the user changed their own password (reset link / profile).
+    passwordResetAt: { type: Date, default: null },
+    passwordResetCount: { type: Number, default: 0 },
+    // Last time an admin reset this user's password.
+    adminPasswordResetAt: { type: Date, default: null },
 
     // Personalization (Phase 3): store per-user recently viewed products.
     recentlyViewed: [
