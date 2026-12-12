@@ -182,96 +182,22 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
 
   useEffect(() => () => clearTimeout(priceDebounceTimer.current), [searchParams]);
 
-  const hasFilters  = [...searchParams.keys()].some((k) => k !== "sortBy");
-
-  const clearAll = () => {
-    clearTimeout(priceDebounceTimer.current);
-    const params = new URLSearchParams();
-    const sort = searchParams.get("sortBy");
-    if (sort) params.set("sortBy", sort);
-    setSearchParams(params);
-    onClose?.();
-  };
-
-  const removeFilter = (key) => {
-    const params = new URLSearchParams(searchParams);
-    if (key === "price") {
-      params.delete("minPrice");
-      params.delete("maxPrice");
-    } else {
-      params.delete(key);
-    }
-    setSearchParams(params);
-  };
-
-  /* active filter chips for display */
-  const chips = [
-    ...(filters.category ? [{ key: "category", label: filters.category }] : []),
-    ...(filters.gender   ? [{ key: "gender",   label: filters.gender   }] : []),
-    ...(filters.color    ? [{ key: "color",    label: prettyColorLabel(filters.color.split(",")[0]) }] : []),
-    ...(filters.colorFamily ? [{ key: "colorFamily", label: filters.colorFamily }] : []),
-    ...filters.size.map((s) => ({ key: "size",     label: s })),
-    ...filters.material.map((m) => ({ key: "material", label: m })),
-    ...(filters.minPrice !== MIN_BOUND || filters.maxPrice !== MAX_BOUND
-      ? [{ key: "price", label: `₹${filters.minPrice.toLocaleString()} – ₹${filters.maxPrice.toLocaleString()}` }]
-      : []),
-  ];
-
   return (
     <div className="flex flex-col h-full bg-[#FAFAFA] lg:bg-transparent" style={jakarta}>
 
-      {/* ── Header ── */}
-      {/* No "Filters" title — only Clear All (when filters are on) and, on mobile, close.
-          On desktop the bar is hidden entirely while no filter is applied. */}
-      <div className={`shrink-0 p-4 lg:p-0 lg:pb-3 space-y-3 ${hasFilters ? "" : "lg:hidden"}`}>
-        <div className="flex items-center justify-end bg-white rounded shadow-sm p-4">
-          <div className="flex items-center gap-3">
-            {hasFilters && (
-              <button
-                onClick={clearAll}
-                className="text-[10px] font-bold text-[#E11B22] hover:underline uppercase tracking-wide"
-              >
-                Clear All
-              </button>
-            )}
-            {onClose && (
-              <button
-                onClick={onClose}
-                aria-label="Close filters"
-                className="lg:hidden w-7 h-7 flex items-center justify-center rounded-full bg-[#F5F5F6] hover:bg-[#EEEEEE] transition"
-              >
-                <HiX className="text-[#444748] text-sm" />
-              </button>
-            )}
-          </div>
+      {/* Header: mobile close button only. Applied filters and Clear All live in
+          the toolbar above the products, not in this column. */}
+      {onClose && (
+        <div className="lg:hidden shrink-0 p-4 flex justify-end">
+          <button
+            onClick={onClose}
+            aria-label="Close filters"
+            className="w-7 h-7 flex items-center justify-center rounded-full bg-[#F5F5F6] hover:bg-[#EEEEEE] transition"
+          >
+            <HiX className="text-[#444748] text-sm" />
+          </button>
         </div>
-
-        {/* Active filter chips */}
-        {chips.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 bg-white rounded shadow-sm p-4">
-            {chips.map(({ key, label }) => (
-              <span
-                key={`${key}-${label}`}
-                className="inline-flex items-center gap-1 bg-[#F5F5F6] border border-[#EEEEEE] text-[#111111] text-[10px] font-semibold px-2 py-1 rounded"
-              >
-                {label}
-                <button
-                  onClick={() =>
-                    key === "size"
-                      ? set("size", label, "checkbox")
-                      : key === "material"
-                      ? set("material", label, "checkbox")
-                      : removeFilter(key)
-                  }
-                  className="text-[#94969F] hover:text-[#E11B22] transition ml-0.5"
-                >
-                  <HiX className="text-[9px]" />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+      )}
 
       {/* ── Sections ── */}
       <div className="flex-1 overflow-y-auto px-4 lg:px-0 space-y-3 pb-4">
