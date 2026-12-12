@@ -393,17 +393,13 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
 
           {/* ── Info ── */}
           <div className="space-y-0.5">
-            {/* Brand */}
-            {product.brand && (
-              <p className="text-[10px] font-bold tracking-[0.15em] text-gray-400 uppercase">
-                {product.brand}
-              </p>
-            )}
-
-            {/* Name */}
-            <h3 className="text-sm font-medium text-gray-900 line-clamp-1 leading-snug">
+            {/* Name, then the store name on every card */}
+            <h3 className="text-sm font-semibold text-gray-900 line-clamp-1 leading-snug">
               {product.name}
             </h3>
+            <p className="text-[10px] font-bold tracking-[0.15em] text-gray-400 uppercase">
+              RAPHAAA
+            </p>
 
             {/* Rating */}
             {product.rating > 0 && product.numReviews > 0 && (
@@ -518,11 +514,9 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
           <div className="p-3 flex-1 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between gap-2">
-                {product.brand && (
-                  <span className="text-[13px] font-bold uppercase tracking-widest text-[#111111] truncate">
-                    {product.brand}
-                  </span>
-                )}
+                <span className="text-[13px] font-bold text-[#111111] truncate">
+                  {product.name}
+                </span>
                 {productColors.length > 0 && (
                   <div className="flex items-center gap-1 shrink-0">
                     {productColors.slice(0, 2).map(({ raw, name }, i) => (
@@ -539,7 +533,7 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
                   </div>
                 )}
               </div>
-              <p className="text-[13px] text-[#707072] truncate mt-0.5">{product.name}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#707072] truncate mt-0.5">RAPHAAA</p>
             </div>
 
             <div className="mt-2 flex items-baseline gap-1.5 flex-wrap">

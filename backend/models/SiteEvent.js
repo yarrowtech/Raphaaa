@@ -9,6 +9,8 @@ const siteEventSchema = new mongoose.Schema(
         "pageview", "click", "login", "campaign", "ping",
         // Commerce events (recorded server-side)
         "add_to_cart", "remove_from_cart", "wishlist_add", "wishlist_remove",
+        // Product gallery: which image (front, back, …) a shopper looked at
+        "image_view",
       ],
       required: true,
     },

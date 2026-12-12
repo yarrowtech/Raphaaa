@@ -4,7 +4,8 @@ const { optionalAuth } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
-const TYPES = new Set(["pageview", "click", "login", "campaign", "ping"]);
+const TYPES = new Set(["pageview", "click", "login", "campaign", "ping", "image_view"]);
+const OBJECT_ID = /^[a-f0-9]{24}$/i;
 const DEVICES = new Set(["desktop", "mobile", "tablet"]);
 const clip = (v, n) => String(v || "").trim().slice(0, n);
 
@@ -37,9 +38,16 @@ router.post("/", optionalAuth, async (req, res) => {
         campaign: clip(e.campaign, 60),
         device: DEVICES.has(e.device) ? e.device : "desktop",
         isNewVisitor: Boolean(e.isNewVisitor),
-        product: e.type === "pageview" ? productIdFromPath(e.path) : null,
+        product:
+          e.type === "pageview"
+            ? productIdFromPath(e.path)
+            : e.type === "image_view" && OBJECT_ID.test(String(e.product || ""))
+              ? e.product
+              : null,
+        // image_view: position of the image in the gallery (0 = first)
+        value: e.type === "image_view" ? Math.max(0, Math.min(50, Number(e.index) || 0)) : 0,
       }))
-      .filter((d) => !isExcludedPath(d.path));
+      .filter((d) => !isExcludedPath(d.path) && (d.type !== "image_view" || d.product));
 
     if (docs.length) await SiteEvent.insertMany(docs, { ordered: false });
     res.status(204).end();

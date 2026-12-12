@@ -27,6 +27,7 @@ import { buildTrackedProductUrl } from "../../utils/attribution";
 import { Helmet } from "react-helmet-async";
 import { formatCountdown, isSaleLive, isSaleUpcoming } from "../../utils/offerCountdown";
 import { cachedGet } from "../../utils/httpCache";
+import { trackEvent } from "../Common/SiteTracker";
 import { HiScale } from "react-icons/hi2";
 import {
   getPendingCoupons,
@@ -232,6 +233,27 @@ const ProductDetails = () => {
   const modalCurrentImage = modalIsGallery
     ? (modalImages[modalIndex] || modalImage || effectiveMainImage || selectedProduct?.images?.[0]?.url || "")
     : (modalImage || effectiveMainImage || selectedProduct?.images?.[0]?.url || "");
+
+  // Analytics: record each gallery image (front, back, …) the shopper actually
+  // looks at — once per image per visit to this product page.
+  const seenImagesRef = useRef({ productId: null, urls: new Set() });
+  const zoomedImage = modalImage ? modalCurrentImage : "";
+  useEffect(() => {
+    const productId = selectedProduct?._id;
+    if (!productId || !displayImages.length) return;
+    if (seenImagesRef.current.productId !== productId) {
+      seenImagesRef.current = { productId, urls: new Set() };
+    }
+    for (const url of [effectiveMainImage, zoomedImage]) {
+      if (!url || seenImagesRef.current.urls.has(url)) continue;
+      const index = displayImages.findIndex((img) => img.url === url);
+      if (index < 0) continue;
+      seenImagesRef.current.urls.add(url);
+      const colour = activeColorVariant ? activeColorVariant.colorName || activeColorVariant.color : "";
+      const name = displayImages[index].altText?.trim() || `Image ${index + 1}`;
+      trackEvent({ type: "image_view", product: productId, index, label: colour ? `${colour} · ${name}` : name });
+    }
+  }, [selectedProduct?._id, effectiveMainImage, zoomedImage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const effectiveSizes = hasColorVariants
     ? activeColorVariant
@@ -1333,24 +1355,6 @@ const ProductDetails = () => {
           </Helmet>
 
           <div className="max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 pt-5">
-            {/* Breadcrumb */}
-            <div className="text-[13px] text-[#5E605F] mb-4 flex items-center gap-2 flex-wrap">
-              <span onClick={() => navigate("/")} className="cursor-pointer hover:text-[#17181A] transition">Home</span>
-              <span>/</span>
-              {selectedProduct.category && (
-                <>
-                  <span
-                    onClick={() => navigate(`/collections/${selectedProduct.category.toLowerCase()}`)}
-                    className="cursor-pointer capitalize hover:text-[#17181A] transition"
-                  >
-                    {selectedProduct.category}
-                  </span>
-                  <span>/</span>
-                </>
-              )}
-              <span className="text-[#17181A] truncate max-w-[220px]">{selectedProduct.name}</span>
-            </div>
-
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
               {/* LEFT: Image Gallery */}
               <div className="lg:col-span-5">

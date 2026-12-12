@@ -231,14 +231,6 @@ const CollectionPage = () => {
       </Helmet>
 
       <div className="reference-collection">
-        <div className="collection-breadcrumb">
-          <nav aria-label="Breadcrumb">
-            <Link to="/">Home</Link><span>/</span>
-            <Link to="/collections/all">{selectedGender ? `${selectedGender}'s Fashion` : "Collections"}</Link>
-            <span>/</span><strong>{selectedCategory ? prettifySlug(selectedCategory) : "All Products"}</strong>
-          </nav>
-          <span className="collection-count" aria-live="polite">{loading ? "Loading styles…" : `Showing ${products?.length ?? 0} items`}</span>
-        </div>
         <section className="collection-toolbar">
           <div className="collection-toolbar-row">
             <div>

@@ -64,6 +64,12 @@ const send = (events) => {
   }).catch(() => {});
 };
 
+// Send one custom event (e.g. image_view from the product gallery).
+export const trackEvent = (event) => {
+  if (isExcluded(window.location.pathname)) return;
+  send([{ path: window.location.pathname, ...event }]);
+};
+
 const clickLabel = (el) => {
   const text =
     el.getAttribute("aria-label") ||

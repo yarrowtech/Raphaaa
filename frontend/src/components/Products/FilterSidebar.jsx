@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { HiChevronDown, HiChevronUp, HiX } from "react-icons/hi";
-import { MdFilterList } from "react-icons/md";
 import { prettyColorLabel } from "../../utils/colorCatalog";
 
 const MIN_BOUND = 0;
@@ -184,7 +183,6 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
   useEffect(() => () => clearTimeout(priceDebounceTimer.current), [searchParams]);
 
   const hasFilters  = [...searchParams.keys()].some((k) => k !== "sortBy");
-  const activeCount = [...searchParams.keys()].filter((k) => k !== "sortBy").length;
 
   const clearAll = () => {
     clearTimeout(priceDebounceTimer.current);
@@ -223,19 +221,10 @@ const FilterSidebar = ({ onClose, collectionSlug, categories = [], genders = [],
     <div className="flex flex-col h-full bg-[#FAFAFA] lg:bg-transparent" style={jakarta}>
 
       {/* ── Header ── */}
-      <div className="shrink-0 p-4 lg:p-0 lg:pb-3 space-y-3">
-        <div className="flex items-center justify-between bg-white rounded shadow-sm p-4">
-          <div className="flex items-center gap-2">
-            <MdFilterList className="text-[#111111] text-lg" />
-            <span className="text-[13px] font-extrabold tracking-widest text-[#111111] uppercase">
-              Filters
-            </span>
-            {activeCount > 0 && (
-              <span className="min-w-[18px] h-[18px] rounded-full bg-[#E11B22] text-white text-[10px] font-bold flex items-center justify-center px-1">
-                {activeCount}
-              </span>
-            )}
-          </div>
+      {/* No "Filters" title — only Clear All (when filters are on) and, on mobile, close.
+          On desktop the bar is hidden entirely while no filter is applied. */}
+      <div className={`shrink-0 p-4 lg:p-0 lg:pb-3 space-y-3 ${hasFilters ? "" : "lg:hidden"}`}>
+        <div className="flex items-center justify-end bg-white rounded shadow-sm p-4">
           <div className="flex items-center gap-3">
             {hasFilters && (
               <button

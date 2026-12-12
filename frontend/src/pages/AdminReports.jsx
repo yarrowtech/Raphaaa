@@ -445,6 +445,8 @@ const PRODUCT_CSV = [
   { label: "Views", get: (r) => r.views },
   { label: "Unique viewers", get: (r) => r.viewers },
   { label: "Wishlist adds", get: (r) => r.wishlistAdds },
+  { label: "Image views", get: (r) => r.imageViews },
+  { label: "Different images viewed", get: (r) => r.imagesViewed },
   { label: "Add to cart", get: (r) => r.addToCart },
   { label: "Removed from cart", get: (r) => r.removeFromCart },
   { label: "Checkouts", get: (r) => r.checkouts },
@@ -523,6 +525,7 @@ const Products = ({ rows, onOpen }) => {
                 {th("name", "Product", "left")}
                 {th("views", "Views")}
                 {th("viewers", "Viewers")}
+                {th("imageViews", "Image views")}
                 {th("wishlistAdds", "Wishlist")}
                 {th("addToCart", "Add to cart")}
                 {th("checkouts", "Checkout")}
@@ -549,6 +552,7 @@ const Products = ({ rows, onOpen }) => {
                   </td>
                   <td className="py-2 px-3 text-right tabular-nums">{num(r.views)}</td>
                   <td className="py-2 px-3 text-right tabular-nums">{num(r.viewers)}</td>
+                  <td className="py-2 px-3 text-right tabular-nums" title={`${r.imagesViewed} different images`}>{num(r.imageViews)}</td>
                   <td className="py-2 px-3 text-right tabular-nums">{num(r.wishlistAdds)}</td>
                   <td className="py-2 px-3 text-right tabular-nums">{num(r.addToCart)}</td>
                   <td className="py-2 px-3 text-right tabular-nums">{num(r.checkouts)}</td>
@@ -605,12 +609,71 @@ const ProductDrawer = ({ row, query, onClose, onOpenUser }) => {
           </div>
         ))}
       </div>
+      {data?.visits && (
+        <div className="mb-5">
+          <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-2">Who visited this page</p>
+          <div className="grid grid-cols-4 gap-2">
+            {[
+              ["Page views", data.visits.views],
+              ["Unique visitors", data.visits.visitors],
+              ["Signed-in", data.visits.signedIn],
+              ["Guests", data.visits.guests],
+            ].map(([l, v]) => (
+              <div key={l} className="border border-gray-100 rounded-lg p-2">
+                <p className="text-sm font-bold text-gray-900 tabular-nums">{num(v)}</p>
+                <p className="text-[10px] text-gray-500">{l}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {data?.images && (
+        <div className="mb-5">
+          <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-2">
+            Images viewed · front, back &amp; more
+          </p>
+          {data.images.length === 0 ? (
+            <Empty text="No gallery views recorded yet for this period." />
+          ) : (
+            <div className="space-y-2">
+              {data.images.map((im) => {
+                const max = Math.max(1, ...data.images.map((x) => x.views));
+                return (
+                  <div key={`${im.label}-${im.index}`} className="flex items-center gap-2.5">
+                    <Thumb src={im.image} size="w-9 h-11" />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex justify-between text-[11px] mb-1">
+                        <span className="font-medium text-gray-800 truncate">
+                          {im.name || `Image ${im.index + 1}`}
+                          {im.colour && <span className="text-gray-400 font-normal"> · {im.colour}</span>}
+                        </span>
+                        <span className="tabular-nums text-gray-900 font-semibold shrink-0">
+                          {num(im.views)} <span className="text-gray-400 font-normal">· {num(im.viewers)} people</span>
+                        </span>
+                      </div>
+                      <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                        <div className="h-full bg-blue-600 rounded-full" style={{ width: `${(im.views / max) * 100}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              <p className="text-[10px] text-gray-400 pt-1">
+                Counted once per image per visit, when the shopper opens it in the gallery or zooms in.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="flex items-center justify-between mb-2">
         <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">Signed-in shoppers ({data?.users?.length ?? "…"})</p>
         {data?.users?.length > 0 && (
           <ExportBtn onClick={() => downloadCSV(`${row.name}-shoppers.csv`, data.users, [
             { label: "Name", get: (r) => r.name }, { label: "Email", get: (r) => r.email }, { label: "Mobile", get: (r) => r.mobile },
-            { label: "Views", get: (r) => r.views }, { label: "Wishlist", get: (r) => r.wishlist }, { label: "Add to cart", get: (r) => r.addToCart },
+            { label: "Views", get: (r) => r.views }, { label: "First visit", get: (r) => fmtDateTime(r.firstVisit) },
+            { label: "Images viewed", get: (r) => (r.imagesSeen || []).join("; ") }, { label: "Wishlist", get: (r) => r.wishlist }, { label: "Add to cart", get: (r) => r.addToCart },
             { label: "Checkouts", get: (r) => r.checkouts }, { label: "Bought", get: (r) => r.bought }, { label: "Stage", get: (r) => r.stage },
             { label: "Last activity", get: (r) => fmtDateTime(r.lastActivity) },
           ])} />
@@ -628,8 +691,13 @@ const ProductDrawer = ({ row, query, onClose, onOpenUser }) => {
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-gray-900 truncate">{u.name}</p>
                 <p className="text-[10px] text-gray-400 truncate">
-                  {u.views} views · {u.addToCart} cart · {u.checkouts} checkout · {u.bought} bought · {ago(u.lastActivity)}
+                  {u.views} visits · {u.imagesSeen?.length || 0}/{data.totalImages} images · {u.addToCart} cart · {u.checkouts} checkout · {u.bought} bought · {ago(u.lastActivity)}
                 </p>
+                {u.imagesSeen?.length > 0 && (
+                  <p className="text-[10px] text-blue-600 truncate" title={u.imagesSeen.join(", ")}>
+                    Saw: {u.imagesSeen.join(", ")}
+                  </p>
+                )}
               </div>
               <Stage s={u.stage} />
             </button>
@@ -812,6 +880,7 @@ const EVENT_META = {
   click: { label: "Clicked", dot: "bg-gray-200" },
   campaign: { label: "Arrived from campaign", dot: "bg-purple-400" },
   product_view: { label: "Viewed product", dot: "bg-blue-500" },
+  image_view: { label: "Looked at image", dot: "bg-indigo-300" },
   wishlist_add: { label: "Added to wishlist", dot: "bg-pink-500" },
   wishlist_remove: { label: "Removed from wishlist", dot: "bg-pink-300" },
   add_to_cart: { label: "Added to cart", dot: "bg-amber-500" },
@@ -861,6 +930,7 @@ const TimelineDrawer = ({ user, onClose }) => {
                   <p className="font-medium text-gray-800">
                     {meta.label}
                     {it.type === "click" && it.label && <span className="text-gray-400 font-normal"> “{it.label}”</span>}
+                    {it.type === "image_view" && it.label && <span className="text-indigo-500 font-normal"> {it.label}</span>}
                     {it.type === "pageview" && <span className="text-gray-400 font-mono font-normal text-[10px]"> {it.path}</span>}
                   </p>
                   <span className="text-[10px] text-gray-400 whitespace-nowrap">{fmtDateTime(it.at)}</span>

@@ -245,8 +245,8 @@ router.get("/products", protect, admin, async (req, res) => {
         { $project: { views: 1, viewers: { $size: "$viewers" } } },
       ]),
       SiteEvent.aggregate([
-        { $match: { ...match, product: { $ne: null }, type: { $in: ["add_to_cart", "remove_from_cart", "wishlist_add", "wishlist_remove"] } } },
-        { $group: { _id: { p: "$product", t: "$type" }, n: { $sum: 1 }, qty: { $sum: "$quantity" } } },
+        { $match: { ...match, product: { $ne: null }, type: { $in: ["add_to_cart", "remove_from_cart", "wishlist_add", "wishlist_remove", "image_view"] } } },
+        { $group: { _id: { p: "$product", t: "$type" }, n: { $sum: 1 }, qty: { $sum: "$quantity" }, images: { $addToSet: "$value" } } },
       ]),
       Checkout.aggregate([
         { $match: match },
@@ -285,7 +285,7 @@ router.get("/products", protect, admin, async (req, res) => {
       if (!rows.has(k)) {
         rows.set(k, {
           _id: k, views: 0, viewers: 0, addToCart: 0, addToCartUnits: 0, removeFromCart: 0,
-          wishlistAdds: 0, wishlistRemoves: 0, checkouts: 0, checkoutUnits: 0, paidCheckouts: 0,
+          wishlistAdds: 0, wishlistRemoves: 0, imageViews: 0, imagesViewed: 0, checkouts: 0, checkoutUnits: 0, paidCheckouts: 0,
           orders: 0, unitsSold: 0, revenue: 0, inCarts: 0, cartUnits: 0, inWishlists: 0,
         });
       }
@@ -298,6 +298,7 @@ router.get("/products", protect, admin, async (req, res) => {
       if (e._id.t === "remove_from_cart") r.removeFromCart = e.n;
       if (e._id.t === "wishlist_add") r.wishlistAdds = e.n;
       if (e._id.t === "wishlist_remove") r.wishlistRemoves = e.n;
+      if (e._id.t === "image_view") { r.imageViews = e.n; r.imagesViewed = e.images.length; }
     });
     checkouts.forEach((c) => Object.assign(row(c._id), { checkouts: c.checkouts, checkoutUnits: c.checkoutUnits, paidCheckouts: c.paidCheckouts }));
     sold.forEach((s) => Object.assign(row(s._id), { orders: s.orders, unitsSold: s.unitsSold, revenue: round(s.revenue) }));
@@ -340,12 +341,61 @@ router.get("/products/:id", protect, admin, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: "Bad id" });
     const pid = new mongoose.Types.ObjectId(req.params.id);
-    const product = await Product.findById(pid).select("name images variants.images price discountPrice category countInStock").lean();
+    const product = await Product.findById(pid).select("name images variants.images colorVariants.color colorVariants.colorName colorVariants.images price discountPrice category countInStock").lean();
     if (!product) return res.status(404).json({ message: "Product not found" });
+
+    // Every visit to the page, signed in or not
+    const [visitAgg] = await SiteEvent.aggregate([
+      { $match: { ...match, type: "pageview", product: pid } },
+      {
+        $group: {
+          _id: null,
+          views: { $sum: 1 },
+          visitors: { $addToSet: "$visitorId" },
+          users: { $addToSet: "$user" },
+          guests: { $addToSet: { $cond: [{ $eq: ["$user", null] }, "$visitorId", "$REMOVE"] } },
+        },
+      },
+    ]);
+    const visits = {
+      views: visitAgg?.views || 0,
+      visitors: visitAgg?.visitors?.length || 0,
+      signedIn: (visitAgg?.users || []).filter(Boolean).length,
+      guests: visitAgg?.guests?.length || 0,
+    };
+
+    // Gallery: how often each image (front, back, …) was looked at
+    const imageAgg = await SiteEvent.aggregate([
+      { $match: { ...match, type: "image_view", product: pid } },
+      { $group: { _id: { index: "$value", label: "$label" }, views: { $sum: 1 }, viewers: { $addToSet: "$visitorId" } } },
+      { $project: { _id: 0, index: "$_id.index", label: "$_id.label", views: 1, viewers: { $size: "$viewers" } } },
+      { $sort: { views: -1 } },
+    ]);
+    const gallery = [
+      ...(product.images || []).map((im, i) => ({ url: im.url, label: im.altText || "", colour: "", index: i })),
+      ...(product.colorVariants || []).flatMap((cv) => (cv.images || []).map((im, i) => ({ url: im.url, label: im.altText || "", colour: cv.colorName || cv.color || "", index: i }))),
+    ];
+    const images = imageAgg.map((r) => {
+      // label is "<colour> · <name>"; match it back to a thumbnail
+      const [maybeColour, name] = String(r.label || "").includes(" · ") ? r.label.split(" · ") : ["", r.label];
+      const thumb =
+        gallery.find((g) => g.index === r.index && (!maybeColour || g.colour.toLowerCase() === maybeColour.toLowerCase())) ||
+        gallery.find((g) => g.index === r.index);
+      return { ...r, colour: maybeColour, name, image: thumb?.url || "" };
+    });
+    const totalImages = Math.max(1, (product.images || []).length || (product.colorVariants?.[0]?.images || []).length);
 
     const people = await SiteEvent.aggregate([
       { $match: { ...match, product: pid, user: { $ne: null } } },
-      { $group: { _id: { u: "$user", t: "$type" }, n: { $sum: 1 }, last: { $max: "$createdAt" } } },
+      {
+        $group: {
+          _id: { u: "$user", t: "$type" },
+          n: { $sum: 1 },
+          first: { $min: "$createdAt" },
+          last: { $max: "$createdAt" },
+          labels: { $addToSet: "$label" },
+        },
+      },
     ]);
     const buyers = await Order.aggregate([
       { $match: { ...match, ...validOrder, "orderItems.productId": pid, user: { $ne: null } } },
@@ -361,13 +411,14 @@ router.get("/products/:id", protect, admin, async (req, res) => {
     const map = new Map();
     const get = (id) => {
       const k = String(id);
-      if (!map.has(k)) map.set(k, { userId: k, views: 0, addToCart: 0, wishlist: 0, checkouts: 0, bought: 0, lastActivity: null });
+      if (!map.has(k)) map.set(k, { userId: k, views: 0, firstVisit: null, imagesSeen: [], addToCart: 0, wishlist: 0, checkouts: 0, bought: 0, lastActivity: null });
       return map.get(k);
     };
     const touch = (r, d) => { if (!r.lastActivity || d > r.lastActivity) r.lastActivity = d; };
     people.forEach((p) => {
       const r = get(p._id.u);
-      if (p._id.t === "pageview") r.views += p.n;
+      if (p._id.t === "pageview") { r.views += p.n; r.firstVisit = p.first; }
+      if (p._id.t === "image_view") r.imagesSeen = p.labels.filter(Boolean);
       if (p._id.t === "add_to_cart") r.addToCart += p.n;
       if (p._id.t === "wishlist_add") r.wishlist += p.n;
       touch(r, p.last);
@@ -386,7 +437,7 @@ router.get("/products/:id", protect, admin, async (req, res) => {
       })
       .sort((a, b) => new Date(b.lastActivity) - new Date(a.lastActivity));
 
-    res.json({ product: { ...product, image: firstImage(product) }, users: rows });
+    res.json({ product: { ...product, image: firstImage(product) }, visits, images, totalImages, users: rows });
   } catch (e) {
     fail(res, "product detail")(e);
   }
@@ -555,6 +606,7 @@ router.get("/users/:id/timeline", protect, admin, async (req, res) => {
         at: e.createdAt,
         path: e.path,
         label: e.label,
+        index: e.value,
         device: e.device,
         quantity: e.quantity,
         value: e.value,
