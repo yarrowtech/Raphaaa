@@ -36,7 +36,7 @@ const OrderManagement = () => {
 
   useEffect(() => {
     if (!user) {
-      navigate("/login");
+      navigate("/");
       return;
     }
 

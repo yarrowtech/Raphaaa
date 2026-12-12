@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchCart } from "../../redux/slices/cartSlice";
 import CartContents from "./CartContents";
-import { RC, CheckoutHeader } from "./checkoutShared";
+import { RC } from "./checkoutShared";
 
 // Step 1 of the checkout flow — Bag. A full page (not a drawer) so the cart
 // review is its own real step instead of a transient popup before checkout.
@@ -26,9 +26,8 @@ const CartPage = () => {
 
   return (
     <div className="min-h-screen bg-[#E8ECF8] text-[#111111]" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
-      <CheckoutHeader currentStep={1} navigate={navigate} onBack={() => navigate(-1)} />
 
-      <div className="max-w-[860px] mx-auto px-4 lg:px-7 pb-32 lg:pb-16 pt-4 lg:pt-6">
+      <div className="max-w-[860px] mx-auto px-4 lg:px-7 pb-32 lg:pb-16 pt-6 lg:pt-10">
         <div className="flex items-baseline justify-between mb-5 lg:mb-7">
           <h1 className="m-0 text-[22px] lg:text-[28px] font-semibold text-[#101736]" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
             Your bag

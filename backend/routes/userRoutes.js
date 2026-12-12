@@ -108,10 +108,8 @@ router.post("/prelogin-role", async (req, res) => {
     const staffRoles = new Set(["admin", "merchantise", "marketing", "delivery_boy"]);
     const role = user?.role || "customer";
 
-    return res.json({
-      role,
-      requiresCaptcha: staffRoles.has(role),
-    });
+    // Only say whether a captcha is needed — never reveal the account's role.
+    return res.json({ requiresCaptcha: staffRoles.has(role) });
   } catch (error) {
     console.error("prelogin-role error:", error);
     return res.json({ requiresCaptcha: false });
@@ -171,6 +169,11 @@ router.post("/login", async (req, res) => {
     const isMatch = await user.matchPassword(password);
     if (!isMatch) {
       return res.status(400).json({ message: "Incorrect password. Please try again." });
+    }
+
+    // Staff sign-in page only lets staff roles in.
+    if (req.body.portal === "staff" && !["admin", "merchantise", "marketing"].includes(user.role)) {
+      return res.status(403).json({ message: "This sign-in is for staff accounts only." });
     }
 
     // ── Create JWT ────────────────────────────────────────────────

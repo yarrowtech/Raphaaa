@@ -79,7 +79,7 @@ const AdminHeader = () => {
   const handleLogout = () => {
     dispatch(logout());
     dispatch(clearCart());
-    navigate("/login");
+    navigate("/administrator");
     toast.success("Logout successful!");
   };
 

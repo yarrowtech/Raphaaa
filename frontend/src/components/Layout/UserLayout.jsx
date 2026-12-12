@@ -29,7 +29,7 @@ const UserLayout = () => {
   const isContactPage = location.pathname === "/contact-us"
   const isAboutPage = location.pathname === "/about"
   const hideMobileFooterMenu = isCheckoutPage || isCartPage || isVirtualTryOnPage
-  const hideNavbarOnMobile = isCartPage || location.pathname === "/profile" || isRecentlyViewedPage || isMyActivityPage || isSettingsPage || isUpdateProfilePage
+  const hideNavbarOnMobile = location.pathname === "/profile" || isRecentlyViewedPage || isMyActivityPage || isSettingsPage || isUpdateProfilePage
   const hideFooterOnMobileRoutes = [
     "/profile",
     "/login",

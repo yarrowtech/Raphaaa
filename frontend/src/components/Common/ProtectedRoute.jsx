@@ -14,12 +14,14 @@
 // export default ProtectedRoute
 import React from 'react';
 import { useSelector } from 'react-redux';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 
 const ProtectedRoute = ({ children, role }) => {
   const { user } = useSelector((state) => state.auth);
+  const location = useLocation();
 
-  if (!user) return <Navigate to="/login" replace />;
+  // Admin pages never point to a login screen, so the staff URL stays private.
+  if (!user) return <Navigate to={location.pathname.startsWith('/admin') ? '/' : '/login'} replace />;
 
   // If role is defined
   if (role) {

@@ -123,7 +123,7 @@ const AdminSidebar = () => {
   const handleLogout = () => {
     dispatch(logout());
     dispatch(clearCart());
-    navigate("/login");
+    navigate("/administrator");
     toast.success("Logged out successfully");
   };
 

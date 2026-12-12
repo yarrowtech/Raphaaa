@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { HiOutlineShoppingBag, HiOutlineUser, HiChevronDown } from "react-icons/hi";
+import { HiOutlineShoppingBag, HiChevronDown } from "react-icons/hi";
 import { HiMiniBars3BottomRight } from "react-icons/hi2";
 import SearchBar from "./SearchBar";
 import WishlistDrawer from "../Layout/WishlistDrawer";
@@ -192,6 +192,12 @@ const Navbar = () => {
           className="storefront-primary"
           style={{ gap: "32px", fontFamily: "'Plus Jakarta Sans', sans-serif" }}
         >
+          <Link
+            to="/"
+            aria-current={location.pathname === "/" || location.pathname === "/home" ? "page" : undefined}
+          >
+            Home
+          </Link>
           {/* ✅ Show Exclusive Drop only when collab is active */}
           {collabActive && (
             <Link
@@ -306,7 +312,7 @@ const Navbar = () => {
           <button
             onClick={toggleWishlistDrawer}
             aria-label={`Wishlist, ${wishlistCount} items`}
-            className={`${searchOpen ? "hidden" : ""} relative w-11 h-11 flex items-center justify-center rounded`}
+            className={`${searchOpen ? "hidden" : ""} relative w-9 h-9 flex items-center justify-center rounded`}
             style={{ border: 0, background: "transparent" }}
             title="Wishlist"
           >
@@ -327,8 +333,8 @@ const Navbar = () => {
           <button
             onClick={() => navigate("/cart")}
             aria-label={`Bag, ${cartItemCount} items`}
-            className="storefront-bag relative flex items-center justify-center w-11 h-11"
-            style={{ border: 0, marginLeft: "8px", background: "transparent" }}
+            className="storefront-bag relative flex items-center justify-center w-9 h-9"
+            style={{ border: 0, background: "transparent" }}
           >
             <span className="relative inline-flex">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7DD3FC" strokeWidth="1.8" strokeLinejoin="round">
@@ -347,7 +353,7 @@ const Navbar = () => {
           </button>
 
           {/* 4. Account (profile dropdown / login) */}
-          <div style={{ marginLeft: "8px" }} className="flex items-center">
+          <div className="flex items-center">
             {user ? (
               user.role === "customer" && (
                 <div className={`relative ${searchOpen ? "hidden" : "block"}`} ref={dropdownRef}>
@@ -414,10 +420,10 @@ const Navbar = () => {
             ) : (
               <Link
                 to="/login"
-                className="storefront-account"
-                aria-label="Account" title="Login"
+                title="Login"
+                className={`${searchOpen ? "hidden" : "inline-flex"} items-center h-8 px-4 rounded-full bg-[#7DD3FC] hover:bg-sky-400 text-[#111111] text-xs font-bold uppercase tracking-wide whitespace-nowrap transition-colors`}
               >
-                <HiOutlineUser size={20} />
+                Login
               </Link>
             )}
           </div>

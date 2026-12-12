@@ -1,36 +1,28 @@
-import React, { useState, useEffect, useRef } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import React, { useState, useEffect } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
-import { loginUser, googleLoginSuccess } from "../redux/slices/authSlice";
+import { googleLoginSuccess } from "../redux/slices/authSlice";
 import { useDispatch, useSelector } from "react-redux";
 import { mergecart } from "../redux/slices/cartSlice";
 import { toast } from "sonner";
-import { FiRefreshCcw } from "react-icons/fi";
 import { GoogleLogin } from "@react-oauth/google";
 import { jwtDecode } from "jwt-decode";
 import axios from "axios";
-import { FaEye, FaEyeSlash, FaWhatsapp } from "react-icons/fa";
+import { FaWhatsapp } from "react-icons/fa";
 
 const Login = () => {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [loginMode, setLoginMode] = useState("otp"); // "password" | "otp"
+  const loginMode = "otp";
   const [otpMobileTouched, setOtpMobileTouched] = useState(false);
   const [otpMobile, setOtpMobile] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [otpStep, setOtpStep] = useState("mobile"); // "mobile" | "otp" | "name"
   const [otpName, setOtpName] = useState("");
   const [otpLoading, setOtpLoading] = useState(false);
-  const [captchaAnswer, setCaptchaAnswer] = useState("");
-  const [captchaQuestion, setCaptchaQuestion] = useState({});
-  const [requiresCaptcha, setRequiresCaptcha] = useState(false);
-  const canvasRef = useRef(null);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, guestId, loading } = useSelector((state) => state.auth);
+  const { user, guestId } = useSelector((state) => state.auth);
   const { cart } = useSelector((state) => state.cart);
-  const [showPassword, setShowPassword] = useState(false);
 
   const redirectParam = new URLSearchParams(location.search).get("redirect");
   const redirect =
@@ -61,106 +53,6 @@ const Login = () => {
     sessionStorage.removeItem("loginToastShown");
   }, []);
 
-  useEffect(() => {
-    const normalized = email.toLowerCase().trim();
-    if (!validateEmail(normalized)) {
-      setRequiresCaptcha(false);
-      setCaptchaAnswer("");
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      try {
-        const { data } = await axios.post(
-          `${import.meta.env.VITE_BACKEND_URL}/api/users/prelogin-role`,
-          { email: normalized }
-        );
-        setRequiresCaptcha(Boolean(data?.requiresCaptcha));
-      } catch (_) {
-        setRequiresCaptcha(false);
-        setCaptchaAnswer("");
-      }
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [email]);
-
-  useEffect(() => {
-    const a = Math.floor(Math.random() * 10) + 1;
-    const b = Math.floor(Math.random() * 10) + 1;
-    setCaptchaQuestion({ a, b, answer: a + b });
-  }, []);
-
-  useEffect(() => {
-    if (canvasRef.current && captchaQuestion.a !== undefined) {
-      const ctx = canvasRef.current.getContext("2d");
-      canvasRef.current.width = 140;
-      canvasRef.current.height = 44;
-
-      ctx.clearRect(0, 0, 140, 44);
-      ctx.fillStyle = "#f4f4f5";
-      ctx.fillRect(0, 0, 140, 44);
-
-      for (let i = 0; i < 6; i++) {
-        ctx.strokeStyle = "rgba(17,24,39,0.35)";
-        ctx.beginPath();
-        ctx.moveTo(Math.random() * 140, Math.random() * 44);
-        ctx.lineTo(Math.random() * 140, Math.random() * 44);
-        ctx.stroke();
-      }
-
-      ctx.font = "700 30px monospace";
-      ctx.fillStyle = "#111827";
-      ctx.textBaseline = "middle";
-      ctx.fillText(`${captchaQuestion.a}+${captchaQuestion.b}=?`, 8, 22);
-    }
-  }, [captchaQuestion, requiresCaptcha]);
-
-  const validateEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  const isPhoneLike = (value) => /^\+?\d[\d\s-]{8,}$/.test(String(value).trim());
-  const validateIdentifier = (value) => {
-    const v = String(value).trim();
-    return validateEmail(v.toLowerCase()) || String(v).replace(/\D/g, "").length === 10;
-  };
-
-  const refreshCaptcha = () => {
-    const a = Math.floor(Math.random() * 10) + 1;
-    const b = Math.floor(Math.random() * 10) + 1;
-    setCaptchaQuestion({ a, b, answer: a + b });
-    setCaptchaAnswer("");
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
-    if (!email || !password) {
-      toast.error("Please fill in all fields");
-      return;
-    }
-
-    if (!validateIdentifier(email)) {
-      toast.error("Enter a valid email address or 10-digit phone number");
-      return;
-    }
-
-    if (requiresCaptcha) {
-      if (!captchaAnswer) {
-        toast.error("Please solve captcha");
-        return;
-      }
-
-      if (parseInt(captchaAnswer) !== captchaQuestion.answer) {
-        toast.error("Captcha is incorrect");
-        return;
-      }
-    }
-
-    const rawId = email.trim();
-    const identifier = isPhoneLike(rawId)
-      ? rawId.replace(/\D/g, "").slice(-10)
-      : rawId.toLowerCase();
-    dispatch(loginUser({ identifier, email: identifier, password }));
-  };
 
   const handleSendOtp = async () => {
     const d10 = otpMobile.replace(/\D/g, "").slice(-10);
@@ -244,7 +136,7 @@ const Login = () => {
         style={{ background: "#D6F1FF" }}
       >
         <form
-          onSubmit={handleSubmit}
+          onSubmit={(e) => e.preventDefault()}
           className="w-full max-w-md p-8"
           style={{
             background: "transparent",
@@ -357,23 +249,6 @@ const Login = () => {
                   >
                     {!otpLoading && <FaWhatsapp style={{ fontSize: 20, color: "#000000" }} />}
                     {otpLoading ? "Sending..." : "Send OTP on WhatsApp"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLoginMode("password")}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      fontSize: 14,
-                      color: "#8A4B2A",
-                      textDecoration: "underline",
-                      marginTop: 4,
-                      fontFamily: "Manrope, sans-serif",
-                      alignSelf: "center",
-                    }}
-                  >
-                    Login with Email &amp; Password instead
                   </button>
                 </>
               )}
@@ -513,180 +388,6 @@ const Login = () => {
                   </button>
                 </>
               )}
-            </div>
-          )}
-
-          {/* PASSWORD MODE */}
-          {loginMode === "password" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              <button
-                type="button"
-                onClick={() => setLoginMode("otp")}
-                style={{
-                  background: "none",
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: 14,
-                  color: "#8A4B2A",
-                  textDecoration: "underline",
-                  fontFamily: "Manrope, sans-serif",
-                  alignSelf: "flex-start",
-                }}
-              >
-                &larr; Login with phone number instead
-              </button>
-
-              <div>
-                <input
-                  type="text"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Phone number or email"
-                  autoComplete="username"
-                  style={{
-                    width: "100%",
-                    height: 52,
-                    padding: "0 16px",
-                    borderRadius: 12,
-                    border: "1px solid #D8CEC2",
-                    background: "#FFFFFF",
-                    fontFamily: "Manrope, sans-serif",
-                    fontSize: 15,
-                    outline: "none",
-                    boxSizing: "border-box",
-                  }}
-                />
-              </div>
-
-              <div style={{ position: "relative" }}>
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  style={{
-                    width: "100%",
-                    height: 52,
-                    padding: "0 40px 0 16px",
-                    borderRadius: 12,
-                    border: "1px solid #D8CEC2",
-                    background: "#FFFFFF",
-                    fontFamily: "Manrope, sans-serif",
-                    fontSize: 15,
-                    outline: "none",
-                    boxSizing: "border-box",
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  style={{
-                    position: "absolute",
-                    right: 12,
-                    top: 14,
-                    background: "none",
-                    border: "none",
-                    cursor: "pointer",
-                    color: "#5F574F",
-                  }}
-                >
-                  {showPassword ? <FaEyeSlash /> : <FaEye />}
-                </button>
-              </div>
-
-              {requiresCaptcha && (
-                <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <canvas
-                      ref={canvasRef}
-                      width={140}
-                      height={44}
-                      role="img"
-                      aria-label={
-                        captchaQuestion.a !== undefined
-                          ? `Captcha: what is ${captchaQuestion.a} plus ${captchaQuestion.b}?`
-                          : "Captcha image"
-                      }
-                      style={{ borderRadius: 8, border: "1px solid #D8CEC2", background: "#f4f4f5" }}
-                    />
-                    <button
-                      type="button"
-                      onClick={refreshCaptcha}
-                      aria-label="Refresh captcha"
-                      style={{
-                        width: 40,
-                        height: 40,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        background: "#7DD3FC",
-                        color: "#1c1a17",
-                        border: "none",
-                        borderRadius: 8,
-                        cursor: "pointer",
-                        fontSize: 18,
-                      }}
-                    >
-                      <FiRefreshCcw />
-                    </button>
-                  </div>
-                  <input
-                    type="number"
-                    value={captchaAnswer}
-                    onChange={(e) => setCaptchaAnswer(e.target.value)}
-                    placeholder="Answer"
-                    aria-label="Captcha answer"
-                    style={{
-                      flex: 1,
-                      height: 44,
-                      padding: "0 16px",
-                      borderRadius: 12,
-                      border: "1px solid #D8CEC2",
-                      background: "#FFFFFF",
-                      fontFamily: "Manrope, sans-serif",
-                      fontSize: 15,
-                      outline: "none",
-                      boxSizing: "border-box",
-                    }}
-                  />
-                </div>
-              )}
-
-              <div style={{ textAlign: "right" }}>
-                <Link
-                  to="/forgot-password"
-                  style={{
-                    color: "#8A4B2A",
-                    fontSize: 14,
-                    textDecoration: "underline",
-                    fontFamily: "Manrope, sans-serif",
-                  }}
-                >
-                  Forgot Password?
-                </Link>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                style={{
-                  height: 52,
-                  border: 0,
-                  borderRadius: 12,
-                  color: "#3a342e",
-                  fontFamily: "Manrope, sans-serif",
-                  fontSize: 15,
-                  fontWeight: 700,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: loading ? "not-allowed" : "pointer",
-                  background: "#7DD3FC",
-                  opacity: loading ? 0.6 : 1,
-                }}
-              >
-                {loading ? "Signing..." : "Sign In"}
-              </button>
             </div>
           )}
 

@@ -53,6 +53,7 @@ const InventoryPage = lazy(() => import("./pages/InventoryPage"));
 const SalesTrendsPage = lazy(() => import("./pages/SalesTrendsPage"));
 const RevenueReport = lazy(() => import("./pages/RevenueReport"));
 const AdminReports = lazy(() => import("./pages/AdminReports"));
+const AdministratorLogin = lazy(() => import("./pages/AdministratorLogin"));
 const RegisterDeliveryBoy = lazy(() => import("./pages/RegisterDeliveryBoy"));
 const ViewContacts = lazy(() => import("./pages/ViewContacts"));
 const HeroSettings = lazy(() => import("./pages/HeroSettings"));
@@ -117,6 +118,7 @@ const App = () => {
             <Route path="/404" element={<NotFound />} />
             <Route path="*" element={<NotFound />} />
             <Route index element={<Home />} />
+            <Route path="home" element={<Home />} />
             <Route path="login" element={<Login />} />
             <Route path="register" element={<Register />} />
             <Route path="profile" element={<Profile />} />
@@ -207,6 +209,8 @@ const App = () => {
             <Route path="add-product" element={<AddProduct/> }/>
             <Route path="update-profile" element={<UpdateProfile/> }/>
           </Route> */}
+          {/* Staff sign-in — intentionally not linked anywhere */}
+          <Route path="/administrator" element={<AdministratorLogin />} />
           <Route path="/admin" element={<AdminLayout />}>
             <Route
               index
