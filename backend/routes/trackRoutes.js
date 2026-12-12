@@ -9,6 +9,12 @@ const DEVICES = new Set(["desktop", "mobile", "tablet"]);
 const clip = (v, n) => String(v || "").trim().slice(0, n);
 
 // Admin / staff pages are never counted
+// Product pages look like /product/<slug>/p/<productId>
+const productIdFromPath = (path) => {
+  const m = /\/product\/[^/]+\/p\/([a-f0-9]{24})/i.exec(String(path || ""));
+  return m ? m[1] : null;
+};
+
 const isExcludedPath = (path) => /^\/admin(\/|$)/i.test(path);
 
 // @route POST /api/track  body: { events: [...] }
@@ -31,6 +37,7 @@ router.post("/", optionalAuth, async (req, res) => {
         campaign: clip(e.campaign, 60),
         device: DEVICES.has(e.device) ? e.device : "desktop",
         isNewVisitor: Boolean(e.isNewVisitor),
+        product: e.type === "pageview" ? productIdFromPath(e.path) : null,
       }))
       .filter((d) => !isExcludedPath(d.path));
 

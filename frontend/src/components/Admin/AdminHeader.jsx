@@ -20,6 +20,7 @@ const PAGE_TITLES = {
   "/admin/users": "Users",
   "/admin/returns": "Returns",
   "/admin/revenue": "Revenue",
+  "/admin/reports": "Store Analytics",
   "/admin/inventory": "Inventory",
   "/admin/trend-analysis": "Sales Analysis",
   "/admin/custom-categories": "Categories",

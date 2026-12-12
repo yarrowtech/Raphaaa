@@ -1,5 +1,6 @@
 // routes/wishlistRoutes.js
 const express = require("express");
+const { logEvent } = require("../utils/logEvent");
 const router = express.Router();
 const Wishlist = require("../models/Wishlist");
 const Product = require("../models/Product");
@@ -28,6 +29,7 @@ router.post("/add/:productId", protect, async (req, res) => {
     }
 
     await wishlist.save();
+    logEvent({ type: "wishlist_add", user: req.user, product: productId });
     res.status(200).json({ message: "Product added to wishlist" });
   } catch (err) {
     res.status(500).json({ error: "Failed to add product to wishlist" });
@@ -46,6 +48,7 @@ router.delete("/remove/:productId", protect, async (req, res) => {
       (id) => id.toString() !== productId
     );
     await wishlist.save();
+    logEvent({ type: "wishlist_remove", user: req.user, product: productId });
 
     res.status(200).json({ message: "Product removed from wishlist" });
   } catch (err) {

@@ -5,7 +5,11 @@ const siteEventSchema = new mongoose.Schema(
   {
     type: {
       type: String,
-      enum: ["pageview", "click", "login", "campaign", "ping"],
+      enum: [
+        "pageview", "click", "login", "campaign", "ping",
+        // Commerce events (recorded server-side)
+        "add_to_cart", "remove_from_cart", "wishlist_add", "wishlist_remove",
+      ],
       required: true,
     },
     visitorId: { type: String, required: true },
@@ -17,12 +21,18 @@ const siteEventSchema = new mongoose.Schema(
     campaign: { type: String, default: "" },
     device: { type: String, enum: ["desktop", "mobile", "tablet"], default: "desktop" },
     isNewVisitor: { type: Boolean, default: false },
+    // Product the event relates to (product page views, cart, wishlist)
+    product: { type: mongoose.Schema.Types.ObjectId, ref: "Product", default: null },
+    quantity: { type: Number, default: 0 },
+    value: { type: Number, default: 0 },
     createdAt: { type: Date, default: Date.now },
   },
   { versionKey: false }
 );
 
 siteEventSchema.index({ createdAt: 1, type: 1 });
+siteEventSchema.index({ product: 1, type: 1, createdAt: 1 });
+siteEventSchema.index({ user: 1, createdAt: -1 });
 // Keep raw events for 180 days
 siteEventSchema.index({ createdAt: 1 }, { expireAfterSeconds: 180 * 24 * 60 * 60 });
 

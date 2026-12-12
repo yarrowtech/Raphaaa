@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import {
@@ -17,8 +17,66 @@ import {
   HiOutlineWallet,
   HiOutlineUserPlus,
   HiEllipsisVertical,
+  HiChevronLeft,
+  HiChevronRight,
 } from "react-icons/hi2";
 import axios from "axios";
+
+// Single-row horizontal carousel with arrow buttons and a hidden scrollbar.
+const HScroll = ({ children }) => {
+  const ref = useRef(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+
+  const update = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    setEdges({
+      left: el.scrollLeft > 2,
+      right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2,
+    });
+  }, []);
+
+  useEffect(() => {
+    update();
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [update, children]);
+
+  const scrollBy = (dir) => {
+    const el = ref.current;
+    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: "smooth" });
+  };
+
+  const arrow = (dir, show) => (
+    <button
+      type="button"
+      onClick={() => scrollBy(dir)}
+      aria-label={dir < 0 ? "Scroll left" : "Scroll right"}
+      className={`absolute top-1/2 -translate-y-1/2 ${dir < 0 ? "-left-3" : "-right-3"} z-10 w-8 h-8 flex items-center justify-center rounded-full bg-white border border-gray-200 shadow-md text-gray-700 hover:bg-gray-50 transition ${
+        show ? "opacity-100" : "opacity-0 pointer-events-none"
+      }`}
+    >
+      {dir < 0 ? <HiChevronLeft className="text-base" /> : <HiChevronRight className="text-base" />}
+    </button>
+  );
+
+  return (
+    <div className="relative">
+      {arrow(-1, edges.left)}
+      <div
+        ref={ref}
+        onScroll={update}
+        className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {children}
+      </div>
+      {arrow(1, edges.right)}
+    </div>
+  );
+};
 
 const productUrl = (p) =>
   `/product/${String(p?.name || "item").toLowerCase().replace(/\s+/g, "-")}/p/${p._id}`;
@@ -47,22 +105,22 @@ const UserStats = ({ stats, onPick }) => {
             type="button"
             disabled={!t.pick}
             onClick={() => t.pick && onPick(...t.pick)}
-            className={`text-left bg-white border border-gray-100 rounded-2xl p-4 shadow-sm transition ${
+            className={`text-left bg-white border border-gray-100 rounded-xl p-3 shadow-sm transition ${
               t.pick ? "hover:border-gray-300 hover:shadow cursor-pointer" : "cursor-default"
             }`}
           >
-            <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wide leading-tight">{t.label}</p>
-            <p className={`text-2xl font-extrabold mt-1 tabular-nums ${t.accent}`}>{t.value}</p>
-            <p className="text-xs text-gray-400 mt-0.5">{t.sub}</p>
+            <p className="text-[10px] font-medium text-gray-500 uppercase tracking-wide leading-tight">{t.label}</p>
+            <p className={`text-base font-semibold mt-0.5 tabular-nums tracking-tight ${t.accent}`}>{t.value}</p>
+            <p className="text-[11px] text-gray-400 mt-0.5">{t.sub}</p>
           </button>
         ))}
       </div>
 
       <div className="grid lg:grid-cols-3 gap-4">
         {/* Signup trend */}
-        <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm lg:col-span-1">
+        <div className="bg-white border border-gray-100 rounded-xl p-4 shadow-sm lg:col-span-1">
           <div className="flex items-baseline justify-between mb-4">
-            <h4 className="text-sm font-bold text-gray-800">New sign-ups</h4>
+            <h4 className="text-xs font-semibold text-gray-800">New sign-ups</h4>
             <span className="text-xs text-gray-400">last 30 days</span>
           </div>
           <div className="flex items-end gap-[3px] h-28">
@@ -91,22 +149,22 @@ const UserStats = ({ stats, onPick }) => {
         </div>
 
         {/* Most viewed products */}
-        <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm lg:col-span-2">
+        <div className="bg-white border border-gray-100 rounded-xl p-4 shadow-sm lg:col-span-2">
           <div className="flex items-baseline justify-between mb-4">
-            <h4 className="text-sm font-bold text-gray-800">Most viewed by users</h4>
+            <h4 className="text-xs font-semibold text-gray-800">Most viewed by users</h4>
             <span className="text-xs text-gray-400">unique viewers</span>
           </div>
           {stats.topProducts.length === 0 ? (
             <p className="text-sm text-gray-400">No product views recorded yet.</p>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <HScroll>
               {stats.topProducts.map((p) => (
                 <a
                   key={p._id}
                   href={productUrl(p)}
                   target="_blank"
                   rel="noreferrer"
-                  className="group rounded-xl border border-gray-100 overflow-hidden hover:shadow-md transition"
+                  className="group shrink-0 w-36 snap-start rounded-xl border border-gray-100 overflow-hidden hover:shadow-md transition"
                 >
                   <div className="relative aspect-square bg-gray-100 overflow-hidden">
                     {p.image && (
@@ -122,7 +180,7 @@ const UserStats = ({ stats, onPick }) => {
                   </div>
                 </a>
               ))}
-            </div>
+            </HScroll>
           )}
         </div>
       </div>
@@ -497,15 +555,15 @@ const UserManagement = () => {
   }, [currentPage, totalPages]);
 
   return (
-    <div className="max-w-7xl mx-auto p-6">
+    <div className="max-w-7xl mx-auto p-4 md:p-6 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">User Management</h2>
-          <p className="text-sm text-gray-500">Customers, staff accounts and how they shop</p>
+          <h2 className="text-lg font-semibold tracking-tight text-gray-900">User Management</h2>
+          <p className="text-xs text-gray-500">Customers, staff accounts and how they shop</p>
         </div>
         <button
           onClick={() => setShowAddUser(true)}
-          className="inline-flex items-center gap-2 bg-gray-900 hover:bg-black text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition"
+          className="inline-flex items-center gap-2 bg-gray-900 hover:bg-black text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-sm transition"
         >
           <HiOutlineUserPlus className="text-lg" /> Add User
         </button>
@@ -536,11 +594,11 @@ const UserManagement = () => {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-6">
-          <h3 className="text-lg font-bold">Add New User</h3>
+          <h3 className="text-base font-semibold">Add New User</h3>
           <button
             type="button"
             onClick={() => setShowAddUser(false)}
-            className="w-8 h-8 flex items-center justify-center rounded-full border border-gray-200 text-gray-500 hover:bg-gray-100 text-lg font-bold"
+            className="w-8 h-8 flex items-center justify-center rounded-full border border-gray-200 text-gray-500 hover:bg-gray-100 text-base font-semibold"
           >
             ×
           </button>
@@ -675,12 +733,12 @@ const UserManagement = () => {
       )}
 
       {/* user list management */}
-      <div className="bg-white border border-gray-100 shadow-sm rounded-2xl p-6 mt-8">
+      <div className="bg-white border border-gray-100 shadow-sm rounded-xl p-4 mt-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <h3 className="text-lg font-bold text-gray-800">Manage Existing Users</h3>
+          <h3 className="text-base font-semibold text-gray-800">Manage Existing Users</h3>
           <button
             onClick={exportToExcel}
-            className="inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition"
+            className="inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition"
           >
             <RiFileExcel2Line size={18} /> Export
           </button>
@@ -691,12 +749,12 @@ const UserManagement = () => {
             placeholder="Search by name"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
+            className="flex-1 px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
           />
           <select
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className="sm:w-44 px-4 py-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+            className="sm:w-44 px-3 py-1.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
           >
             <option value="">All Roles</option>
             <option value="customer">Customer</option>
@@ -710,7 +768,7 @@ const UserManagement = () => {
               <select
                 value={sourceFilter}
                 onChange={(e) => setSourceFilter(e.target.value)}
-                className="sm:w-48 px-4 py-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+                className="sm:w-48 px-3 py-1.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
               >
                 <option value="">All Sign-up Sources</option>
                 <option value="self">Self Registered</option>
@@ -719,7 +777,7 @@ const UserManagement = () => {
               <select
                 value={resetFilter}
                 onChange={(e) => setResetFilter(e.target.value)}
-                className="sm:w-52 px-4 py-2 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+                className="sm:w-52 px-3 py-1.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
               >
                 <option value="">Any Password Status</option>
                 <option value="reset">Reset by User</option>
@@ -731,18 +789,18 @@ const UserManagement = () => {
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-gray-100">
-          <table className="min-w-full text-sm">
+          <table className="min-w-full text-xs">
             <thead className="bg-gray-50 text-[11px] uppercase tracking-wider text-gray-500">
               <tr>
-                <th className="py-3 px-4 font-semibold text-left">User</th>
-                <th className="py-3 px-4 font-semibold text-left">Email</th>
-                <th className="py-3 px-4 font-semibold text-left">Phone</th>
-                <th className="py-3 px-4 font-semibold text-left">Role</th>
-                <th className="py-3 px-4 font-semibold text-left">Source</th>
+                <th className="py-2 px-3 font-semibold text-left">User</th>
+                <th className="py-2 px-3 font-semibold text-left">Email</th>
+                <th className="py-2 px-3 font-semibold text-left">Phone</th>
+                <th className="py-2 px-3 font-semibold text-left">Role</th>
+                <th className="py-2 px-3 font-semibold text-left">Source</th>
                 {/* {user.role === "admin" && (
-                  <th className="py-3 px-4 font-semibold text-left">Change Role</th>
+                  <th className="py-2 px-3 font-semibold text-left">Change Role</th>
                 )} */}
-                <th className="py-3 px-4 font-semibold text-right">Actions</th>
+                <th className="py-2 px-3 font-semibold text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -750,23 +808,23 @@ const UserManagement = () => {
                 paginatedUsers.map((u) => (
                   <tr key={u._id} className="hover:bg-gray-50/70 transition-colors">
                     {/* User */}
-                    <td className="py-3 px-4">
+                    <td className="py-2 px-3">
                       <div className="flex items-center gap-3">
                         {u.photo ? (
                           <img
                             src={u.photo}
                             alt={u.name}
-                            className="w-9 h-9 rounded-full object-cover border border-gray-200 shrink-0"
+                            className="w-7 h-7 rounded-full object-cover border border-gray-200 shrink-0"
                           />
                         ) : (
-                          <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-sm font-bold shrink-0">
+                          <div className="w-7 h-7 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-xs font-semibold shrink-0">
                             {(u.name || displayEmail(u) || "?").charAt(0).toUpperCase()}
                           </div>
                         )}
                         <div className="min-w-0">
-                          <p className="font-medium text-gray-900 truncate">{u.name || "—"}</p>
+                          <p className="font-medium text-gray-900 truncate text-[13px]">{u.name || "—"}</p>
                           {u.createdAt && (
-                            <p className="text-xs text-gray-400">
+                            <p className="text-[11px] text-gray-400">
                               Joined {new Date(u.createdAt).toLocaleDateString("en-GB", {
                                 day: "2-digit",
                                 month: "short",
@@ -779,19 +837,19 @@ const UserManagement = () => {
                     </td>
 
                     {/* Email */}
-                    <td className="py-3 px-4 text-gray-600 break-all">
+                    <td className="py-2 px-3 text-gray-600 break-all">
                       {displayEmail(u) || <span className="text-gray-300">—</span>}
                     </td>
 
                     {/* Phone */}
-                    <td className="py-3 px-4 whitespace-nowrap font-mono text-gray-600">
+                    <td className="py-2 px-3 whitespace-nowrap font-mono text-gray-600">
                       {u.mobile ? `+91 ${u.mobile}` : <span className="text-gray-300 font-sans">—</span>}
                     </td>
 
                     {/* Role */}
-                    <td className="py-3 px-4">
+                    <td className="py-2 px-3">
                       <span
-                        className={`inline-block text-xs font-semibold px-3 py-1 rounded-full text-white ${
+                        className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full text-white ${
                           ROLE_STYLES[u.role] || ROLE_STYLES.customer
                         }`}
                       >
@@ -800,10 +858,10 @@ const UserManagement = () => {
                     </td>
 
                     {/* Source + password status */}
-                    <td className="py-3 px-4">
+                    <td className="py-2 px-3">
                       <div className="flex flex-col items-start gap-1">
                         <span
-                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                          className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
                             u.createdBy === "admin"
                               ? "bg-indigo-50 text-indigo-700"
                               : "bg-gray-100 text-gray-600"
@@ -813,13 +871,13 @@ const UserManagement = () => {
                         </span>
                         {u.passwordResetAt ? (
                           <span
-                            className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"
+                            className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"
                             title={`Last reset ${new Date(u.passwordResetAt).toLocaleString()}`}
                           >
                             ✓ Password reset
                           </span>
                         ) : u.createdBy === "admin" ? (
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
+                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
                             Temp password
                           </span>
                         ) : null}
@@ -828,7 +886,7 @@ const UserManagement = () => {
 
                     {/* Change Role */}
                     {/* {user.role === "admin" && (
-                      <td className="py-3 px-4">
+                      <td className="py-2 px-3">
                         <select
                           value={u.role}
                           onChange={(e) => handleRoleChange(u._id, e.target.value)}
@@ -852,7 +910,7 @@ const UserManagement = () => {
                     )} */}
 
                     {/* Actions */}
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-2 px-3 text-right">
                       <button
                         onClick={(e) => {
                           const r = e.currentTarget.getBoundingClientRect();
@@ -866,7 +924,7 @@ const UserManagement = () => {
                         aria-label="Actions"
                         aria-haspopup="menu"
                         aria-expanded={actionMenu?.user._id === u._id}
-                        className={`w-8 h-8 inline-flex items-center justify-center rounded-lg border transition ${
+                        className={`w-7 h-7 inline-flex items-center justify-center rounded-md border transition ${
                           actionMenu?.user._id === u._id
                             ? "bg-gray-100 border-gray-300 text-gray-800"
                             : "border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-800"
@@ -1010,7 +1068,7 @@ const UserManagement = () => {
             <div className="fixed inset-0 z-40" onClick={() => setActionMenu(null)} />
             <div
               role="menu"
-              className="fixed z-50 w-48 bg-white border border-gray-100 rounded-xl shadow-lg py-1.5"
+              className="fixed z-50 w-40 bg-white border border-gray-100 rounded-xl shadow-lg py-1.5"
               style={
                 actionMenu.up
                   ? { bottom: actionMenu.bottom, right: actionMenu.right }
@@ -1023,7 +1081,7 @@ const UserManagement = () => {
                   <button
                     role="menuitem"
                     onClick={it.onClick}
-                    className={`w-full flex items-center gap-2.5 px-3.5 py-2 text-sm font-medium transition ${it.cls}`}
+                    className={`w-full flex items-center gap-2 px-3 py-1.5 text-xs font-medium transition ${it.cls}`}
                   >
                     <it.icon className="text-base shrink-0" />
                     {it.label}
@@ -1088,7 +1146,7 @@ const UserManagement = () => {
               <button
                 onClick={() => setEditUser(null)}
                 disabled={editSaving}
-                className="w-8 h-8 flex items-center justify-center rounded-full bg-white border border-gray-200 text-gray-500 hover:bg-gray-100 transition text-lg font-bold disabled:opacity-50"
+                className="w-8 h-8 flex items-center justify-center rounded-full bg-white border border-gray-200 text-gray-500 hover:bg-gray-100 transition text-base font-semibold disabled:opacity-50"
               >
                 ×
               </button>
@@ -1247,7 +1305,7 @@ const UserManagement = () => {
                 </div>
                 <button
                   onClick={() => setViewedUser(null)}
-                  className="w-8 h-8 flex items-center justify-center rounded-full bg-white/15 hover:bg-white/25 transition text-lg font-bold shrink-0"
+                  className="w-8 h-8 flex items-center justify-center rounded-full bg-white/15 hover:bg-white/25 transition text-base font-semibold shrink-0"
                 >
                   ×
                 </button>
@@ -1300,7 +1358,7 @@ const UserManagement = () => {
                       <div key={o._id} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
                         <div className="min-w-0">
                           <p className="font-semibold text-gray-800 truncate">#{o.orderId || o._id.slice(-6)}</p>
-                          <p className="text-xs text-gray-400">
+                          <p className="text-[11px] text-gray-400">
                             {fmtDate(o.createdAt)} · {o.paymentMethod || "—"}
                           </p>
                         </div>
@@ -1326,14 +1384,14 @@ const UserManagement = () => {
                 {viewedProducts.length === 0 ? (
                   <p className="text-sm text-gray-400">No product views recorded for this user.</p>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <HScroll>
                     {viewedProducts.slice(0, 12).map((p) => (
                       <a
                         key={p._id}
                         href={productUrl(p)}
                         target="_blank"
                         rel="noreferrer"
-                        className="group rounded-xl border border-gray-100 overflow-hidden hover:shadow-md transition"
+                        className="group shrink-0 w-32 snap-start rounded-xl border border-gray-100 overflow-hidden hover:shadow-md transition"
                       >
                         <div className="aspect-3/4 bg-gray-100 overflow-hidden">
                           {p.image && (
@@ -1347,7 +1405,7 @@ const UserManagement = () => {
                         </div>
                       </a>
                     ))}
-                  </div>
+                  </HScroll>
                 )}
               </div>
 
@@ -1429,7 +1487,7 @@ const UserManagement = () => {
                 <p className="text-xs text-gray-500 mt-0.5">User: <span className="font-semibold">{walletCreditModal.userName}</span></p>
               </div>
               <button onClick={() => setWalletCreditModal(null)}
-                className="w-8 h-8 flex items-center justify-center rounded-full bg-white border border-gray-200 text-gray-500 hover:bg-gray-100 transition text-lg font-bold">
+                className="w-8 h-8 flex items-center justify-center rounded-full bg-white border border-gray-200 text-gray-500 hover:bg-gray-100 transition text-base font-semibold">
                 ×
               </button>
             </div>

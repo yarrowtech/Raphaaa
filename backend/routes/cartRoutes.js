@@ -1,4 +1,5 @@
 // const express = require("express");
+const { logEvent } = require("../utils/logEvent");
 // const Cart = require("../models/Cart");
 // const Product = require("../models/Product");
 // const { protect } = require("../middleware/authMiddleware");
@@ -387,6 +388,15 @@ router.post("/", async(req, res) => {
         const product = await Product.findById(productId);
         if (!product) return res.status(404).json({ message: "Product not found" });
 
+        logEvent({
+            type: "add_to_cart",
+            user: authUser,
+            visitorId: effectiveGuestId,
+            product: product._id,
+            quantity,
+            value: Number(product.discountPrice || product.price || 0) * quantity,
+        });
+
         const resolvedSku = resolveSkuFromProduct(product, color, size, sku);
         const productImage = getProductImageForColor(product, color);
         const timedOffers = await getTimedOffersForDisplay();
@@ -528,6 +538,8 @@ router.delete("/", async (req, res) => {
         let cart = await getCart(effectiveUserId, effectiveGuestId);
 
         if (!cart) return res.status(404).json({ message: "cart not found" });
+
+        logEvent({ type: "remove_from_cart", user: authUser, visitorId: effectiveGuestId, product: productId });
 
         const productIndex = cart.products.findIndex(
             (p) =>

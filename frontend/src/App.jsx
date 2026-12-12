@@ -52,6 +52,7 @@ const ViewTasks = lazy(() => import("./pages/ViewTasks"));
 const InventoryPage = lazy(() => import("./pages/InventoryPage"));
 const SalesTrendsPage = lazy(() => import("./pages/SalesTrendsPage"));
 const RevenueReport = lazy(() => import("./pages/RevenueReport"));
+const AdminReports = lazy(() => import("./pages/AdminReports"));
 const RegisterDeliveryBoy = lazy(() => import("./pages/RegisterDeliveryBoy"));
 const ViewContacts = lazy(() => import("./pages/ViewContacts"));
 const HeroSettings = lazy(() => import("./pages/HeroSettings"));
@@ -252,6 +253,14 @@ const App = () => {
               element={
                 <ProtectedRoute role={["admin", "merchantise"]}>
                   <SalesTrendsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="reports"
+              element={
+                <ProtectedRoute role={["admin"]}>
+                  <AdminReports />
                 </ProtectedRoute>
               }
             />

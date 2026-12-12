@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import { GiLetterBomb } from "react-icons/gi";
 import { BiSolidOffer, BiCategoryAlt, BiSolidCoupon } from "react-icons/bi";
 import { FaPeopleCarryBox } from "react-icons/fa6";
-import { TbHierarchy3 } from "react-icons/tb";
+import { TbHierarchy3, TbReportAnalytics } from "react-icons/tb";
 import { SiMinutemailer } from "react-icons/si";
 import Logo from "../../assets/logo1.png";
 
@@ -231,6 +231,14 @@ const AdminSidebar = () => {
               <SubItem to="/admin/trend-analysis" icon={BsGraphUpArrow} label="Sales Analysis" />
               <SubItem to="/admin/revenue"        icon={FaRupeeSign}    label="Total Revenue" />
             </AccordionGroup>
+          </>
+        )}
+
+        {/* REPORTS */}
+        {isAdmin && (
+          <>
+            <SectionLabel>Reports</SectionLabel>
+            <NavItem to="/admin/reports" icon={TbReportAnalytics} label="Store Analytics" />
           </>
         )}
 
