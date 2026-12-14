@@ -25,10 +25,9 @@ const UserLayout = () => {
   const isUpdateProfilePage = location.pathname === "/update-profile"
   const isHomePage = location.pathname === "/"
   const isStudioPage = location.pathname === "/studio"
-  const isVirtualTryOnPage = location.pathname === "/virtual-try-on"
   const isContactPage = location.pathname === "/contact-us"
   const isAboutPage = location.pathname === "/about"
-  const hideMobileFooterMenu = isCheckoutPage || isCartPage || isVirtualTryOnPage
+  const hideMobileFooterMenu = isCheckoutPage || isCartPage
   const hideNavbarOnMobile = location.pathname === "/profile" || isRecentlyViewedPage || isMyActivityPage || isSettingsPage || isUpdateProfilePage
   const hideFooterOnMobileRoutes = [
     "/profile",
@@ -56,9 +55,7 @@ const UserLayout = () => {
     <>
       <div
         className={
-          isVirtualTryOnPage
-            ? "hidden"
-            : isCheckoutPage
+          isCheckoutPage
             ? "hidden lg:block"
             : isWishlistPage || isRecentlyViewedPage || isMyActivityPage
               ? "hidden"
@@ -81,7 +78,7 @@ const UserLayout = () => {
               ? "hidden"
               : hideFooterOnMobileOnly
                 ? "hidden lg:block"
-                : isHomePage || isStudioPage || isVirtualTryOnPage || isContactPage || isAboutPage
+                : isHomePage || isStudioPage || isContactPage || isAboutPage
                   // The home and studio pages render their own footer (or none).
                   ? "hidden"
                   : ""
@@ -93,8 +90,8 @@ const UserLayout = () => {
       <div className="hidden lg:block">
         <ScrollToTopButton/>
       </div>
-      {!isVirtualTryOnPage && <WhatsAppWidget />}
-      {!isVirtualTryOnPage && <ExitIntentPopup />}
+      <WhatsAppWidget />
+      <ExitIntentPopup />
       {user?._id && <PushNotificationRegistrar />}
     </>
   )
