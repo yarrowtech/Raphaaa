@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadRazorpay } from '../../utils/loadRazorpay';
 
-export default function RazorpayButton({ amount, currency = 'INR', name, email, contact, orderId, keyId, onSuccess, onError }) {
+export default function RazorpayButton({ amount, currency = 'INR', name, email, contact, orderId, keyId, onSuccess, onError, autoOpen = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const active = useRef(false);
@@ -10,6 +10,10 @@ export default function RazorpayButton({ amount, currency = 'INR', name, email, 
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; instance.current?.close(); };
+  }, []);
+  useEffect(() => {
+    if (autoOpen && keyId && orderId) handlePayment();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const handlePayment = async () => {
     if (active.current) return;

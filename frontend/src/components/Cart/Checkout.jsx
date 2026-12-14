@@ -98,7 +98,7 @@ const Checkout = () => {
 
   // Phase 4: promos + wallet
 
-  const currentStep = razorpayOrderId ? 3 : 2;
+  const currentStep = 2;
 
   const computedQuantity = (cart?.products || []).reduce(
     (acc, p) => acc + Number(p.quantity || 0),
@@ -558,9 +558,8 @@ const Checkout = () => {
             dispatch(clearCheckout());
             clearPendingCoupons();
             setOrderInitiated(false);
-            navigate("/order-confirmation", {
-              state: { order: result.payload, paymentMethod: "cash_on_delivery" },
-            });
+            toast.success("Order placed successfully!");
+            navigate(`/order/${result.payload._id}`);
           } else {
             console.error("[ERROR] COD Order Creation Failed:", result.error);
             alert(result.payload || result.error?.message || "Failed to create COD order. Please try again.");
@@ -574,7 +573,7 @@ const Checkout = () => {
               alert(`A pending order (${result.payload.orderId}) exists with a different amount (₹${result.payload.amount}). Please complete or cancel it.`);
               dispatch(clearCheckout());
               setOrderInitiated(false);
-              navigate("/order-confirmation", { state: { orderId: result.payload.orderId } });
+              navigate(`/order/${result.payload.orderId}`);
             } else {
               setOrderProcessing(false);
             }
@@ -612,9 +611,8 @@ const Checkout = () => {
         dispatch(clearCheckout());
         clearPendingCoupons();
         setOrderInitiated(false);
-        navigate("/order-confirmation", {
-          state: { order: result.payload.order, paymentMethod: "razorpay" },
-        });
+        toast.success("Order placed successfully!");
+        navigate(`/order/${result.payload.order._id}`);
       } else {
         console.error("[ERROR] Payment verification failed:", result.error);
         alert(result.payload || result.error?.message || "Payment verification failed. Please contact support.");
@@ -1108,6 +1106,7 @@ const Checkout = () => {
                     email={user?.email} contact={shippingAddress.phone}
                     orderId={razorpayOrderId || orderId} keyId={razorpayKeyId}
                     onSuccess={handleRazorpaySuccess} onError={handleRazorpayError}
+                    autoOpen
                   />
                 </div>
               )}

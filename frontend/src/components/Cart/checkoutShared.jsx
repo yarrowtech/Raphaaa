@@ -1,7 +1,7 @@
 import React from "react";
 
 // Shared design tokens + step indicator used across the Bag → Details & Payment
-// → Confirmation flow, so all three steps look and feel like one connected flow.
+// flow, so both steps look and feel like one connected flow.
 export const RC = {
   navy: "#101736",
   accent: "#3D5BFF",
@@ -21,7 +21,6 @@ export const RC = {
 export const CHECKOUT_STEPS = [
   { id: 1, label: "Bag" },
   { id: 2, label: "Details & payment" },
-  { id: 3, label: "Confirmation" },
 ];
 
 export const CheckoutProgress = ({ currentStep = 1, compact = false }) => {

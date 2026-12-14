@@ -142,9 +142,8 @@ const GuestCheckout = () => {
       dispatch(clearCart());
       dispatch(generateNewGuestId());
       safeStorage.removeItem(`guest-checkout-${guestId}`);
-      navigate("/order-confirmation", {
-        state: { order: data.order, paymentMethod, isGuest: true },
-      });
+      toast.success("Order placed successfully! A confirmation will be sent to your email.");
+      navigate("/");
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to place order. Please try again.");
     } finally {
