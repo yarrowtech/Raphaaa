@@ -127,6 +127,8 @@ const ProductDetails = () => {
   const [sizeChartTab, setSizeChartTab] = useState("chart");
   const [isNotifySubmitting, setIsNotifySubmitting] = useState(false);
   const [isNotifySubscribed, setIsNotifySubscribed] = useState(false);
+  const [thumbAtTop, setThumbAtTop] = useState(true);
+  const [thumbAtBottom, setThumbAtBottom] = useState(false);
   const modalTouchRef = useRef({
     mode: null,
     startX: 0,
@@ -1367,7 +1369,7 @@ const ProductDetails = () => {
                   <div className="flex gap-3 relative">
                     {/* Thumbnails (desktop) */}
                     <div className="hidden md:flex flex-col items-center gap-1.5 flex-shrink-0 w-[68px]">
-                    {displayImages.length > 5 && (
+                    {displayImages.length > 5 && !thumbAtTop && (
                       <button
                         type="button"
                         aria-label="Previous images"
@@ -1385,6 +1387,11 @@ const ProductDetails = () => {
                       data-thumbs
                       className="flex flex-col gap-2.5 w-[68px] max-h-[490px] overflow-y-auto overscroll-contain [&::-webkit-scrollbar]:hidden"
                       style={{ scrollbarWidth: "none" }}
+                      onScroll={(e) => {
+                        const el = e.currentTarget;
+                        setThumbAtTop(el.scrollTop <= 2);
+                        setThumbAtBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - 2);
+                      }}
                     >
                       {displayImages.map((img, i) => (
                         <button
@@ -1405,7 +1412,7 @@ const ProductDetails = () => {
                         </button>
                       ))}
                     </div>
-                    {displayImages.length > 5 && (
+                    {displayImages.length > 5 && !thumbAtBottom && (
                       <button
                         type="button"
                         aria-label="Next images"
