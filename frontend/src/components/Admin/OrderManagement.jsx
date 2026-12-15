@@ -6,7 +6,8 @@ import {
   updateOrderStatus,
   clearError,
 } from "../../redux/slices/adminOrderSlice";
-import { FaEye, FaCheckCircle, FaSearch, FaClipboardList } from "react-icons/fa";
+import { FaEye, FaCheckCircle, FaSearch, FaClipboardList, FaPrint } from "react-icons/fa";
+import { printShippingLabel } from "./printShippingLabel";
 import { HiChevronLeft, HiChevronRight, HiXMark } from "react-icons/hi2";
 import { MdFilterList, MdOutlineRefresh, MdRefresh } from "react-icons/md";
 import { toast } from "sonner";
@@ -306,6 +307,15 @@ const OrderManagement = () => {
                         >
                           <FaEye className="text-xs" /> View
                         </button>
+                        {order.shiprocket?.awbCode && (
+                          <button
+                            onClick={() => printShippingLabel(order)}
+                            title={`AWB ${order.shiprocket.awbCode}`}
+                            className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-gray-900 text-white hover:bg-gray-700 transition"
+                          >
+                            <FaPrint className="text-xs" /> Label
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -370,10 +380,18 @@ const OrderManagement = () => {
                   {selectedOrder.orderId || `#${selectedOrder._id?.slice(-8).toUpperCase()}`}
                 </p>
               </div>
+              <div className="flex items-center gap-2">
+              {selectedOrder.shiprocket?.awbCode && (
+                <button onClick={() => printShippingLabel(selectedOrder)}
+                  className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-gray-900 text-white hover:bg-gray-700 transition">
+                  <FaPrint className="text-xs" /> Print Label
+                </button>
+              )}
               <button onClick={() => setIsModalOpen(false)}
                 className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-200 hover:bg-gray-300 text-gray-600 transition">
                 <HiXMark className="text-sm" />
               </button>
+              </div>
             </div>
 
             <div className="p-6">
