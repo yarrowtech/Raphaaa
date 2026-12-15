@@ -1366,7 +1366,26 @@ const ProductDetails = () => {
                 <div className="lg:sticky lg:top-20">
                   <div className="flex gap-3 relative">
                     {/* Thumbnails (desktop) */}
-                    <div className="hidden md:flex flex-col gap-2.5 flex-shrink-0 w-[68px]">
+                    <div className="hidden md:flex flex-col items-center gap-1.5 flex-shrink-0 w-[68px]">
+                    {displayImages.length > 5 && (
+                      <button
+                        type="button"
+                        aria-label="Previous images"
+                        onClick={(e) =>
+                          e.currentTarget.parentElement
+                            .querySelector("[data-thumbs]")
+                            .scrollBy({ top: -200, behavior: "smooth" })
+                        }
+                        className="w-[68px] h-6 flex items-center justify-center rounded-md border border-[#E6E3DC] bg-white text-[#17181A] hover:bg-[#F3F1EC] transition"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M18 15l-6-6-6 6" /></svg>
+                      </button>
+                    )}
+                    <div
+                      data-thumbs
+                      className="flex flex-col gap-2.5 w-[68px] max-h-[490px] overflow-y-auto overscroll-contain [&::-webkit-scrollbar]:hidden"
+                      style={{ scrollbarWidth: "none" }}
+                    >
                       {displayImages.map((img, i) => (
                         <button
                           key={i}
@@ -1385,6 +1404,21 @@ const ProductDetails = () => {
                           />
                         </button>
                       ))}
+                    </div>
+                    {displayImages.length > 5 && (
+                      <button
+                        type="button"
+                        aria-label="Next images"
+                        onClick={(e) =>
+                          e.currentTarget.parentElement
+                            .querySelector("[data-thumbs]")
+                            .scrollBy({ top: 200, behavior: "smooth" })
+                        }
+                        className="w-[68px] h-6 flex items-center justify-center rounded-md border border-[#E6E3DC] bg-white text-[#17181A] hover:bg-[#F3F1EC] transition"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+                      </button>
+                    )}
                     </div>
 
                     {/* Main image */}
