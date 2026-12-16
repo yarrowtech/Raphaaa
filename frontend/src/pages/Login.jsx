@@ -9,6 +9,9 @@ import { GoogleLogin } from "@react-oauth/google";
 import { jwtDecode } from "jwt-decode";
 import axios from "axios";
 import { FaWhatsapp } from "react-icons/fa";
+import OtpInput from "../components/Common/OtpInput";
+
+const RESEND_SECONDS = 30;
 
 const Login = () => {
   const loginMode = "otp";
@@ -18,6 +21,16 @@ const Login = () => {
   const [otpStep, setOtpStep] = useState("mobile"); // "mobile" | "otp" | "name"
   const [otpName, setOtpName] = useState("");
   const [otpLoading, setOtpLoading] = useState(false);
+  const [otpStatus, setOtpStatus] = useState("idle"); // idle | success | error
+  const [otpVerifiedShown, setOtpVerifiedShown] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
+  const [resending, setResending] = useState(false);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
@@ -67,6 +80,9 @@ const Login = () => {
         { mobile: d10 }
       );
       toast.success("OTP sent to your WhatsApp");
+      setOtpCode("");
+      setOtpStatus("idle");
+      setResendIn(RESEND_SECONDS);
       setOtpStep("otp");
     } catch (error) {
       toast.error(error.response?.data?.message || "Failed to send OTP");
@@ -75,30 +91,59 @@ const Login = () => {
     }
   };
 
-  const handleVerifyOtp = async () => {
-    if (!otpCode) {
-      toast.error("Enter the OTP");
+  const handleVerifyOtp = async (codeArg) => {
+    const code = typeof codeArg === "string" ? codeArg : otpCode;
+    if (!/^\d{6}$/.test(code)) {
+      toast.error("Enter the 6-digit OTP");
       return;
     }
+    if (otpLoading || otpStatus === "success") return;
     setOtpLoading(true);
+    setOtpStatus("idle");
     try {
       const d10 = otpMobile.replace(/\D/g, "").slice(-10);
       const { data } = await axios.post(
         `${import.meta.env.VITE_BACKEND_URL}/api/users/otp/verify`,
-        { mobile: d10, otp: otpCode }
+        { mobile: d10, otp: code }
       );
-      if (data.isNewUser) {
-        toast.success("Number verified! Just one more step.");
-        setOtpStep("name");
-      } else {
-        dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
-        toast.success("Login successful!");
-        navigate(redirect);
-      }
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Incorrect or expired OTP");
-    } finally {
+      // 1) boxes turn green, 2) swap to "OTP verified ✓", 3) continue
+      setOtpStatus("success");
       setOtpLoading(false);
+      setTimeout(() => setOtpVerifiedShown(true), 600);
+      setTimeout(() => {
+        if (data.isNewUser) {
+          setOtpStep("name");
+        } else {
+          dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
+          toast.success("Login successful!");
+          navigate(redirect);
+        }
+      }, 1600);
+    } catch (error) {
+      setOtpLoading(false);
+      setOtpStatus("error");
+      toast.error(error.response?.data?.message || "Incorrect or expired OTP");
+      setTimeout(() => {
+        setOtpCode("");
+        setOtpStatus("idle");
+      }, 700);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (resendIn > 0 || resending) return;
+    setResending(true);
+    try {
+      const d10 = otpMobile.replace(/\D/g, "").slice(-10);
+      await axios.post(`${import.meta.env.VITE_BACKEND_URL}/api/users/otp/send`, { mobile: d10 });
+      toast.success("New OTP sent to your WhatsApp");
+      setOtpCode("");
+      setOtpStatus("idle");
+      setResendIn(RESEND_SECONDS);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Failed to resend OTP");
+    } finally {
+      setResending(false);
     }
   };
 
@@ -255,79 +300,87 @@ const Login = () => {
 
               {otpStep === "otp" && (
                 <>
-                  <p style={{ margin: 0, fontSize: 14, color: "#5F574F" }}>
-                    OTP sent to <span style={{ fontWeight: 600 }}>{otpMobile}</span> on WhatsApp
+                  <p className="flex items-center flex-wrap gap-x-2" style={{ margin: 0, fontSize: 14, color: "#5F574F" }}>
+                    <span>
+                      OTP sent to <span style={{ fontWeight: 600 }}>{otpMobile}</span> on WhatsApp
+                    </span>
+                    {otpStatus !== "success" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOtpStep("mobile");
+                          setOtpCode("");
+                          setOtpStatus("idle");
+                          setResendIn(0);
+                        }}
+                        aria-label="Edit phone number"
+                        title="Edit phone number"
+                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-sky-50"
+                        style={{ border: 0, background: "transparent", cursor: "pointer", color: "#0284c7", fontWeight: 700, fontSize: 13, fontFamily: "Manrope, sans-serif" }}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 20h9" />
+                          <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
+                        </svg>
+                        Edit
+                      </button>
+                    )}
                   </p>
-                  <div
-                    style={{
-                      display: "flex",
-                      height: 52,
-                      border: "1px solid #7DD3FC",
-                      borderRadius: 12,
-                      background: "#FFFFFF",
-                      overflow: "hidden",
-                    }}
-                  >
-                    <input
-                      type="text"
+                  {otpVerifiedShown ? (
+                    <div
+                      className="otp-fade-in flex items-center justify-center gap-3 rounded-xl border-2 border-green-500 bg-green-50"
+                      style={{ minHeight: 56 }}
+                      role="status"
+                    >
+                      <span className="otp-pop flex items-center justify-center w-8 h-8 rounded-full bg-green-500">
+                        <svg className="otp-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M5 12.5l4.5 4.5L19 7.5" />
+                        </svg>
+                      </span>
+                      <span style={{ fontFamily: "Manrope, sans-serif", fontSize: 16, fontWeight: 700, color: "#15803d" }}>
+                        OTP verified
+                      </span>
+                    </div>
+                  ) : (
+                    <OtpInput
+                      length={6}
                       value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value)}
-                      placeholder="Enter the 6-digit OTP"
-                      autoFocus
-                      style={{
-                        flexGrow: 1,
-                        border: 0,
-                        outline: "none",
-                        padding: "0 16px",
-                        fontFamily: "Manrope, sans-serif",
-                        fontSize: 15,
-                        background: "transparent",
-                      }}
+                      onChange={setOtpCode}
+                      onComplete={handleVerifyOtp}
+                      disabled={otpLoading || otpStatus !== "idle"}
+                      status={otpStatus}
                     />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleVerifyOtp}
-                    disabled={otpLoading}
-                    style={{
-                      height: 52,
-                      border: 0,
-                      borderRadius: 12,
-                      color: "#3a342e",
-                      fontFamily: "Manrope, sans-serif",
-                      fontSize: 15,
-                      fontWeight: 700,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 10,
-                      cursor: "pointer",
-                      background: "#7DD3FC",
-                      opacity: otpLoading ? 0.6 : 1,
-                    }}
-                  >
-                    {otpLoading ? "Verifying..." : "Verify OTP"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOtpStep("mobile");
-                      setOtpCode("");
-                    }}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      fontSize: 14,
-                      color: "#8A4B2A",
-                      textDecoration: "underline",
-                      marginTop: 4,
-                      fontFamily: "Manrope, sans-serif",
-                      alignSelf: "center",
-                    }}
-                  >
-                    Change phone number
-                  </button>
+                  )}
+
+                  {/* Status / resend row */}
+                  {otpStatus !== "success" && (
+                    <div
+                      className="flex items-center justify-between"
+                      style={{ fontFamily: "Manrope, sans-serif", fontSize: 13, minHeight: 20 }}
+                    >
+                      <span style={{ color: otpLoading ? "#0284c7" : "#8A8178" }}>
+                        {otpLoading ? "Verifying…" : "Didn't get the code?"}
+                      </span>
+                      {resendIn > 0 ? (
+                        <span style={{ color: "#8A8178" }}>
+                          Resend OTP in{" "}
+                          <span style={{ fontWeight: 700, color: "#3a342e", fontVariantNumeric: "tabular-nums" }}>
+                            0:{String(resendIn).padStart(2, "0")}
+                          </span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleResendOtp}
+                          disabled={resending}
+                          style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontWeight: 700, color: "#0284c7", fontFamily: "inherit", fontSize: 13 }}
+                        >
+                          {resending ? "Sending…" : "Resend OTP"}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                 </>
               )}
 
