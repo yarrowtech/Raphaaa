@@ -332,7 +332,7 @@ const { protect } = require("../middleware/authMiddleware");
 const mongoose = require("mongoose");
 const { sendMail } = require("../utils/sendMail");
 const { buildInvoicePDF } = require("../utils/invoice");
-const sendWhatsApp = require("../utils/sendWhatsApp");
+const sendOrderWhatsApp = require("../utils/sendOrderWhatsApp");
 const { sendPushToUser } = require("../utils/push");
 const { creditReferrerOnFirstOrder } = require("./referralRoutes");
 const { deleteJson } = require("../utils/redisCache");
@@ -1000,19 +1000,9 @@ router.post("/verify-payment", protect, async (req, res) => {
       }
 
       // WhatsApp payment confirmation
-      try {
-        const phone = populatedOrder?.shippingAddress?.phone;
-        if (phone) {
-          const waMsg =
-            `✅ *Payment Confirmed — Raphaaa*\n\n` +
-            `Hi ${populatedOrder.user?.name?.split(" ")[0] || "there"}! We received your payment.\n\n` +
-            `🆔 Order ID: *${populatedOrder.orderId}*\n` +
-            `💰 Amount Paid: *₹${populatedOrder.totalPrice.toLocaleString("en-IN")}*\n` +
-            `💳 Payment: Online\n\n` +
-            `Your invoice has been sent to your email. We'll notify you when your order ships. Thank you! 🛍️`;
-          await sendWhatsApp(`+91${String(phone).replace(/^\+91/, "")}`, waMsg);
-        }
-      } catch (_) {}
+      if (populatedOrder) {
+        await sendOrderWhatsApp(populatedOrder, populatedOrder.user?.name);
+      }
         })().catch((bgErr) =>
           console.error("post-payment side effects failed:", bgErr?.message || bgErr)
         );

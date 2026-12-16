@@ -11,6 +11,7 @@ const { priceQuote } = require("../services/pricingService");
 const { getAvailableCredits, redeem } = require("../services/walletService");
 const { buildAttribution } = require("../utils/attribution");
 const { registerCampaignConversion } = require("../utils/campaignTracking");
+const sendOrderWhatsApp = require("../utils/sendOrderWhatsApp");
 
 const router = express.Router();
 
@@ -288,6 +289,7 @@ router.post("/guest-order", async (req, res) => {
     }
 
     res.status(201).json({ success: true, order });
+    if (order) setImmediate(() => sendOrderWhatsApp(order, order.guestName));
   } catch (error) {
     console.error("guest order error:", error);
     if (error.code === 11000 && req.body.guestId && req.body.idempotencyKey) {
