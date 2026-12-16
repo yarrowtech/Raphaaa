@@ -22,6 +22,7 @@ const Navbar = () => {
   const [isNavbarFixed, setIsNavbarFixed] = useState(false);
   const [hideOnMobileProfileSubmenu, setHideOnMobileProfileSubmenu] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const { cart } = useSelector((state) => state.cart);
   const { user } = useSelector((state) => state.auth);
   const location = useLocation();
@@ -140,6 +141,7 @@ const Navbar = () => {
   useEffect(() => {
     setProfileOpen(false);
     setNavDrawerOpen(false);
+    setMobileSearchOpen(false);
   }, [location]);
 
   useEffect(() => {
@@ -150,7 +152,22 @@ const Navbar = () => {
     return () => window.removeEventListener("profile-mobile-submenu", onProfileSubmenu);
   }, []);
 
-  const isCollection = location.pathname.startsWith("/collections/");
+  useEffect(() => {
+    if (!mobileSearchOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e) => e.key === "Escape" && setMobileSearchOpen(false);
+    const onResize = () => window.innerWidth >= 1024 && setMobileSearchOpen(false);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [mobileSearchOpen]);
+
+  const isCollection =location.pathname.startsWith("/collections/");
   const isActive = (path) => location.pathname === path;
 
   const cartItemCount =
@@ -302,11 +319,25 @@ const Navbar = () => {
             <SearchBar onOpenChange={setSearchOpen} variant="pillDesktop" />
           </div>
 
+          {/* Mobile/tablet search toggle (shown < 1024px, before Login/Account) */}
+          <button
+            onClick={() => setMobileSearchOpen(true)}
+            aria-label="Open search"
+            className="storefront-search-toggle w-9 h-9 items-center justify-center rounded"
+            style={{ border: 0, background: "transparent" }}
+            title="Search"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111111" strokeWidth="1.8" strokeLinecap="round">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" />
+            </svg>
+          </button>
+
           {/* 2. Wishlist */}
           <button
             onClick={toggleWishlistDrawer}
             aria-label={`Wishlist, ${wishlistCount} items`}
-            className={`${searchOpen ? "hidden" : ""} relative w-9 h-9 flex items-center justify-center rounded`}
+            className={`${searchOpen ? "hidden" : ""} storefront-wishlist relative w-9 h-9 flex items-center justify-center rounded`}
             style={{ border: 0, background: "transparent" }}
             title="Wishlist"
           >
@@ -428,6 +459,30 @@ const Navbar = () => {
         </div>
       </nav>
       </div>
+
+      {/* Full-screen search page for mobile / tablet */}
+      {mobileSearchOpen && (
+        <div
+          className="storefront-mobile-search fixed inset-0 z-[100] bg-white overflow-y-auto lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Search"
+          style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
+        >
+          <div className="relative px-3 pt-3 pb-6">
+            <button
+              onClick={() => setMobileSearchOpen(false)}
+              aria-label="Close search"
+              className="absolute left-3 top-[16px] z-10 w-9 h-9 flex items-center justify-center rounded-full hover:bg-[#F5F5F6]"
+            >
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111111" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+            </button>
+            <SearchBar variant="pillDesktop" autoFocus fullscreen className="w-full" />
+          </div>
+        </div>
+      )}
 
       <WishlistDrawer
         drawerOpen={wishlistDrawerOpen}

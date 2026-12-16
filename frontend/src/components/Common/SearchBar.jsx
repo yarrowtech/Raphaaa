@@ -29,7 +29,7 @@ const loadGuestHistory = () => {
 };
 const saveGuestHistory = (items) => localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
 
-const SearchBar = ({ inline = false, className = "", inputClassName = "", placeholder = "Search for products...", onOpenChange, variant = "" }) => {
+const SearchBar = ({ inline = false, className = "", inputClassName = "", placeholder = "Search for products...", onOpenChange, variant = "", autoFocus = false, fullscreen = false }) => {
   const [searchTerm, setSearchTerm] = useState("");
   const [isOpen, setIsOpen] = useState(false);
 
@@ -53,6 +53,13 @@ const SearchBar = ({ inline = false, className = "", inputClassName = "", placeh
   }
 }, [isOpen]);
 
+
+  useEffect(() => {
+    if (autoFocus && searchInputRef.current) {
+      searchInputRef.current.focus();
+      setShowSuggestions(true);
+    }
+  }, [autoFocus]);
 
   // Toggle search bar
   const handleSearchToggle = () => setIsOpen(!isOpen);
@@ -194,6 +201,7 @@ const SearchBar = ({ inline = false, className = "", inputClassName = "", placeh
   // Close search on outside click
   useEffect(() => {
     const handleClickOutside = (event) => {
+      if (fullscreen) return;
       if (searchRef.current && !searchRef.current.contains(event.target)) {
         setIsOpen(false);
         setShowSuggestions(false);
@@ -261,7 +269,15 @@ const SearchBar = ({ inline = false, className = "", inputClassName = "", placeh
   /* Shared suggestions/history dropdown — reused by both the default
      toggle-to-expand search and the persistent desktop pill variant. */
   const renderSuggestions = () => (
-    <ul className="absolute left-0 right-0 bg-white shadow-md max-h-64 overflow-y-auto z-50 mt-1 rounded-md">
+    <ul className={fullscreen ? "storefront-search-results bg-white mt-3" : "absolute left-0 right-0 bg-white shadow-md max-h-64 overflow-y-auto z-50 mt-1 rounded-md"}>
+      {fullscreen && (
+        <li className="px-4 pt-2 pb-1 text-[11px] font-bold uppercase tracking-widest text-[#94969F]">
+          {searchTerm.trim() ? "Suggestions" : "Recent searches"}
+        </li>
+      )}
+      {fullscreen && !searchTerm.trim() && history.length === 0 && (
+        <li className="px-4 py-6 text-sm text-gray-500 text-center">No recent searches</li>
+      )}
       {searchTerm.trim() ? (
         suggestions.length > 0 ? (
           suggestions.map((product) => (
@@ -424,7 +440,7 @@ const SearchBar = ({ inline = false, className = "", inputClassName = "", placeh
             </svg>
           </button>
         </form>
-        {showSuggestions && renderSuggestions()}
+        {(fullscreen || showSuggestions) && renderSuggestions()}
       </div>
     );
   }

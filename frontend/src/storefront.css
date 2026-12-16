@@ -6,6 +6,9 @@
 .storefront-primary a { white-space: nowrap; }
 .storefront-primary a[aria-current="page"] { border-bottom: 2px solid #111; }
 .storefront-actions { display: flex; align-items: center; gap: 4px; }
+.storefront-search-toggle { display: none; }
+.storefront-mobile-search form { width: calc(100% - 44px) !important; margin: 0 0 0 44px !important; }
+.storefront-search-results { border-top: 1px solid #eee; margin-left: -12px; margin-right: -12px; }
 .storefront-account { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; color: white; background: #7dd3fc; }
 .storefront-nav-spacer { height: 72px; }
 .reference-home, .reference-collection { color: #111; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
@@ -88,7 +91,10 @@
 @media (max-width: 1023px) {
   .storefront-nav, .is-collection .storefront-nav { padding: 0 24px; gap: 20px; }
   .storefront-primary { gap: 16px !important; }
-  .storefront-search form { width: 210px !important; }
+  .storefront-nav, .is-collection .storefront-nav { position: relative; }
+  .storefront-wishlist, .storefront-bag { display: none !important; }
+  .storefront-search-toggle { display: inline-flex !important; }
+  .storefront-search { display: none; }
   .storefront-actions { gap: 2px; }
   .storefront-bag { padding: 0 8px !important; margin-left: 0 !important; }
   .landing-hero { height: 620px !important; display: flex !important; }
@@ -108,17 +114,16 @@
   .collection-mobile-actions button { border-left: 1px solid #eee; }
 }
 @media (max-width: 767px) {
-  .storefront-nav, .is-collection .storefront-nav { height: 116px; padding: 12px 16px 56px; gap: 8px; position: relative; }
+  .storefront-nav, .is-collection .storefront-nav { height: 64px; padding: 0 16px; gap: 8px; position: relative; }
   .storefront-wordmark, .is-collection .storefront-wordmark { font-size: 24px; }
   .storefront-primary { display: none; }
   .storefront-actions { margin-left: auto; }
-  .storefront-search { position: absolute; bottom: 10px; left: 16px; right: 16px; }
   .storefront-search form, .is-collection .storefront-search form { width: 100% !important; height: 36px !important; }
   .storefront-search form button { height: 28px !important; width: 28px !important; }
   .storefront-account { width: 32px; height: 32px; }
   .storefront-bag { height: 36px !important; border: 0 !important; }
   .storefront-bag span { font-size: 10px; }
-  .storefront-nav-spacer, .is-collection.storefront-nav-spacer { height: 116px; }
+  .storefront-nav-spacer, .is-collection.storefront-nav-spacer { height: 64px; }
   .landing-hero { height: auto !important; min-height: 660px; padding: 92px 24px 110px !important; background: #fff7ea !important; }
   .landing-hero-copy { width: 100%; gap: 22px !important; }
   .landing-hero h1 { font-size: clamp(40px, 10vw, 62px) !important; }
