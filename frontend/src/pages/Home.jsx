@@ -217,6 +217,7 @@ const Home = () => {
         <LandingProductSection
           kicker=""
           heading="This season's most-wanted"
+          hideHeadingOnMobile
           products={mostWanted}
           loading={mostWantedLoading}
           error={mostWantedError}

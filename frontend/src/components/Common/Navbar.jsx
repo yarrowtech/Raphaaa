@@ -23,6 +23,7 @@ const Navbar = () => {
   const [hideOnMobileProfileSubmenu, setHideOnMobileProfileSubmenu] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [drawerGender, setDrawerGender] = useState(null);
   const { cart } = useSelector((state) => state.cart);
   const { user } = useSelector((state) => state.auth);
   const location = useLocation();
@@ -333,6 +334,11 @@ const Navbar = () => {
             </svg>
           </button>
 
+          {/* Menu (mobile / tablet) — beside the search icon */}
+          <button onClick={toggleNavDrawer} aria-label="Open menu" className="lg:hidden shrink-0 w-9 h-9 flex items-center justify-center">
+            <HiMiniBars3BottomRight className="h-6 w-6 text-[#111111]" />
+          </button>
+
           {/* 2. Wishlist */}
           <button
             onClick={toggleWishlistDrawer}
@@ -446,16 +452,13 @@ const Navbar = () => {
               <Link
                 to="/login"
                 title="Login"
-                className={`${searchOpen ? "hidden" : "inline-flex"} items-center h-8 px-4 rounded-full bg-[#7DD3FC] hover:bg-sky-400 text-[#111111] text-xs font-bold uppercase tracking-wide whitespace-nowrap transition-colors`}
+                className={`${searchOpen ? "hidden" : "hidden lg:inline-flex"} items-center h-8 px-4 rounded-full bg-[#7DD3FC] hover:bg-sky-400 text-[#111111] text-xs font-bold uppercase tracking-wide whitespace-nowrap transition-colors`}
               >
                 Login
               </Link>
             )}
           </div>
 
-          <button onClick={toggleNavDrawer} aria-label="Open menu" className="md:hidden transition-transform hover:scale-110">
-            <HiMiniBars3BottomRight className="h-6 w-6 text-[#111111]" />
-          </button>
         </div>
       </nav>
       </div>
@@ -504,30 +507,81 @@ const Navbar = () => {
             <IoIosClose className="h-6 w-6" />
           </button>
         </div>
-        <div className="p-4" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-          <h2 className="text-xs font-extrabold uppercase tracking-widest text-[#111111] mb-4">Menu</h2>
+        <div className="px-4 pb-32 overflow-y-auto h-[calc(100%-56px)]" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+          {/* Shop by gender → categories */}
+          <nav aria-label="Shop by gender">
+            {navGenders.map((gender) => {
+              const open = drawerGender === gender;
+              return (
+                <div key={gender} className="border-b border-[#EEEEEE]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      fetchGenderCategories(gender);
+                      setDrawerGender(open ? null : gender);
+                    }}
+                    aria-expanded={open}
+                    className="w-full flex items-center justify-between py-3.5 text-base font-extrabold uppercase tracking-wide text-[#111111]"
+                  >
+                    {gender}
+                    <HiChevronDown className={`h-5 w-5 text-[#94969F] transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+                  </button>
+                  {open && (
+                    <div className="pb-3 pl-3">
+                      {genderCategories[gender]?.length ? (
+                        genderCategories[gender].map(({ _id: category }) => (
+                          <Link
+                            key={category}
+                            to={`/collections/all?gender=${gender}&category=${encodeURIComponent(category)}`}
+                            onClick={toggleNavDrawer}
+                            className="block py-2 text-sm font-medium text-[#444748] hover:text-[#E11B22]"
+                          >
+                            {category}
+                          </Link>
+                        ))
+                      ) : (
+                        <div className="py-2 text-sm text-[#94969F]">Loading…</div>
+                      )}
+                      <Link
+                        to={`/collections/all?gender=${gender}`}
+                        onClick={toggleNavDrawer}
+                        className="block py-2 text-sm font-bold text-sky-600"
+                      >
+                        View All {gender}
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
+
+          <hr className="my-4 border-t-2 border-[#111111]/10" />
+
           <nav className="space-y-4">
             {[
-              { path: "/", label: "Home" },
-              { path: "/collections/all", label: "Collections" },
               { path: "/studio", label: "Studio · Beta" },
-              { path: "/wishlist", label: `Wishlist${wishlistCount ? ` (${wishlistCount})` : ""}` },
-              { path: "/about", label: "About Us" },
               { path: "/contact-us", label: "Contact Us" },
+              { path: "/faq", label: "FAQ" },
+              { path: "/about", label: "About Us" },
+              { path: "/wishlist", label: `Wishlist${wishlistCount ? ` (${wishlistCount})` : ""}` },
               { path: "/privacy-policy", label: "Privacy & Policy" },
+              { path: "/terms", label: "Terms & Conditions" },
+              { path: "/shipping-policy", label: "Shipping Policy" },
+              { path: "/return-policy", label: "Return Policy" },
             ].map((link) => (
               <Link
                 key={link.path}
                 to={link.path}
                 onClick={toggleNavDrawer}
-                className="block text-[#444748] hover:text-[#E11B22] text-base font-bold uppercase tracking-wide transition"
+                className="block text-[#444748] hover:text-[#E11B22] text-sm font-semibold uppercase tracking-wide transition"
               >
                 {link.label}
               </Link>
             ))}
           </nav>
 
-          <div className="mt-8 pt-4 absolute bottom-0 pb-8">
+          <div className="mt-8 pt-4 border-t border-[#EEEEEE]">
             <h3 className="text-[10px] font-bold uppercase tracking-widest text-[#94969F] mb-1">Contact</h3>
             {contactInfo?.showGmail && (
               <a href={`mailto:${contactInfo.gmail}`} className="text-xs text-[#444748]">{contactInfo.gmail}</a>

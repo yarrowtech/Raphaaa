@@ -37,6 +37,7 @@ const ButtonAnalytics = lazy(() => import("./pages/ButtonAnalytics"));
 const AddProduct = lazy(() => import("./components/Admin/AddProduct"));
 const About = lazy(() => import("./components/Common/About"));
 const Contact = lazy(() => import("./components/Common/Contact"));
+const FAQ = lazy(() => import("./components/Common/FAQ"));
 const PrivacyPolicy = lazy(() => import("./components/Common/PrivacyPolicy"));
 const LegalPage = lazy(() => import("./components/Common/LegalPage"));
 import { ToastContainer } from "react-toastify";
@@ -166,6 +167,7 @@ const App = () => {
             />
             <Route path="/about" element={<About />} />
             <Route path="/contact-us" element={<Contact />} />
+            <Route path="/faq" element={<FAQ />} />
             <Route path="/refer"               element={<ReferAndEarn />} />
             <Route path="/privacy-policy"      element={<PrivacyPolicy />} />
             <Route path="/terms"               element={<LegalPage type="terms" />} />

@@ -15,21 +15,22 @@ const MobileFooterNav = () => {
   const isWishlistActive = location.pathname === "/wishlist";
 
   const itemCls = (active) =>
-    `flex flex-col items-center justify-center gap-0.5 w-full py-2 transition-all duration-200 ${
+    `flex flex-col items-center justify-center gap-0.5 w-full pt-2 pb-1.5 transition-all duration-200 ${
       active ? "text-sky-600" : "text-gray-400"
     }`;
 
   const bubbleCls = (active) =>
-    `flex items-center justify-center w-10 h-7 rounded-full transition-transform duration-200 ${
+    `flex items-center justify-center w-10 h-6 rounded-full transition-transform duration-200 ${
       active ? "scale-110" : "scale-100"
     }`;
 
   
 
-  const dotCls = (active) =>
-    `h-1 w-2 rounded-full bg-sky-500 transition-all duration-200 mt-0.5 ${
-      active ? "opacity-100 scale-100" : "opacity-0 scale-0"
+  const labelCls = (active) =>
+    `text-[10px] leading-none tracking-wide transition-colors duration-200 ${
+      active ? "font-bold text-sky-600" : "font-medium text-gray-500"
     }`;
+
 
   return (
     <nav className="fixed bottom-1 pb-0.5 inset-x-0 z-50 lg:hidden bg-white/90 backdrop-blur-3xl border-t border-gray-100 shadow-[0_-2px_16px_rgba(0,0,0,0.08)] rounded-full">
@@ -41,10 +42,9 @@ const MobileFooterNav = () => {
             {({ isActive }) => (
               <>
                 <span className={bubbleCls(isActive)}>
-                  <BiSolidHome className={`transition-all duration-200 ${isActive ? "text-[28px]" : "text-[25px]"}`} />
+                  <BiSolidHome className={`transition-all duration-200 ${isActive ? "text-[23px]" : "text-[21px]"}`} />
                 </span>
-                {/* <span className={labelCls(isActive)}>Home</span> */}
-                <span className={dotCls(isActive)} aria-hidden="true" />
+                <span className={labelCls(isActive)}>Home</span>
               </>
             )}
           </NavLink>
@@ -56,10 +56,9 @@ const MobileFooterNav = () => {
             {({ isActive }) => (
               <>
                 <span className={bubbleCls(isActive)}>
-                  <FaStore className={`transition-all duration-200 ${isActive ? "text-[28px]" : "text-[25px]"}`} />
+                  <FaStore className={`transition-all duration-200 ${isActive ? "text-[23px]" : "text-[21px]"}`} />
                 </span>
-                {/* <span className={labelCls(isActive)}>Shop</span> */}
-                <span className={dotCls(isActive)} aria-hidden="true" />
+                <span className={labelCls(isActive)}>Collections</span>
               </>
             )}
           </NavLink>
@@ -72,10 +71,9 @@ const MobileFooterNav = () => {
             className={itemCls(isWishlistActive)}
           >
             <span className={bubbleCls(isWishlistActive)}>
-              <FaHeart className={`transition-all duration-200 ${isWishlistActive ? "text-[28px]" : "text-[25px]"}`} />
+              <FaHeart className={`transition-all duration-200 ${isWishlistActive ? "text-[23px]" : "text-[21px]"}`} />
             </span>
-            {/* <span className={labelCls(isWishlistActive)}>Wishlist</span> */}
-            <span className={dotCls(isWishlistActive)} aria-hidden="true" />
+            <span className={labelCls(isWishlistActive)}>Wishlist</span>
           </button>
         </li>
 
@@ -85,15 +83,14 @@ const MobileFooterNav = () => {
             {({ isActive }) => (
               <>
                 <span className={`${bubbleCls(isActive)} relative`}>
-                  <FaShoppingBag className={`transition-all duration-200 ${isActive ? "text-[25px]" : "text-[22px]"}`} />
+                  <FaShoppingBag className={`transition-all duration-200 ${isActive ? "text-[21px]" : "text-[19px]"}`} />
                   {cartItemCount > 0 && (
                     <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-sky-500 text-white text-[9px] font-bold leading-4 text-center">
                       {cartItemCount > 99 ? "99+" : cartItemCount}
                     </span>
                   )}
                 </span>
-                {/* <span className={labelCls(isActive)}>Cart</span> */}
-                <span className={dotCls(isActive)} aria-hidden="true" />
+                <span className={labelCls(isActive)}>Cart</span>
               </>
             )}
           </NavLink>
@@ -108,10 +105,9 @@ const MobileFooterNav = () => {
             {({ isActive }) => (
               <>
                 <span className={bubbleCls(isActive)}>
-                  <FaUser className={`transition-all duration-200 ${isActive ? "text-[28px]" : "text-[25px]"}`} />
+                  <FaUser className={`transition-all duration-200 ${isActive ? "text-[23px]" : "text-[21px]"}`} />
                 </span>
-                {/* <span className={labelCls(isActive)}>Profile</span> */}
-                <span className={dotCls(isActive)} aria-hidden="true" />
+                <span className={labelCls(isActive)}>Profile</span>
               </>
             )}
           </NavLink>

@@ -24,6 +24,7 @@ const LandingProductSection = ({
   viewAllTo = "/collections/all",
   background, // CSS background value for the section (first vs second section differ)
   borderTop,
+  hideHeadingOnMobile = false, // hide heading + page arrows below 1024px (mobile / tablet)
 }) => {
   const PER_PAGE = 4;
   const [page, setPage] = useState(1);
@@ -46,7 +47,7 @@ const LandingProductSection = ({
       }}
     >
       <div className="flex flex-col" style={{ gap: "20px" }}>
-        <div className="landing-section-heading flex justify-between items-end">
+        <div className={`landing-section-heading flex justify-between items-end ${hideHeadingOnMobile ? "hidden lg:flex" : ""}`}>
           <div className="flex flex-col" style={{ gap: "8px" }}>
             <div style={{ fontSize: "12px", fontWeight: 700, letterSpacing: "0.12em", color: "#707072" }}>
               {kicker}
