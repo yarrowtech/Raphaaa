@@ -361,7 +361,7 @@ router.post("/otp/send", async (req, res) => {
     mobileOtps.set(d10, { otp, expires });
     res.json({ message: "OTP sent to WhatsApp" });
   } catch (error) {
-    console.error("otp/send error:", error);
+    console.error("otp/send error:", error.response?.data || error.message);
     res.status(500).json({ message: "Failed to send OTP" });
   }
 });
