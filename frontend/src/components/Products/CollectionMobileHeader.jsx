@@ -30,7 +30,7 @@ const Icon = ({ d, size = 22 }) => (
   </svg>
 );
 
-const CollectionMobileHeader = ({ title, compact = false }) => {
+const CollectionMobileHeader = ({ title, compact = false, onBack, showAccount = false }) => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useSelector((s) => s.auth);
@@ -71,7 +71,7 @@ const CollectionMobileHeader = ({ title, compact = false }) => {
 
   const address = (user?.addresses || []).find((a) => a?.isDefault) || user?.addresses?.[0];
 
-  const goBack = () => (window.history.length > 1 ? navigate(-1) : navigate("/"));
+  const goBack = () => (onBack ? onBack() : window.history.length > 1 ? navigate(-1) : navigate("/"));
 
   return (
     <div className={compact ? "lg:hidden h-14" : "lg:hidden"} style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
@@ -85,9 +85,15 @@ const CollectionMobileHeader = ({ title, compact = false }) => {
           <button onClick={() => setSearchOpen(true)} aria-label="Search" className="w-10 h-10 flex items-center justify-center text-[#111111] rounded-full active:bg-gray-100">
             <Icon d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5" />
           </button>
+          {showAccount ? (
+            <Link to="/profile" aria-label="Account" className="w-10 h-10 flex items-center justify-center text-[#111111] rounded-full active:bg-gray-100">
+              <Icon d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
+            </Link>
+          ) : (
           <Link to="/wishlist" aria-label="Wishlist" className="w-10 h-10 flex items-center justify-center text-[#111111] rounded-full active:bg-gray-100">
             <Icon d="M12 20.5s-7.5-4.6-9.4-9.1C1.2 7.9 3.4 4.5 6.9 4.5c2 0 3.5 1.1 5.1 3 1.6-1.9 3.1-3 5.1-3 3.5 0 5.7 3.4 4.3 6.9-1.9 4.5-9.4 9.1-9.4 9.1z" />
           </Link>
+          )}
           <Link to="/cart" aria-label={`Cart, ${cartCount} items`} className="relative w-10 h-10 flex items-center justify-center text-[#111111] rounded-full active:bg-gray-100">
             <Icon d="M5 8h14l-1 12H6L5 8zM9 8V6a3 3 0 0 1 6 0v2" />
             {cartCount > 0 && (

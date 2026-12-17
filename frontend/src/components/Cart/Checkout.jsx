@@ -25,6 +25,8 @@ import {
   removePendingCoupon,
 } from "../../utils/pendingCoupons";
 import { RC, CheckoutHeader } from "./checkoutShared";
+import { displayColorName } from "../../utils/colorCatalog";
+import { AddAddressPage, AddressTypeTag } from "../Common/DeliveryLocationSheet";
 
 const Modal = ({ isOpen, onClose, children }) => {
   if (!isOpen) return null;
@@ -99,6 +101,26 @@ const Checkout = () => {
   // Phase 4: promos + wallet
 
   const currentStep = 2;
+
+  /* ── Mobile step flow (Step 2 = Address, Step 3 = Payment) ── */
+  const [mStep, setMStep] = useState("address");
+  const [mAddrSheet, setMAddrSheet] = useState(false);
+  const [mAddPage, setMAddPage] = useState(false);
+  const [mPriceSheet, setMPriceSheet] = useState(false);
+  const [mCouponOpen, setMCouponOpen] = useState(false);
+  const [mEta, setMEta] = useState(null);
+  const [mOnlineKey, setMOnlineKey] = useState("upi");
+  /* In-app notice modal (replaces browser alert) */
+  const [notice, setNotice] = useState(null); // { title, message, tone: "error" | "warn" }
+  const alert = (message, title = "Something went wrong", tone = "error") =>
+    setNotice({ title, message: String(message || ""), tone });
+  useEffect(() => { window.scrollTo(0, 0); }, [mStep]);
+  useEffect(() => {
+    const locked = mAddrSheet || mPriceSheet;
+    if (!locked) return undefined;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = ""; };
+  }, [mAddrSheet, mPriceSheet]);
 
   const computedQuantity = (cart?.products || []).reduce(
     (acc, p) => acc + Number(p.quantity || 0),
@@ -344,6 +366,7 @@ const Checkout = () => {
               key: itemKey(p),
               stock: resolveAvailableStock(data, p),
               meta: {
+                mrp:        Number(data?.price      || 0),
                 rating:     Number(data?.rating     || 0),
                 numReviews: Number(data?.numReviews || 0),
                 slug: String(data?.name || p?.name || "").toLowerCase().replace(/\s+/g, "-"),
@@ -570,7 +593,7 @@ const Checkout = () => {
           const result = await dispatch(createRazorpayOrder(orderData));
           if (result.type === "checkout/createRazorpayOrder/fulfilled") {
             if (Number(result.payload.amount) !== Number(displayTotal)) {
-              alert(`A pending order (${result.payload.orderId}) exists with a different amount (₹${result.payload.amount}). Please complete or cancel it.`);
+              alert(`A pending order (${result.payload.orderId}) exists with a different amount (₹${result.payload.amount}). Please complete or cancel it.`, "Pending Order Found", "warn");
               dispatch(clearCheckout());
               setOrderInitiated(false);
               navigate(`/order/${result.payload.orderId}`);
@@ -635,7 +658,12 @@ const Checkout = () => {
       const description = errorData?.description || errorData?.error?.description || errorData?.reason || "Unknown error";
       const result = await dispatch(handlePaymentFailure({ razorpayOrderId, error_code: code, error_description: description }));
       if (result.type === "checkout/handlePaymentFailure/rejected") throw new Error(result.payload || "Failed to update payment failure status");
-      alert(`Payment failed: ${description}. Please try again.`);
+      const cancelled = code === "USER_CANCELLED" || errorData?.reason === "user_cancelled";
+      if (cancelled) {
+        alert("You cancelled the payment. Your items are still in your bag — you can try again or choose Cash on Delivery.", "Payment Cancelled", "warn");
+      } else {
+        alert(`${description}. No money was deducted — if it was, it will be refunded automatically.`, "Payment Failed");
+      }
       dispatch(clearCheckout());
       setOrderInitiated(false);
     } catch (error) {
@@ -671,6 +699,16 @@ const Checkout = () => {
     const index = defaultIndex >= 0 ? defaultIndex : 0;
     handleAddressSelect(list[index], index);
   }, [fullUser?.addresses]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const pin = String(shippingAddress.postalCode || "").trim();
+    if (!/^\d{6}$/.test(pin)) { setMEta(null); return undefined; }
+    let alive = true;
+    axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/products/delivery/check`, { params: { pincode: pin } })
+      .then(({ data }) => { if (alive) setMEta(data?.deliveryDate ? data : null); })
+      .catch(() => { if (alive) setMEta(null); });
+    return () => { alive = false; };
+  }, [shippingAddress.postalCode]);
 
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center">
@@ -749,6 +787,296 @@ const Checkout = () => {
     { value: "cash_on_delivery", label: "Cash on delivery", sub: "Pay when your order arrives", tag: "" },
   ];
 
+  /* ───────── Mobile (Myntra-style) checkout ───────── */
+  const selAddr = (fullUser?.addresses || [])[selectedAddressIndex] || null;
+  const mrpTotal = (cart?.products || []).reduce((sum, p) => {
+    const meta = productMetaByItem[itemKey(p)] || {};
+    const sell = resolveDisplayPrice(p, meta);
+    const mrp = Math.max(Number(meta.mrp || 0), Number(p.price || 0), sell);
+    return sum + mrp * Number(p.quantity || 0);
+  }, 0);
+  const mrpDiscount = Math.max(0, Math.round(mrpTotal - computedSubtotal));
+  const codCharge = paymentMethod === "cash_on_delivery" ? Number(quote?.codCharge || 0) : 0;
+  const etaText = mEta?.deliveryDate
+    ? new Date(mEta.deliveryDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+    : deliveryDate.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const inr = (n) => `₹${Math.round(Number(n || 0)).toLocaleString("en-IN")}`;
+
+  const goToPayment = () => {
+    if (!hasAddress) { toast.error("Please add a delivery address"); setMAddPage(true); return; }
+    if (!shippingAddress.city?.trim() || !/^\d{6}$/.test(String(shippingAddress.postalCode).trim())) {
+      toast.error("Address is missing city or PIN code. Please edit and complete it.");
+      return;
+    }
+    if (!validatePhone(shippingAddress.phone)) { toast.error("Please add a valid mobile number to this address"); return; }
+    setMStep("payment");
+  };
+
+  const MHeader = ({ title, step, onBack }) => (
+    <>
+      <div className="fixed top-0 inset-x-0 z-30 h-14 bg-white flex items-center gap-3 px-2 shadow-[0_2px_6px_rgba(0,0,0,0.06)]">
+        <button type="button" onClick={onBack} aria-label="Go back" className="w-10 h-10 flex items-center justify-center rounded-full active:bg-gray-100">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
+        </button>
+        <p className="flex-1 text-[17px] font-bold tracking-wide text-[#17181A]">{title}</p>
+        <span className="pr-3 text-[13px] font-semibold tracking-wide text-[#5E605F]">STEP {step}/3</span>
+      </div>
+      <div className="h-14" aria-hidden />
+    </>
+  );
+
+  const PriceRows = () => (
+    <div className="flex flex-col gap-3 text-[14.5px] text-[#3E4152]">
+      <div className="flex justify-between"><span>Total MRP</span><span>{inr(mrpTotal)}</span></div>
+      {mrpDiscount > 0 && <div className="flex justify-between"><span>Discount on MRP</span><span className="text-[#16A34A]">- {inr(mrpDiscount)}</span></div>}
+      {discountsTotal > 0 && <div className="flex justify-between"><span>Coupon Discount</span><span className="text-[#16A34A]">- {inr(discountsTotal)}</span></div>}
+      <div className="flex justify-between"><span>Shipping Fee</span>{netShipping === 0 ? <span className="text-[#16A34A] font-semibold">FREE</span> : <span>{inr(netShipping)}</span>}</div>
+      {zoneCharge > 0 && <div className="flex justify-between"><span>{zoneName ? `${zoneName} surcharge` : "Delivery surcharge"}</span><span>{inr(zoneCharge)}</span></div>}
+      {codCharge > 0 && <div className="flex justify-between"><span>COD Charges</span><span>{inr(codCharge)}</span></div>}
+      {quote?.wallet?.applied > 0 && <div className="flex justify-between"><span>Wallet</span><span className="text-[#16A34A]">- {inr(quote.wallet.applied)}</span></div>}
+      <div className="border-t border-dashed border-gray-300 pt-3 flex justify-between text-[16px] font-bold text-[#17181A]">
+        <span>Total Amount</span><span>{inr(displayTotal)}</span>
+      </div>
+    </div>
+  );
+
+  const payBtnCls = "w-full h-12 rounded-xl text-white text-[16px] font-bold bg-linear-to-r from-[#0284C7] to-[#4F46E5] shadow-md shadow-sky-200 disabled:from-gray-300 disabled:to-gray-300 disabled:shadow-none flex items-center justify-center gap-2";
+  const payLabel = loading || orderProcessing || quoteLoading
+    ? <><span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" /> {quoteLoading ? "Updating…" : "Processing…"}</>
+    : paymentMethod === "cash_on_delivery" ? "Place Order" : `Pay ${inr(displayTotal)}`;
+
+  const onlineOptions = [
+    { key: "upi", label: "UPI (Pay via any App)", icon: "M4 17l4-10h3l-4 10zM11 17l4-10h3l-4 10z" },
+    { key: "card", label: "Credit/Debit Card", icon: "M3 6h18v12H3zM3 10h18M7 15h3" },
+    { key: "wallet", label: "Wallets", icon: "M4 7h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4zM4 7l10-3v3M16 13h1" },
+    { key: "netbanking", label: "Net Banking", icon: "M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18" },
+  ];
+  const pickOnline = (k) => { setMOnlineKey((prev) => (prev === k && paymentMethod === "razorpay" ? null : k)); setPaymentMethod("razorpay"); };
+
+  const mobileView = (
+    <div className="lg:hidden min-h-screen bg-[#F1F2F4] text-[#17181A]" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
+      {mStep === "address" ? (
+        <>
+          <MHeader title="ADDRESS" step={2} onBack={() => navigate("/cart")} />
+
+          <section className="bg-white px-4 py-4 mt-2">
+            {hasAddress ? (
+              <>
+                <div className="flex items-start gap-2">
+                  <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-[16px] font-bold">{`${shippingAddress.firstName} ${shippingAddress.lastName}`.trim() || fullUser?.name}</span>
+                    {selAddr?.isDefault && <span className="text-[13px] text-[#7E818C]">(Default)</span>}
+                    <AddressTypeTag type={selAddr?.addressType || "Home"} />
+                  </div>
+                  <button type="button" onClick={() => setMAddrSheet(true)} className="text-[15px] font-bold text-[#0284C7]">Change</button>
+                </div>
+                <p className="mt-2 text-[14.5px] leading-relaxed text-[#3E4152]">
+                  {[shippingAddress.address, selAddr?.landmark].filter(Boolean).join(", ")}
+                  <br />
+                  {[shippingAddress.city, selAddr?.state].filter(Boolean).join(", ")} {shippingAddress.postalCode}
+                </p>
+                <p className="mt-2 text-[14.5px] text-[#3E4152]">Mobile: <b className="text-[#17181A]">{String(shippingAddress.phone || "").replace(/^\+91/, "")}</b></p>
+                {phoneError && <p className="mt-1 text-[12.5px] text-red-600">{phoneError}</p>}
+              </>
+            ) : (
+              <button type="button" onClick={() => setMAddPage(true)} className="w-full h-12 rounded-xl border-2 border-dashed border-sky-300 text-[15px] font-bold text-[#0284C7]">
+                + Add Delivery Address
+              </button>
+            )}
+          </section>
+
+          <h3 className="px-4 pt-5 pb-2 text-[13px] font-bold tracking-wide text-[#535766]">DELIVERY ESTIMATES</h3>
+          <section className="bg-white divide-y divide-gray-100">
+            {(cart?.products || []).map((p, i) => (
+              <div key={i} className="flex items-center gap-4 px-4 py-3">
+                <img src={p.image} alt="" className="w-12 h-16 object-cover object-top rounded bg-[#F1F2F4] shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[14.5px] font-semibold text-[#17181A] truncate">{p.name}</p>
+                  {(p.color || p.size || p.quantity > 1) && <p className="text-[12.5px] text-[#7E818C] capitalize">{[p.color && displayColorName("", p.color), p.size && `Size ${p.size}`, p.quantity > 1 && `Qty ${p.quantity}`].filter(Boolean).join(" · ")}</p>}
+                  <p className="mt-0.5 text-[14px] text-[#3E4152]">Estimated delivery by <b className="text-[#17181A]">{etaText}</b></p>
+                </div>
+              </div>
+            ))}
+          </section>
+
+          <section className="bg-white mt-3 px-4 py-4 pb-32">
+            <h3 className="text-[13px] font-bold tracking-wide text-[#535766] mb-3 pb-3 border-b border-gray-100">PRICE DETAILS ({computedQuantity} Item{computedQuantity !== 1 ? "s" : ""})</h3>
+            <PriceRows />
+          </section>
+
+          <div className="fixed bottom-0 inset-x-0 z-40 bg-white px-4 pt-3 shadow-[0_-4px_14px_rgba(0,0,0,0.06)]" style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}>
+            <button type="button" onClick={goToPayment} className={payBtnCls}>Continue to Payment</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <MHeader title="PAYMENT" step={3} onBack={() => setMStep("address")} />
+
+          {/* Coupons */}
+          <div className="px-4 pt-4">
+            <p className="text-[16px] font-bold text-[#535766] mb-2">Coupons &amp; Offers</p>
+            <div className="bg-white rounded-2xl p-4 shadow-sm">
+              <button type="button" onClick={() => setMCouponOpen((v) => !v)} className="w-full flex items-center gap-3 text-left">
+                <span className="w-10 h-10 rounded-full bg-linear-to-br from-amber-300 to-amber-500 flex items-center justify-center text-white font-bold shrink-0">₹</span>
+                <span className="flex-1 min-w-0">
+                  {discountsTotal > 0 ? (
+                    <span className="block text-[15px] font-bold text-[#16A34A]">You saved {inr(discountsTotal)}</span>
+                  ) : (
+                    <span className="block text-[15px] font-bold text-[#17181A]">Apply Coupon</span>
+                  )}
+                  <span className="block text-[13px] text-[#5E605F] truncate">{couponCodes.length ? `Applied: ${couponCodes.join(", ")}` : "Have a coupon code? Apply it here"}</span>
+                </span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#535766" strokeWidth="2" strokeLinecap="round" className={`transition ${mCouponOpen ? "rotate-180" : ""}`}><path d="M6 9l6 6 6-6" /></svg>
+              </button>
+              {mCouponOpen && (
+                <div className="mt-3">
+                  <div className="flex gap-2">
+                    <input
+                      value={couponCode}
+                      onChange={(e) => { setCouponCode(e.target.value); setCouponError(""); }}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCoupon(); } }}
+                      placeholder="Enter coupon code"
+                      className="flex-1 min-w-0 h-11 border border-gray-300 rounded-xl px-3 text-sm uppercase placeholder:normal-case focus:outline-none focus:border-sky-500"
+                    />
+                    <button type="button" onClick={applyCoupon} disabled={couponChecking} className="h-11 px-4 rounded-xl text-white text-sm font-bold bg-[#0284C7] disabled:opacity-50">
+                      {couponChecking ? "…" : "Apply"}
+                    </button>
+                  </div>
+                  {couponError && <p className="mt-1.5 text-xs text-red-500">{couponError}</p>}
+                  {couponCodes.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {couponCodes.map((code) => (
+                        <button key={code} type="button" onClick={() => { removePendingCoupon(code); setCouponCodes((prev) => prev.filter((x) => x !== code)); }} className="text-xs font-bold px-2.5 py-1 rounded-full bg-sky-50 border border-sky-200 text-[#0284C7]">
+                          {code} ×
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Recommended: COD */}
+          <div className="px-4 pt-5">
+            <p className="text-[16px] font-bold text-[#535766] mb-2">Recommended Payment Options</p>
+            <div className="bg-white rounded-2xl p-4 shadow-sm">
+              <button type="button" onClick={() => setPaymentMethod("cash_on_delivery")} className="w-full flex items-start gap-3 text-left">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#17181A" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 mt-0.5"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01M18 12h.01" /></svg>
+                <span className="flex-1">
+                  <span className="block text-[16px] font-medium">Cash on Delivery (Cash/UPI)</span>
+                  <span className="block mt-1 text-[13.5px] text-[#5E605F]">You can pay via Cash/UPI on delivery.</span>
+                </span>
+                <span className={`w-5 h-5 mt-1 rounded-full border-2 flex items-center justify-center shrink-0 ${paymentMethod === "cash_on_delivery" ? "border-[#0284C7]" : "border-gray-400"}`}>
+                  {paymentMethod === "cash_on_delivery" && <span className="w-2.5 h-2.5 rounded-full bg-[#0284C7]" />}
+                </span>
+              </button>
+              {paymentMethod === "cash_on_delivery" && (
+                <button type="button" onClick={handleCreateOrder} disabled={isContinueDisabled} className={`mt-4 ${payBtnCls}`}>{payLabel}</button>
+              )}
+            </div>
+          </div>
+
+          {/* Other: online via Razorpay */}
+          <div className="px-4 pt-5 pb-28">
+            <p className="text-[16px] font-bold text-[#535766] mb-2">Other Payment Options</p>
+            <div className="bg-white rounded-2xl shadow-sm divide-y divide-gray-100">
+              {onlineOptions.map((o) => {
+                const open = paymentMethod === "razorpay" && mOnlineKey === o.key;
+                return (
+                  <div key={o.key} className="px-4">
+                    <button type="button" onClick={() => pickOnline(o.key)} className="w-full flex items-center gap-4 py-4 text-left">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#17181A" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><path d={o.icon} /></svg>
+                      <span className="flex-1 text-[16px]">{o.label}</span>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#535766" strokeWidth="2" strokeLinecap="round" className={`transition ${open ? "rotate-180" : ""}`}><path d="M6 9l6 6 6-6" /></svg>
+                    </button>
+                    {open && (
+                      <div className="pb-4">
+                        <p className="mb-3 text-[13px] text-[#5E605F]">You'll complete the payment securely on Razorpay.</p>
+                        {razorpayOrderId ? (
+                          <div className={payBtnCls}><span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" /> Opening payment…</div>
+                        ) : (
+                          <button type="button" onClick={handleCreateOrder} disabled={isContinueDisabled} className={payBtnCls}>{payLabel}</button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Bottom price bar */}
+          <button type="button" onClick={() => setMPriceSheet(true)} className="fixed bottom-0 inset-x-0 z-40 bg-white rounded-t-2xl px-5 pt-4 flex items-center gap-2 shadow-[0_-4px_14px_rgba(0,0,0,0.08)] text-left" style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
+            <span className="flex-1 text-[16px] font-bold">Price Details ({computedQuantity} item{computedQuantity !== 1 ? "s" : ""})</span>
+            <span className="text-[15px] text-[#5E605F]">Total Amount: <b className="text-[#17181A] text-[17px]">{inr(displayTotal)}</b></span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#17181A" strokeWidth="2.2" strokeLinecap="round"><path d="M6 15l6-6 6 6" /></svg>
+          </button>
+
+          {mPriceSheet && (
+            <div className="fixed inset-0 z-[90]" role="dialog" aria-modal="true">
+              <div className="absolute inset-0 bg-black/40" onClick={() => setMPriceSheet(false)} />
+              <div className="absolute inset-x-0 bottom-0 bg-white rounded-t-3xl px-5 pt-5" style={{ paddingBottom: "max(20px, env(safe-area-inset-bottom))" }}>
+                <div className="flex items-center justify-between mb-4">
+                  <p className="text-[16px] font-bold">Price Details ({computedQuantity} item{computedQuantity !== 1 ? "s" : ""})</p>
+                  <button type="button" onClick={() => setMPriceSheet(false)} aria-label="Close" className="text-[26px] leading-none w-8 h-8">×</button>
+                </div>
+                <PriceRows />
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {orderProcessing && (
+        <div className="fixed inset-0 z-[95] bg-white/70 flex items-center justify-center">
+          <div className="w-10 h-10 border-4 border-sky-500 border-t-transparent rounded-full animate-spin" />
+        </div>
+      )}
+
+      {/* Address picker sheet */}
+      {mAddrSheet && (
+        <div className="fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-label="Select address">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setMAddrSheet(false)} />
+          <div className="absolute inset-x-0 bottom-0 max-h-[80vh] flex flex-col bg-white rounded-t-3xl" style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
+            <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-gray-100">
+              <p className="text-[16px] font-bold">Select Delivery Address</p>
+              <button type="button" onClick={() => setMAddrSheet(false)} aria-label="Close" className="text-[26px] leading-none w-8 h-8">×</button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+              {(fullUser?.addresses || []).map((a, i) => {
+                const on = selectedAddressIndex === i;
+                return (
+                  <button key={i} type="button" onClick={() => { handleAddressSelect(a, i); setMAddrSheet(false); }}
+                    className={`w-full text-left rounded-2xl border p-3.5 flex gap-3 ${on ? "border-[#0284C7] bg-sky-50/60" : "border-gray-200"}`}>
+                    <span className={`w-5 h-5 mt-0.5 rounded-full border-2 flex items-center justify-center shrink-0 ${on ? "border-[#0284C7]" : "border-gray-400"}`}>
+                      {on && <span className="w-2.5 h-2.5 rounded-full bg-[#0284C7]" />}
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <b className="text-[15px]">{[a.firstName, a.lastName].filter(Boolean).join(" ") || fullUser?.name}</b>
+                        <AddressTypeTag type={a.addressType || "Home"} />
+                      </span>
+                      <span className="block mt-1 text-[13.5px] text-[#5E605F]">{[a.address, a.landmark, a.city, a.state].filter(Boolean).join(", ")} {a.postalCode}</span>
+                      {a.phone && <span className="block mt-1 text-[13px] text-[#5E605F]">Mobile: <b className="text-[#17181A]">{String(a.phone).replace(/^\+91/, "")}</b></span>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="px-4 pt-2">
+              <button type="button" onClick={() => { setMAddrSheet(false); setMAddPage(true); }} className="w-full h-12 rounded-xl border-2 border-[#0284C7] text-[15px] font-bold text-[#0284C7]">
+                + Add New Address
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <AddAddressPage open={mAddPage} onClose={() => setMAddPage(false)} onSaved={() => setMAddPage(false)} />
+    </div>
+  );
+
   const stepQty = (product, delta) => {
     const key = itemKey(product);
     const maxStock = Number(stockByItem[key] ?? 0);
@@ -771,7 +1099,27 @@ const Checkout = () => {
 
   return (
     <>
-      <div className="min-h-screen bg-[#E8ECF8] text-[#111111]" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
+      {mobileView}
+      {notice && (
+        <div className="fixed inset-0 z-[300] flex items-end sm:items-center justify-center" role="alertdialog" aria-modal="true" aria-labelledby="notice-title">
+          <div className="absolute inset-0 bg-black/45" onClick={() => setNotice(null)} />
+          <div className="relative w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl px-6 pt-6 text-center shadow-2xl" style={{ paddingBottom: "max(20px, env(safe-area-inset-bottom))" }}>
+            <div className={`mx-auto w-14 h-14 rounded-full flex items-center justify-center ${notice.tone === "warn" ? "bg-amber-100 text-amber-600" : "bg-red-100 text-red-600"}`}>
+              {notice.tone === "warn" ? (
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v6M12 16.5h.01" /></svg>
+              ) : (
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+              )}
+            </div>
+            <h3 id="notice-title" className="mt-4 text-[18px] font-bold text-[#17181A]">{notice.title}</h3>
+            <p className="mt-2 text-[14px] leading-relaxed text-[#5E605F]">{notice.message}</p>
+            <button type="button" onClick={() => setNotice(null)} className="mt-6 w-full h-12 rounded-xl text-white text-[15px] font-bold bg-linear-to-r from-[#0284C7] to-[#4F46E5] shadow-md shadow-sky-200">
+              {notice.title === "Payment Cancelled" || notice.title === "Payment Failed" ? "Try Again" : "OK"}
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="hidden lg:block min-h-screen bg-[#E8ECF8] text-[#111111]" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
 
         <CheckoutHeader currentStep={currentStep} navigate={navigate} onBack={() => navigate("/cart")} />
 

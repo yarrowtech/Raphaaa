@@ -53,7 +53,7 @@ const Calendar = ({ value, onChange, onClose }) => {
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
 
   return (
-    <div className="bg-gray-50 rounded-2xl shadow-xl border border-gray-100 p-4 w-72">
+    <div className="bg-white p-2 w-80 max-w-full">
       {/* Month nav */}
       <div className="flex items-center justify-between mb-3">
         <button onClick={prevMonth} className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-gray-100">
@@ -85,9 +85,9 @@ const Calendar = ({ value, onChange, onClose }) => {
               key={day}
               disabled={isFuture}
               onClick={() => { onChange(cellDate); onClose(); }}
-              className={`w-8 h-8 mx-auto flex items-center justify-center rounded-full text-xs font-semibold transition
+              className={`w-10 h-10 mx-auto flex items-center justify-center rounded-full text-[13px] font-semibold transition
                 ${isFuture ? "text-gray-200 cursor-not-allowed" : "hover:bg-sky-50"}
-                ${isSelected ? "bg-sky-500 text-white hover:bg-sky-600" : ""}
+                ${isSelected ? "bg-linear-to-br from-[#0284C7] to-[#4F46E5] text-white" : ""}
                 ${isToday && !isSelected ? "ring-1 ring-sky-400 text-sky-600" : ""}
                 ${!isSelected && !isToday && !isFuture ? "text-gray-700" : ""}
               `}
@@ -114,7 +114,7 @@ const RecentlyViewed = () => {
   const navigate = useNavigate();
   const [allItems, setAllItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState("today"); // "today" | "yesterday" | "custom"
+  const [filter, setFilter] = useState("all"); // "all" | "today" | "yesterday" | "custom"
   const [customDate, setCustomDate] = useState(null);
   const [showCal, setShowCal] = useState(false);
   const calRef = useRef(null);
@@ -165,7 +165,7 @@ const RecentlyViewed = () => {
       filter === "yesterday" ? yesterday :
       customDate ? startOfDay(customDate) : null;
 
-    if (!targetDay) return allItems;
+    if (filter === "all" || !targetDay) return allItems;
     return allItems.filter((item) => sameDay(new Date(item.viewedAt), targetDay));
   }, [allItems, filter, customDate, today, yesterday]);
 
@@ -178,188 +178,108 @@ const RecentlyViewed = () => {
       navigate(location.state.from);
       return;
     }
-    navigate(-1);
+    navigate("/profile");
   };
+  void showBackBar; void calRef;
+  const chip = (on) => `shrink-0 h-9 px-4 rounded-full text-[13.5px] font-semibold transition flex items-center gap-1.5 ${on ? "text-white bg-linear-to-r from-[#0284C7] to-[#4F46E5] shadow-md shadow-sky-200" : "bg-white text-[#3E4152] border border-gray-200"}`;
+  const offPct = (item) => item.offerPercentage || Math.round(100 - (item.discountPrice / item.price) * 100);
 
   return (
-    <div className="min-h-screen pb-24">
-      {showBackBar ? (
-        <div className="px-4 pt-4 pb-4">
-          <div className="flex items-center gap-3 px-4 py-3">
-            <button
-              type="button"
-              onClick={handleBack}
-              className="w-9 h-9 rounded-full bg-sky-50 text-sky-600 flex items-center justify-center shrink-0"
-              aria-label="Go back"
-            >
-              <FaChevronLeft className="text-sm" />
-            </button>
-            <div className="min-w-0">
-              <h1 className="text-sm md:text-base font-bold text-gray-900 leading-none">Recently viewed</h1>
-              <p className="text-[11px] text-gray-400 mt-0.5">Back to previous page</p>
-            </div>
+    <div className="min-h-screen bg-[#F4F6FA] pb-16" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
+      {/* Header */}
+      <div className="fixed top-0 inset-x-0 z-30 bg-white/95 backdrop-blur shadow-[0_1px_0_#EEE]">
+        <div className="h-14 flex items-center gap-2 px-2">
+          <button type="button" onClick={handleBack} aria-label="Go back" className="w-10 h-10 rounded-full flex items-center justify-center active:bg-gray-100">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
+          </button>
+          <div className="flex-1 min-w-0">
+            <h1 className="text-[17px] font-bold text-[#17181A] leading-tight">Recently Viewed</h1>
+            {!loading && <p className="text-[12px] text-[#7E818C] leading-tight">{filteredItems.length} product{filteredItems.length !== 1 ? "s" : ""}</p>}
           </div>
         </div>
-      ) : (
-        <div className="px-4 pt-8 pb-4">
-          <h1 className="text-2xl font-black text-gray-900">Recently viewed</h1>
-        </div>
-      )}
-
-      {/* ── Filter row ── */}
-      <div className="px-4 mb-5 flex items-center gap-2 flex-wrap">
-
-        {/* Today chip */}
-        <button
-          onClick={() => { setFilter("today"); setShowCal(false); }}
-          className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-semibold transition border
-            ${filter === "today"
-              ? "bg-sky-100 border-sky-300 text-sky-700"
-              : "bg-white border-gray-200 text-gray-500"}`}
-        >
-          Today
-          {filter === "today" && (
-            <span className="w-4 h-4 rounded-full bg-sky-500 flex items-center justify-center">
-              <FaCheck className="text-white text-[8px]" />
-            </span>
-          )}
-        </button>
-
-        {/* Yesterday chip */}
-        <button
-          onClick={() => { setFilter("yesterday"); setShowCal(false); }}
-          className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-semibold transition border
-            ${filter === "yesterday"
-              ? "bg-sky-100 border-sky-300 text-sky-700"
-              : "bg-white border-gray-200 text-gray-500"}`}
-        >
-          Yesterday
-          {filter === "yesterday" && (
-            <span className="w-4 h-4 rounded-full bg-sky-500 flex items-center justify-center">
-              <FaCheck className="text-white text-[8px]" />
-            </span>
-          )}
-        </button>
-
-        {/* Custom date chip */}
-        <div className="relative ml-auto" ref={calRef}>
-          <button
-            onClick={() => setShowCal((v) => !v)}
-            className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-semibold transition border
-              ${filter === "custom"
-                ? "bg-sky-100 border-sky-300 text-sky-700"
-                : "bg-white border-gray-200 text-gray-500"}`}
-          >
+        {/* Filter chips */}
+        <div className="flex gap-2 px-4 pb-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <button onClick={() => setFilter("all")} className={chip(filter === "all")}>All</button>
+          <button onClick={() => setFilter("today")} className={chip(filter === "today")}>Today</button>
+          <button onClick={() => setFilter("yesterday")} className={chip(filter === "yesterday")}>Yesterday</button>
+          <button onClick={() => setShowCal(true)} className={chip(filter === "custom")}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
             {filter === "custom" && customDate ? fmtChip(customDate) : "Pick date"}
-            {filter === "custom" ? (
-              <span className="w-4 h-4 rounded-full bg-sky-500 flex items-center justify-center">
-                <FaCheck className="text-white text-[8px]" />
-              </span>
-            ) : (
-              <FaChevronDown className="text-[10px]" />
-            )}
           </button>
-
-          {/* Calendar dropdown */}
-          {showCal && (
-            <div className="absolute right-0 top-10 z-50">
-              <Calendar
-                value={customDate}
-                onChange={(d) => { setCustomDate(d); setFilter("custom"); }}
-                onClose={() => setShowCal(false)}
-              />
-            </div>
-          )}
         </div>
       </div>
+      <div className="h-[108px]" aria-hidden />
 
-      {/* ── Active date label ── */}
-      <div className="px-4 mb-3">
-        <p className="text-[13px] text-gray-400 font-medium">
+      {filter !== "all" && (
+        <p className="px-4 pt-3 text-[13px] font-medium text-[#7E818C]">
           {filter === "today" && fmt(new Date())}
           {filter === "yesterday" && fmt(new Date(today.getTime() - 86400000))}
           {filter === "custom" && customDate && fmt(customDate)}
         </p>
-      </div>
-
-      {loading && (
-        <div className="px-4 py-10 text-center text-sm text-gray-500">Loading…</div>
       )}
 
-      {/* ── Empty state ── */}
-      {!loading && filteredItems.length === 0 && (
-        <div className="flex flex-col items-center justify-center pt-16 px-6 text-center">
-          <div className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center mb-3">
-            <FaChevronLeft className="text-gray-300 text-xl" />
-          </div>
-          <p className="text-base font-bold text-gray-600">Nothing viewed yet</p>
-          <p className="text-sm text-gray-400 mt-1 max-w-xs">
-            Products you visit will appear here so you can find them again easily.
-          </p>
-          <Link
-            to="/collections/all"
-            className="mt-5 px-6 py-2.5 rounded-full bg-linear-to-r from-sky-500 to-blue-600 text-white text-sm font-semibold"
-          >
-            Browse products
-          </Link>
+      {loading ? (
+        <div className="px-3 pt-3 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => <div key={i} className="aspect-[4/5.6] rounded-2xl bg-gray-200/70 animate-pulse" />)}
         </div>
-      )}
-
-      {/* ── 2-col product grid ── */}
-      {!loading && filteredItems.length > 0 && (
-        <div className="px-3 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 md:gap-4 md:px-6">
-          {filteredItems.map((item) => {
-            const img = getImg(item);
-            return (
-              <Link
-                key={`${item._id}_${item.viewedAt}`}
-                to={getProductUrl(item)}
-                className="group bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 active:scale-95 transition-transform"
-              >
-                {/* Image */}
-                <div className="relative w-full aspect-square bg-gray-100 overflow-hidden">
-                  <img
-                    src={img}
-                    alt={item.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                  {hasDiscount(item) && (
-                    <span className="absolute top-2 left-2 bg-red-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md">
-                      {item.offerPercentage
-                        ? `${item.offerPercentage}%`
-                        : `${Math.round(100 - (item.discountPrice / item.price) * 100)}%`} OFF
-                    </span>
+      ) : filteredItems.length === 0 ? (
+        <div className="mx-4 mt-6 bg-white rounded-3xl py-12 px-6 text-center shadow-sm">
+          <div className="mx-auto w-20 h-20 rounded-full bg-sky-50 flex items-center justify-center">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#0284C7" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+          </div>
+          <p className="mt-4 text-[16px] font-bold text-[#17181A]">{allItems.length ? "Nothing viewed on this day" : "Nothing viewed yet"}</p>
+          <p className="mt-1 text-[13.5px] text-[#7E818C] max-w-xs mx-auto">Products you visit will appear here so you can find them again easily.</p>
+          {allItems.length > 0 ? (
+            <button onClick={() => setFilter("all")} className="mt-5 h-11 px-6 rounded-xl border border-[#0284C7] text-[#0284C7] text-[14px] font-bold">Show all</button>
+          ) : (
+            <Link to="/collections/all" className="mt-5 inline-flex h-11 px-6 items-center rounded-xl text-white text-[14px] font-bold bg-linear-to-r from-[#0284C7] to-[#4F46E5] shadow-md shadow-sky-200">Browse products</Link>
+          )}
+        </div>
+      ) : (
+        <div className="px-3 pt-3 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 md:gap-4 md:px-6">
+          {filteredItems.map((item) => (
+            <Link key={`${item._id}_${item.viewedAt}`} to={getProductUrl(item)} className="group bg-white rounded-2xl overflow-hidden shadow-[0_2px_10px_rgba(15,23,42,0.06)] active:scale-[0.98] transition-transform">
+              <div className="relative w-full aspect-[4/5] bg-[#F1F2F4] overflow-hidden">
+                <img src={getImg(item)} alt={item.name} loading="lazy" className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300" />
+                {hasDiscount(item) && (
+                  <span className="absolute top-2 left-2 bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">{offPct(item)}% OFF</span>
+                )}
+                {item.viewedAt && (
+                  <span className="absolute bottom-2 left-2 bg-black/55 backdrop-blur text-white text-[10px] font-semibold px-2 py-0.5 rounded-full">
+                    {new Date(item.viewedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+                  </span>
+                )}
+              </div>
+              <div className="p-2.5">
+                <p className="text-[13.5px] font-bold text-[#17181A] truncate">{item.name}</p>
+                <p className="text-[12px] text-[#7E818C] truncate">{item.brand || "Raphaaa"}</p>
+                <div className="flex items-baseline gap-1.5 mt-1">
+                  {hasDiscount(item) ? (
+                    <>
+                      <span className="text-[14px] font-extrabold text-[#17181A]">₹{item.discountPrice?.toLocaleString("en-IN")}</span>
+                      <span className="text-[11px] text-gray-400 line-through">₹{item.price?.toLocaleString("en-IN")}</span>
+                      <span className="text-[11px] font-bold text-[#F97316]">{offPct(item)}% off</span>
+                    </>
+                  ) : (
+                    <span className="text-[14px] font-extrabold text-[#17181A]">₹{item.price?.toLocaleString("en-IN")}</span>
                   )}
                 </div>
-
-                {/* Info */}
-                <div className="p-2.5">
-                  <p className="text-sm font-semibold text-gray-700 leading-snug line-clamp-2">
-                    {item.name}
-                  </p>
-                  <div className="flex items-baseline gap-1.5 mt-1">
-                    {hasDiscount(item) ? (
-                      <>
-                        <span className="text-[13px] font-extrabold text-gray-900">
-                          ₹{item.discountPrice?.toLocaleString()}
-                        </span>
-                        <span className="text-[10px] text-gray-400 line-through">
-                          ₹{item.price?.toLocaleString()}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-[13px] font-extrabold text-gray-900">
-                        ₹{item.price?.toLocaleString()}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
+              </div>
+            </Link>
+          ))}
         </div>
       )}
 
+      {/* Date picker sheet */}
+      {showCal && (
+        <div className="fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-label="Pick a date">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setShowCal(false)} />
+          <div className="absolute inset-x-0 bottom-0 bg-white rounded-t-3xl pt-5 flex flex-col items-center" style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
+            <p className="text-[16px] font-bold text-[#17181A] mb-3">Pick a date</p>
+            <Calendar value={customDate} onChange={(d) => { setCustomDate(d); setFilter("custom"); }} onClose={() => setShowCal(false)} />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

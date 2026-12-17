@@ -1,7 +1,7 @@
 import React from 'react'
 import Header from '../Common/Header'
 import Footer from '../Common/Footer'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import ScrollToTopButton from '../Common/ScrollToTopButton'
 import WhatsAppWidget from '../Common/WhatsAppWidget'
@@ -15,6 +15,8 @@ const UserLayout = () => {
   const { user, guestId } = useSelector((state) => state.auth)
   const location = useLocation()
   const isOrderDetailsPage = /^\/order\/[^/]+$/.test(location.pathname)
+  const isTrackPage = /^\/track\/[^/]+$/.test(location.pathname)
+  const isMyOrdersPage = location.pathname === "/my-orders"
   const isCheckoutPage = location.pathname === "/checkout"
   const isCartPage = location.pathname === "/cart"
   const isCollectionsPage = location.pathname.startsWith("/collections/")
@@ -28,8 +30,18 @@ const UserLayout = () => {
   const isStudioPage = location.pathname === "/studio"
   const isContactPage = location.pathname === "/contact-us"
   const isAboutPage = location.pathname === "/about"
-  const hideMobileFooterMenu = isCheckoutPage || isCartPage || isCollectionsPage || isProductPage
-  const hideNavbarOnMobile = isCollectionsPage || isProductPage || isCartPage || location.pathname === "/profile" || isRecentlyViewedPage || isMyActivityPage || isSettingsPage || isUpdateProfilePage
+  const navigate = useNavigate()
+  // Info pages opened from the profile menu get a simple back header on mobile
+  const INFO_PAGES = {
+    "/about": "About Us",
+    "/contact-us": "Contact Us",
+    "/privacy-policy": "Privacy Policy",
+    "/terms": "Terms & Conditions",
+    "/shipping-policy": "Shipping Policy",
+  }
+  const infoTitle = INFO_PAGES[location.pathname]
+  const hideMobileFooterMenu = Boolean(infoTitle) || isCheckoutPage || isSettingsPage || isUpdateProfilePage || isMyOrdersPage || isOrderDetailsPage || isTrackPage || isWishlistPage || isCartPage || isCollectionsPage || isProductPage
+  const hideNavbarOnMobile = Boolean(infoTitle) || isCollectionsPage || isMyOrdersPage || isOrderDetailsPage || isTrackPage || isWishlistPage || isProductPage || isCartPage || location.pathname === "/profile" || isRecentlyViewedPage || isMyActivityPage || isSettingsPage || isUpdateProfilePage
   const hideFooterOnMobileRoutes = [
     "/profile",
     "/login",
@@ -39,7 +51,7 @@ const UserLayout = () => {
     "/cart",
   ]
   const hideFooterOnMobile = hideFooterOnMobileRoutes.includes(location.pathname) || isOrderDetailsPage || isRecentlyViewedPage || isMyActivityPage
-  const hideFooterOnMobileOnly = isSettingsPage || isUpdateProfilePage
+  const hideFooterOnMobileOnly = (Boolean(infoTitle) && !isContactPage && !isAboutPage) || isMyOrdersPage || isSettingsPage || isUpdateProfilePage
   const hideTopbarOnMobile = true
 
   React.useEffect(() => {
@@ -68,6 +80,22 @@ const UserLayout = () => {
           hideNavbarOnMobile={hideNavbarOnMobile}
         />
       </div>
+      {infoTitle && (
+        <div className="lg:hidden">
+          <div className="fixed top-0 inset-x-0 z-40 h-14 bg-white/95 backdrop-blur flex items-center gap-2 px-2 shadow-[0_1px_0_#EEE]">
+            <button
+              type="button"
+              onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/profile"))}
+              aria-label="Go back"
+              className="w-10 h-10 rounded-full flex items-center justify-center active:bg-gray-100"
+            >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
+            </button>
+            <h1 className="text-[17px] font-bold text-[#17181A]">{infoTitle}</h1>
+          </div>
+          <div className="h-14" aria-hidden />
+        </div>
+      )}
       <main className={hideMobileFooterMenu ? "pb-0" : "pb-20 lg:pb-0"}>
         <Outlet/>
       </main>

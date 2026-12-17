@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { addToCart } from "../redux/slices/cartSlice";
+import { displayColorName } from "../utils/colorCatalog";
 
 const getProductUrl = (item) => {
   const slug = item?.name
@@ -60,6 +61,8 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
   const location = useLocation();
   const dispatch = useDispatch();
   const { user } = useSelector((state) => state.auth);
+  const { cart } = useSelector((state) => state.cart);
+  const cartCount = cart?.products?.reduce((n, p) => n + Number(p.quantity || 0), 0) || 0;
   const [wishlistItems, setWishlistItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [removingId, setRemovingId] = useState(null);
@@ -121,7 +124,15 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
           guestId,
         })
       ).unwrap();
-      toast.success("Added to your bag");
+      // Moved to bag → take it off the wishlist
+      await axios
+        .delete(`${import.meta.env.VITE_BACKEND_URL}/api/wishlist/remove/${item._id}`, {
+          headers: { Authorization: `Bearer ${localStorage.getItem("userToken")}` },
+        })
+        .catch(() => null);
+      setWishlistItems((items) => items.filter((it) => it._id !== item._id));
+      window.dispatchEvent(new Event("wishlist-updated"));
+      toast.success("Moved to your bag");
     } catch (error) {
       toast.error(error?.message || "Failed to add this item to your bag");
     } finally {
@@ -152,6 +163,30 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
         />
       </Helmet>
 
+      {!embedded && (
+        <>
+          <div className="lg:hidden fixed top-0 inset-x-0 z-30 h-14 bg-white shadow-[0_1px_0_#EEE] flex items-center gap-1 px-2">
+            <button type="button" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/"))} aria-label="Go back" className="w-10 h-10 flex items-center justify-center rounded-full active:bg-gray-100">
+              <ArrowLeft size={22} />
+            </button>
+            <div className="flex-1 min-w-0">
+              <p className="text-[16px] font-bold text-[#17181A] leading-tight">Wishlist</p>
+              {!loading && wishlistItems.length > 0 && (
+                <p className="text-[12px] text-[#5E605F] leading-tight">{wishlistItems.length} {wishlistItems.length === 1 ? "item" : "items"}</p>
+              )}
+            </div>
+            <Link to="/cart" aria-label={`Cart, ${cartCount} items`} className="relative w-10 h-10 flex items-center justify-center rounded-full active:bg-gray-100">
+              <ShoppingBag size={22} />
+              {cartCount > 0 && (
+                <span className="absolute top-0.5 right-0.5 min-w-4.5 h-4.5 px-1 rounded-full bg-[#0284C7] text-white text-[10px] font-bold flex items-center justify-center">
+                  {cartCount > 99 ? "99+" : cartCount}
+                </span>
+              )}
+            </Link>
+          </div>
+          <div className="lg:hidden h-14" aria-hidden />
+        </>
+      )}
       <main className={pageClass}>
         <div className={`mx-auto w-full max-w-350 px-4 sm:px-6 lg:px-10 ${embedded ? "py-5" : "py-7 md:py-12"}`}>
           {showBackButton && (
@@ -165,7 +200,7 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
             </button>
           )}
 
-          <header className="border-b border-[#eeeeee] pb-5 md:flex md:items-end md:justify-between md:pb-7">
+          <header className="hidden lg:flex border-b border-[#eeeeee] pb-5 md:items-end md:justify-between md:pb-7">
             <div>
               <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.24em] text-[#94969f] md:text-xs">
                 Your saved edit
@@ -213,7 +248,7 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
                 </p>
                 <Link
                   to="/collections/all"
-                  className="mt-8 inline-flex min-h-12 items-center justify-center gap-2 rounded-sm bg-[#111111] px-7 text-sm font-bold text-white transition-colors hover:bg-[#2a2a2a]"
+                  className="mt-8 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#0284C7] to-[#4F46E5] px-7 text-sm font-bold text-white shadow-md shadow-sky-200 transition hover:opacity-95 active:scale-[0.98]"
                 >
                   Discover the collection
                   <ArrowRight size={16} />
@@ -232,7 +267,10 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
                     : 0;
                   const outOfStock = item.countInStock === 0;
                   const lowStock = item.countInStock > 0 && item.countInStock < 5;
-                  const color = item.colorVariants?.[0]?.color || item.colorVariants?.[0]?.colorName;
+                  const cv0 = item.colorVariants?.[0];
+                  const rawColor = cv0?.color || item.colors?.[0] || "";
+                                    const color = displayColorName(cv0?.colorName, rawColor);
+                  const swatch = rawColor || color;
                   const size = item.colorVariants?.[0]?.sizes?.[0]?.size;
                   const isRemoving = removingId === item._id;
                   const isAdding = addingId === item._id;
@@ -264,12 +302,12 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
                           onClick={() => removeWishlist(item._id)}
                           disabled={isRemoving}
                           aria-label={`Remove ${item.name || "item"} from wishlist`}
-                          className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[#E11B22] shadow-sm backdrop-blur-sm transition hover:scale-105 hover:bg-white disabled:cursor-wait sm:right-3 sm:top-3 sm:h-10 sm:w-10"
+                          className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[#3E4152] hover:text-[#E11B22] shadow-sm backdrop-blur-sm transition hover:scale-105 hover:bg-white disabled:cursor-wait sm:right-3 sm:top-3 sm:h-10 sm:w-10"
                         >
                           {isRemoving ? (
                             <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#E11B22]/25 border-t-[#E11B22]" />
                           ) : (
-                            <Heart size={18} fill="currentColor" strokeWidth={1.75} />
+                            <Trash2 size={17} strokeWidth={1.9} />
                           )}
                         </button>
 
@@ -322,7 +360,12 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
                         </div>
 
                         <div className="mt-2 flex min-h-5 items-center gap-2 text-[10px] font-medium text-[#707072] sm:text-[11px]">
-                          {color && <span>{color}</span>}
+                          {color && (
+                            <span className="inline-flex items-center gap-1.5 capitalize">
+                              <span className="h-3.5 w-3.5 rounded-full border border-black/15 shadow-inner" style={{ background: swatch.toLowerCase() }} />
+                              {color}
+                            </span>
+                          )}
                           {color && size && <span className="h-3 w-px bg-[#d4d5d9]" />}
                           {size && <span>Size {size}</span>}
                           {lowStock && (
@@ -336,7 +379,7 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
                           type="button"
                           onClick={() => handleAddToCart(item)}
                           disabled={outOfStock || isAdding || isRemoving}
-                          className="mt-3 flex min-h-10 w-full items-center justify-center gap-2 rounded-sm border border-[#111111] bg-[#111111] px-3 text-xs font-bold text-white transition-colors hover:bg-white hover:text-[#111111] disabled:cursor-not-allowed disabled:border-[#e5e5e5] disabled:bg-[#f5f5f5] disabled:text-[#94969f] sm:min-h-11 sm:text-sm"
+                          className="mt-3 flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#0284C7] to-[#4F46E5] px-3 text-xs font-bold text-white shadow-md shadow-sky-200 transition hover:opacity-95 active:scale-[0.98] disabled:cursor-not-allowed disabled:from-[#f1f2f4] disabled:to-[#f1f2f4] disabled:text-[#94969f] disabled:shadow-none sm:min-h-11 sm:text-sm"
                         >
                           {isAdding ? (
                             <>
@@ -346,7 +389,7 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
                           ) : (
                             <>
                               <ShoppingBag size={16} strokeWidth={2} />
-                              {outOfStock ? "Out of stock" : "Add to bag"}
+                              {outOfStock ? "Out of Stock" : "Add to Bag"}
                             </>
                           )}
                         </button>

@@ -1,7 +1,9 @@
 // src/pages/OrderDetailsPage.jsx
 import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import CollectionMobileHeader from "../components/Products/CollectionMobileHeader";
+import { displayColorName } from "../utils/colorCatalog";
 import { cancelOrder, createReturnRequest, fetchOrderDetails } from "../redux/slices/orderSlice";
 import { toast } from "sonner";
 import { getGstRate, getOrderGstSummary } from "../utils/gst";
@@ -10,6 +12,8 @@ import { displayEmail } from "../utils/orderTimeline";
 const OrderDetailsPage = () => {
   const { id } = useParams();
   const dispatch = useDispatch();
+  const navigate = useNavigate();
+  const [breakupOpen, setBreakupOpen] = useState(false);
   const { orderDetails, loading, error } = useSelector((state) => state.orders);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
@@ -194,9 +198,308 @@ const OrderDetailsPage = () => {
     }
   };
 
+  /* ───────── Mobile (Myntra-style) order details ───────── */
+  const items = orderDetails.orderItems || [];
+  const first = items[0] || {};
+  const rest = items.slice(1);
+  const pid = (it) => String(it?.productId?._id || it?.productId || "");
+  const productUrl = (it) => `/product/${String(it?.name || "").toLowerCase().replace(/\s+/g, "-")}/p/${pid(it)}`;
+  const mrpOf = (it) => Math.max(Number(it?.productId?.price || 0), Number(it?.price || 0));
+  const itemMeta = (it) => [it?.color && displayColorName("", it.color), it?.size && `Size: ${it.size}`, `Quantity: ${it?.quantity || 1}`].filter(Boolean).join(" · ");
+  const inr = (n) => `₹${Math.round(Number(n || 0)).toLocaleString("en-IN")}`;
+  const firstPaid = Number(first.price || 0) * Number(first.quantity || 1);
+  const firstMrp = mrpOf(first) * Number(first.quantity || 1);
+  const firstSave = Math.max(0, firstMrp - firstPaid);
+  const firstOff = firstMrp > 0 ? Math.round((firstSave / firstMrp) * 100) : 0;
+  const orderMrp = items.reduce((s, it) => s + mrpOf(it) * Number(it.quantity || 1), 0);
+  const orderSave = Math.max(0, orderMrp - Number(orderDetails.totalPrice || computedSubtotal));
+  const st = orderDetails.status;
+  const isDelivered = st === "Delivered";
+  const isCancelled = st === "Cancelled";
+  const isRto = ["RTO Initiated", "RTO Delivered", "Refunded"].includes(st);
+  const fmtDay = (d) => {
+    const dt = new Date(d);
+    const day = dt.getDate();
+    const suf = day % 10 === 1 && day !== 11 ? "st" : day % 10 === 2 && day !== 12 ? "nd" : day % 10 === 3 && day !== 13 ? "rd" : "th";
+    return `${day}${suf} ${dt.toLocaleDateString("en-IN", { month: "short", year: "numeric" })}`;
+  };
+  const fmtTime = (d) => new Date(d).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase();
+  const statusWhen = isDelivered ? orderDetails.deliveredAt : isCancelled ? orderDetails.cancellation?.cancelledAt : (orderDetails.shiprocket?.trackingUpdatedAt || orderDetails.updatedAt);
+  const statusTitle = isDelivered ? "Order got delivered on"
+    : isCancelled ? "Order was cancelled on"
+    : st === "Out For Delivery" ? "Out for delivery"
+    : ["Shipped", "In Transit", "Picked Up"].includes(st) ? "Order is on the way"
+    : st === "Pickup Scheduled" || st === "Packed" || st === "Transfer" ? "Order is packed & ready to ship"
+    : isRto ? `Order ${st.toLowerCase()}`
+    : "Order confirmed";
+  const tone = isDelivered || st === "Processing" ? { text: "text-[#16A34A]", bg: "from-green-50", badge: "bg-[#16A34A]" }
+    : isCancelled || isRto ? { text: "text-[#DC2626]", bg: "from-red-50", badge: "bg-[#DC2626]" }
+    : { text: "text-[#0284C7]", bg: "from-sky-50", badge: "bg-[#0284C7]" };
+  const addr = orderDetails.shippingAddress || {};
+  const custName = [addr.firstName, addr.lastName].filter(Boolean).join(" ") || orderDetails.user?.name || orderDetails.guestName || "";
+  const phone = String(addr.phone || orderDetails.attribution?.customerPhone || "").replace(/^\+?91(?=\d{10}$)/, "");
+  const payLabel = orderDetails.paymentMethod === "cash_on_delivery" ? "Cash on delivery" : orderDetails.isPaid ? "Paid online" : "Payment pending";
+  const orderIdText = orderDetails.orderId || orderDetails._id;
+  const SaveStrip = ({ amount, label }) => amount > 0 ? (
+    <div className="flex items-center gap-3 px-4 py-3 bg-linear-to-r from-green-50 to-white">
+      <span className="w-8 h-8 rounded-full bg-[#16A34A] text-white flex items-center justify-center text-[15px] font-bold shrink-0">%</span>
+      <p className="text-[14.5px] font-semibold text-[#17181A]">You {label} <span className="text-[#16A34A] underline decoration-amber-400 decoration-2 underline-offset-4">{inr(amount)}</span> on this {label === "saved" ? "order" : "item"}.</p>
+    </div>
+  ) : null;
+  const card = "bg-white rounded-2xl border border-gray-100 shadow-[0_1px_4px_rgba(0,0,0,0.04)] overflow-hidden";
+
+  const mobileView = (
+    <div className="lg:hidden min-h-screen bg-[#F5F6F8] pb-10" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
+      <CollectionMobileHeader compact title="Order Details" showAccount onBack={() => navigate("/my-orders")} />
+
+      {/* Item hero */}
+      <div className="px-4 pt-5 pb-4 text-center bg-linear-to-b from-sky-50/70 to-[#F5F6F8]">
+        <Link to={productUrl(first)} className="inline-block">
+          <img src={first.image} alt={first.name} className="w-28 h-36 mx-auto object-cover object-top rounded-2xl shadow-md bg-white" />
+        </Link>
+        <p className="mt-3 text-[15px] font-bold text-[#17181A]">{first.productId?.brand || "Raphaaa"}</p>
+        <Link to={productUrl(first)} className="block mt-0.5 text-[14.5px] text-[#3E4152]">{first.name}</Link>
+        <p className="mt-1 text-[13.5px] text-[#3E4152]">{itemMeta(first)}</p>
+        <p className="mt-1 text-[13.5px] text-[#3E4152]">Order ID: # {orderIdText}</p>
+      </div>
+
+      <div className="px-3 space-y-3">
+        {/* Status + Track */}
+        <section className={card}>
+          <div className={`px-4 pt-4 pb-4 bg-linear-to-r ${tone.bg} to-white flex items-center gap-3`}>
+            <div className="flex-1 min-w-0">
+              <p className="text-[14px] text-[#3E4152]">{statusTitle}</p>
+              {statusWhen && (
+                <>
+                  <p className={`mt-0.5 text-[24px] font-extrabold ${tone.text}`}>{fmtDay(statusWhen)}</p>
+                  <p className="text-[14px] text-[#3E4152]">{fmtTime(statusWhen)}</p>
+                </>
+              )}
+              {!isDelivered && !isCancelled && orderDetails.shiprocket?.trackingStatus && (
+                <p className="mt-1 text-[12.5px] text-[#5E605F]">Courier: {orderDetails.shiprocket.courierName ? `${orderDetails.shiprocket.courierName} · ` : ""}{orderDetails.shiprocket.trackingStatus}</p>
+              )}
+            </div>
+            <div className="relative w-[72px] h-[72px] shrink-0 flex items-center justify-center" aria-hidden>
+              <style>{`
+                @keyframes odRing{0%{transform:scale(.7);opacity:.55}100%{transform:scale(1.35);opacity:0}}
+                @keyframes odPop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.12);opacity:1}100%{transform:scale(1)}}
+                @keyframes odDraw{to{stroke-dashoffset:0}}
+                @keyframes odDrive{0%,100%{transform:translateX(-3px)}50%{transform:translateX(3px)}}
+                @keyframes odRoad{from{stroke-dashoffset:0}to{stroke-dashoffset:-12}}
+                @keyframes odBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+                @keyframes odSpark{0%,100%{transform:scale(0);opacity:0}50%{transform:scale(1);opacity:1}}
+              `}</style>
+              {!isCancelled && !isRto && (
+                <>
+                  <span className={`absolute inset-0 rounded-full ${tone.badge}`} style={{ animation: "odRing 1.8s ease-out infinite" }} />
+                  <span className={`absolute inset-0 rounded-full ${tone.badge}`} style={{ animation: "odRing 1.8s ease-out .9s infinite" }} />
+                </>
+              )}
+              {!isCancelled && !isRto && !["Shipped", "In Transit", "Picked Up", "Out For Delivery"].includes(st) && ["-top-0.5 left-1", "top-1 -right-0.5", "-bottom-0.5 right-2"].map((pos, i) => (
+                <span key={i} className={`absolute ${pos} w-2 h-2 rounded-full ${i === 1 ? "bg-amber-400" : tone.badge}`} style={{ animation: `odSpark 1.6s ease-in-out ${i * 0.4}s infinite` }} />
+              ))}
+              <span className={`relative w-12 h-12 rounded-full ${tone.badge} text-white flex items-center justify-center shadow-lg`} style={{ animation: "odPop .6s cubic-bezier(.2,.9,.3,1.3) both" }}>
+                {isCancelled || isRto ? (
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" strokeDasharray="20" strokeDashoffset="20" style={{ animation: "odDraw .5s .35s ease-out forwards" }} /></svg>
+                ) : ["Shipped", "In Transit", "Picked Up", "Out For Delivery"].includes(st) ? (
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <g style={{ animation: "odDrive 1.2s ease-in-out infinite" }}><path d="M2 6h11v9H2zM13 9h4l3 3v3h-7" /><circle cx="6" cy="17" r="1.6" /><circle cx="16" cy="17" r="1.6" /></g>
+                    <path d="M1 21h22" strokeDasharray="3 3" style={{ animation: "odRoad .6s linear infinite" }} />
+                  </svg>
+                ) : ["Packed", "Transfer", "Pickup Scheduled"].includes(st) ? (
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{ animation: "odBob 1.4s ease-in-out infinite" }}>
+                    <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />
+                  </svg>
+                ) : (
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 12.5l4.5 4.5L19 7.5" strokeDasharray="24" strokeDashoffset="24" style={{ animation: "odDraw .55s .4s ease-out forwards" }} />
+                  </svg>
+                )}
+              </span>
+            </div>
+          </div>
+          {!isCancelled && (
+            <Link to={`/track/${orderDetails._id}`} className="mx-4 mb-4 h-11 rounded-xl flex items-center justify-center gap-2 text-white text-[15px] font-bold bg-linear-to-r from-[#0284C7] to-[#4F46E5] shadow-md shadow-sky-200">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z" /><circle cx="12" cy="9" r="2.5" /></svg>
+              Track Order
+            </Link>
+          )}
+          {(canCancel || showReturnReplace) && (
+            <div className="flex gap-2 px-4 pb-4">
+              {canCancel && <button type="button" onClick={() => setShowCancelModal(true)} className="flex-1 h-10 rounded-xl border border-rose-200 text-rose-600 text-[14px] font-semibold">Cancel Order</button>}
+              {showReturnReplace && (
+                <>
+                  <button type="button" onClick={() => handleReturnReplace("return")} className="flex-1 h-10 rounded-xl border border-gray-300 text-[14px] font-semibold text-[#17181A]">Return</button>
+                  <button type="button" onClick={() => handleReturnReplace("replace")} className="flex-1 h-10 rounded-xl border border-gray-300 text-[14px] font-semibold text-[#17181A]">Exchange</button>
+                </>
+              )}
+            </div>
+          )}
+          {rest.length > 0 && (
+            <div className="flex items-center gap-3 px-4 py-3 border-t border-gray-100">
+              <img src={rest[0].image} alt="" className="w-8 h-8 rounded-full object-cover object-top" />
+              <p className="text-[14px] text-[#3E4152]">{rest.length} more item{rest.length > 1 ? "s" : ""} in this order</p>
+            </div>
+          )}
+        </section>
+
+        {/* Rate — only after delivery */}
+        {isDelivered && pid(first) && (
+          <section className={`${card} flex items-center gap-4 p-4`}>
+            <img src={first.image} alt="" className="w-14 h-16 rounded-lg object-cover object-top shrink-0" />
+            <div>
+              <p className="text-[15.5px] font-semibold text-[#17181A]">Rate this product</p>
+              <div className="mt-1.5 flex gap-2">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button key={n} type="button" aria-label={`${n} star${n > 1 ? "s" : ""}`} onClick={() => navigate(`/review/${pid(first)}?rating=${n}`)} className="text-[#9CA3AF] active:text-amber-400">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Delivery to */}
+        <section className={card}>
+          <div className="flex items-center gap-3 p-4">
+            <span className="w-11 h-11 rounded-xl bg-sky-100 text-[#0284C7] flex items-center justify-center text-[17px] font-bold">{(custName[0] || "U").toUpperCase()}</span>
+            <div>
+              <p className="text-[16px] font-semibold text-[#17181A]">Delivery To</p>
+              <p className="text-[13px] text-[#5E605F]">{custName}</p>
+            </div>
+          </div>
+          <div className="px-4 pb-4 space-y-4">
+            {phone && (
+              <div className="flex gap-3">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3E4152" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></svg>
+                <div><p className="text-[14.5px] font-semibold text-[#17181A]">Contact Details</p><p className="text-[13.5px] text-[#5E605F]">{phone}</p></div>
+              </div>
+            )}
+            <div className="flex gap-3">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3E4152" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z" /><circle cx="12" cy="9" r="2.5" /></svg>
+              <div className="min-w-0"><p className="text-[14.5px] font-semibold text-[#17181A]">Delivery Address</p>
+                <p className="text-[13.5px] text-[#5E605F] leading-relaxed">{[addr.address, addr.landmark, addr.city].filter(Boolean).join(", ")}{addr.postalCode ? ` - ${addr.postalCode}` : ""}</p></div>
+            </div>
+          </div>
+        </section>
+
+        {/* Item price */}
+        <section className={card}>
+          <div className="p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-[14px] text-[#5E605F]">Item Price</p>
+              <button type="button" onClick={() => setBreakupOpen(true)} className="text-[14px] text-[#17181A] border-b border-dashed border-gray-400">View Breakup</button>
+            </div>
+            <p className="mt-1 text-[18px] font-bold text-[#17181A]">
+              {inr(firstPaid)}
+              {firstSave > 0 && <> <span className="text-[14px] font-normal text-[#7E818C] line-through">{inr(firstMrp)}</span> <span className="text-[14px] font-semibold text-[#F97316]">{firstOff}% Off</span></>}
+            </p>
+            <p className="mt-1 text-[13.5px] text-[#7E818C]">Sold by: Raphaaa</p>
+          </div>
+          <SaveStrip amount={firstSave} label="saving" />
+        </section>
+
+        {/* Payment */}
+        <section className={`${card} p-4`}>
+          <p className="text-[15px] font-semibold text-[#17181A]">Payment Status</p>
+          <p className="mt-1.5 flex items-center gap-2 text-[14px] text-[#5E605F]">
+            <span className={`w-4 h-4 rounded-full flex items-center justify-center text-white ${orderDetails.isPaid || orderDetails.paymentMethod === "cash_on_delivery" ? "bg-[#16A34A]" : "bg-amber-500"}`}>
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5L20 7" /></svg>
+            </span>
+            {payLabel}
+          </p>
+          <button type="button" onClick={generatePDF} disabled={invoiceDownloading} className="mt-4 w-full h-11 rounded-xl border border-gray-300 flex items-center justify-center gap-2 text-[14.5px] font-semibold text-[#17181A] disabled:opacity-60">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v12M6 11l6 6 6-6M5 20h14" /></svg>
+            {invoiceDownloading ? "Preparing invoice…" : "Download Invoice"}
+          </button>
+        </section>
+
+        {/* Other items */}
+        {rest.length > 0 && (
+          <section className={card}>
+            <div className="p-4 pb-2">
+              <p className="text-[16px] font-semibold text-[#17181A]">Other items in this Order</p>
+              <p className="text-[13px] text-[#5E605F]">Order ID # {orderIdText}</p>
+            </div>
+            {rest.map((it, i) => (
+              <Link key={i} to={productUrl(it)} className="flex items-center gap-3 px-4 py-3 border-t border-gray-100">
+                <img src={it.image} alt="" className="w-14 h-16 rounded-lg object-cover object-top shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[14.5px] font-semibold text-[#17181A]">{it.productId?.brand || "Raphaaa"}</p>
+                  <p className="text-[13px] text-[#5E605F] truncate">{it.name}</p>
+                  <p className="text-[12.5px] text-[#7E818C]">{itemMeta(it)}</p>
+                </div>
+              </Link>
+            ))}
+            <div className="flex items-end justify-between px-4 py-3 border-t border-gray-100">
+              <div><p className="text-[13.5px] text-[#5E605F]">Total amount</p><p className="text-[16px] font-bold text-[#17181A]">{inr(orderDetails.totalPrice || computedSubtotal)}</p></div>
+              <button type="button" onClick={() => setBreakupOpen(true)} className="text-[14px] text-[#17181A] border-b border-dashed border-gray-400">View Breakup</button>
+            </div>
+            <SaveStrip amount={orderSave} label="saved" />
+          </section>
+        )}
+
+        {/* Updates sent to */}
+        {phone && (
+          <section className={`${card} p-4`}>
+            <p className="flex items-center gap-2 text-[15.5px] font-semibold text-[#17181A]">
+              <span className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3E4152" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0" /></svg>
+              </span>
+              Updates sent to
+            </p>
+            <p className="mt-2 text-[12.5px] text-[#7E818C]">Call / WhatsApp</p>
+            <p className="text-[14px] text-[#17181A]">{phone}</p>
+          </section>
+        )}
+
+        {/* Order details */}
+        <section className={`${card} p-4`}>
+          <p className="flex items-center gap-2 text-[15.5px] font-semibold text-[#17181A]">
+            <span className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3E4152" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" /></svg>
+            </span>
+            Order details
+          </p>
+          <div className="mt-3 flex gap-8">
+            <div><p className="text-[12.5px] text-[#7E818C]">Ordered On</p><p className="text-[14px] text-[#17181A]">{new Date(orderDetails.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</p></div>
+            <div className="min-w-0"><p className="text-[12.5px] text-[#7E818C]">Order ID</p><p className="text-[14px] text-[#17181A] break-all"># {orderIdText}</p></div>
+          </div>
+        </section>
+      </div>
+
+      {/* Price breakup sheet */}
+      {breakupOpen && (
+        <div className="fixed inset-0 z-[90]" role="dialog" aria-modal="true">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setBreakupOpen(false)} />
+          <div className="absolute inset-x-0 bottom-0 bg-white rounded-t-3xl px-5 pt-5 max-h-[80vh] overflow-y-auto" style={{ paddingBottom: "max(20px, env(safe-area-inset-bottom))" }}>
+            <div className="flex items-center justify-between mb-4">
+              <p className="text-[16px] font-bold">Price Breakup</p>
+              <button type="button" onClick={() => setBreakupOpen(false)} aria-label="Close" className="text-[26px] leading-none w-8 h-8">×</button>
+            </div>
+            <div className="space-y-3 text-[14.5px] text-[#3E4152]">
+              {items.map((it, i) => (
+                <div key={i} className="flex justify-between gap-3"><span className="truncate">{it.name} × {it.quantity}</span><span className="shrink-0">{inr(Number(it.price) * Number(it.quantity))}</span></div>
+              ))}
+              {orderMrp > computedSubtotal && <div className="flex justify-between"><span>Total MRP</span><span>{inr(orderMrp)}</span></div>}
+              {orderMrp > computedSubtotal && <div className="flex justify-between"><span>Discount on MRP</span><span className="text-[#16A34A]">- {inr(orderMrp - computedSubtotal)}</span></div>}
+              {Number(orderDetails.couponSnapshot?.totalDiscount) > 0 && <div className="flex justify-between"><span>Coupon Discount</span><span className="text-[#16A34A]">- {inr(orderDetails.couponSnapshot.totalDiscount)}</span></div>}
+              {Number(orderDetails.walletApplied) > 0 && <div className="flex justify-between"><span>Wallet</span><span className="text-[#16A34A]">- {inr(orderDetails.walletApplied)}</span></div>}
+              <div className="flex justify-between text-[13px] text-[#7E818C]"><span>GST (included)</span><span>₹{getOrderGstSummary(items).gstAmount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span></div>
+              <div className="border-t border-dashed border-gray-300 pt-3 flex justify-between text-[16px] font-bold text-[#17181A]"><span>Total Amount</span><span>{inr(orderDetails.totalPrice || computedSubtotal)}</span></div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="min-h-screen py-8 px-4">
-      <div className="max-w-3xl mx-auto space-y-5">
+    <>
+    {mobileView}
+    <div className="lg:min-h-screen lg:py-8 lg:px-4">
+      <div className="hidden lg:block max-w-3xl mx-auto space-y-5">
 
         {/* ── Page header ── */}
         <div className="flex items-center justify-between">
@@ -648,6 +951,7 @@ const OrderDetailsPage = () => {
         </div>
       )}
     </div>
+    </>
   );
 };
 

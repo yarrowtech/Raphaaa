@@ -4,6 +4,8 @@ import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { logout } from "../redux/slices/authSlice";
 import { Helmet } from "react-helmet-async";
+import CollectionMobileHeader from "../components/Products/CollectionMobileHeader";
+import { displayColorName } from "../utils/colorCatalog";
 import { fetchOrderDetails } from "../redux/slices/orderSlice";
 import {
   buildOrderTimeline,
@@ -83,14 +85,16 @@ const TrackOrderPage = () => {
   const courier = order.shiprocket?.courierName;
 
   return (
-    <div className="min-h-screen bg-[#f6f7f9] py-6 px-4">
+    <>
+    <CollectionMobileHeader compact title="Track Order" showAccount onBack={() => navigate(`/order/${order._id}`)} />
+    <div className="min-h-screen bg-[#f6f7f9] py-4 lg:py-6 px-4">
       <Helmet>
         <title>Track Order #{order.orderId || ""} | Raphaaa</title>
       </Helmet>
       <div className="max-w-2xl mx-auto space-y-4">
         <Link
           to={`/order/${order._id}`}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-500 hover:text-sky-700"
+          className="hidden lg:inline-flex items-center gap-1.5 text-sm font-semibold text-gray-500 hover:text-sky-700"
         >
           ← Order details
         </Link>
@@ -111,7 +115,7 @@ const TrackOrderPage = () => {
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-gray-900 truncate">{it.name}</p>
                   <p className="text-xs text-gray-500">
-                    {[it.size && `Size ${it.size}`, it.quantity && `Qty ${it.quantity}`].filter(Boolean).join(" · ")}
+                    {[it.color && displayColorName("", it.color), it.size && `Size ${it.size}`, it.quantity && `Qty ${it.quantity}`].filter(Boolean).join(" · ")}
                   </p>
                 </div>
               </div>
@@ -179,6 +183,7 @@ const TrackOrderPage = () => {
         </div>
       </div>
     </div>
+    </>
   );
 };
 

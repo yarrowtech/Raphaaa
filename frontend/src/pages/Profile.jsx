@@ -9,7 +9,7 @@ import {
 } from "react-icons/fa";
 import { HiX } from "react-icons/hi";
 import { AiOutlineLogout } from "react-icons/ai";
-import { HiOutlineExclamationCircle } from "react-icons/hi2";
+import { HiOutlineExclamationCircle, HiShoppingBag, HiHeart, HiTicket, HiMapPin } from "react-icons/hi2";
 import { MdVerified } from "react-icons/md";
 import { toast } from "sonner";
 import { useDispatch, useSelector } from "react-redux";
@@ -51,36 +51,33 @@ const couponTheme = (status) => {
 function CouponCard({ c }) {
   const t = couponTheme(c.status);
   const inactive = c.status === "used" || c.status === "expired";
+  const copy = () => {
+    navigator.clipboard?.writeText(c.code).then(() => toast.success(`Copied ${c.code}`)).catch(() => {});
+  };
   return (
-    <div className={`relative flex rounded-xl shadow-md overflow-hidden ${inactive ? "opacity-60" : ""}`}>
-      <div className={`relative bg-linear-to-b ${t.bg} text-white w-24 shrink-0 flex flex-col items-center justify-center px-2 py-5`}>
-        <span className="text-3xl font-black leading-none">{c.discount || "?"}<span className="text-base font-bold">%</span></span>
-        <span className="text-[10px] font-bold uppercase tracking-widest mt-0.5 opacity-90">OFF</span>
+    <div className={`relative flex rounded-2xl bg-white shadow-[0_4px_16px_rgba(15,23,42,0.07)] overflow-hidden ${inactive ? "opacity-60 grayscale-[40%]" : ""}`}>
+      <div className={`relative bg-linear-to-br ${t.bg} text-white w-[92px] shrink-0 flex flex-col items-center justify-center px-2 py-5`}>
+        <span className="text-[30px] font-black leading-none">{c.discount || "?"}<span className="text-[15px] font-bold">%</span></span>
+        <span className="text-[10px] font-bold uppercase tracking-widest mt-1 opacity-90">OFF</span>
       </div>
-      <span className="absolute top-0 left-24 -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white z-10" />
-      <span className="absolute bottom-0 left-24 -translate-x-1/2 translate-y-1/2 w-6 h-6 rounded-full bg-white z-10" />
-      <div className="flex-1 bg-white px-4 py-3 flex flex-col justify-between border-l-0">
-        <span className="absolute left-24 top-3 bottom-3 border-l-2 border-dashed border-gray-200 pointer-events-none" />
+      <span className="absolute top-0 left-[92px] -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[#F4F6FA] z-10" />
+      <span className="absolute bottom-0 left-[92px] -translate-x-1/2 translate-y-1/2 w-5 h-5 rounded-full bg-[#F4F6FA] z-10" />
+      <div className="flex-1 min-w-0 px-4 py-3.5 flex flex-col">
         <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Coupon Code</p>
-            <p className="text-base font-black text-gray-800 tracking-widest mt-0.5 font-mono">{c.code}</p>
+          <div className="min-w-0">
+            <p className="text-[10.5px] font-bold text-gray-400 uppercase tracking-widest">Coupon code</p>
+            <p className="text-[16px] font-black text-[#17181A] tracking-widest mt-0.5 font-mono truncate">{c.code}</p>
           </div>
-          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 mt-0.5 ${t.badge}`}>{t.label}</span>
+          <span className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full shrink-0 ${t.badge}`}>{t.label}</span>
         </div>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5">
-          {c.expiresAt && (
-            <p className="text-[11px] text-gray-500">
-              Expires: <span className="font-semibold text-gray-700">{new Date(c.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span>
-            </p>
+        <p className="mt-1.5 text-[12.5px] text-[#5E605F]">Save <b className="text-[#17181A]">{c.discount || 0}%</b> on your order</p>
+        <div className="mt-2.5 pt-2.5 border-t border-dashed border-gray-200 flex items-center justify-between gap-2">
+          <span className="text-[11.5px] text-gray-500">
+            {c.expiresAt ? <>Valid till <b className="text-gray-700">{new Date(c.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</b></> : "No expiry"}
+          </span>
+          {!inactive && (
+            <button type="button" onClick={copy} className="shrink-0 h-7 px-3 rounded-full text-[12px] font-bold text-[#0284C7] bg-sky-50 border border-sky-200 active:bg-sky-100">Copy</button>
           )}
-          <p className="text-[11px] text-gray-500">
-            Save: <span className="font-semibold text-gray-700">{c.discount || 0}% on your order</span>
-          </p>
-        </div>
-        <div className="mt-3 pt-2 border-t border-dashed border-gray-200 flex items-center gap-1">
-          <FaGift className={`text-xs ${t.text}`} />
-          <span className="text-[10px] text-gray-400 font-medium">Apply at checkout to redeem</span>
         </div>
       </div>
     </div>
@@ -120,12 +117,12 @@ function MenuRow({ icon: _Icon, label, onClick, iconBg = "bg-gray-100", iconColo
     <button
       type="button"
       onClick={onClick}
-      className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 active:bg-gray-100 transition-colors text-left"
+      className="w-full flex items-center gap-3.5 px-4 py-3.5 active:bg-gray-50 transition-colors text-left"
     >
-      <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${iconBg}`}>
-        <_Icon className={`text-xs ${iconColor}`} />
+      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${iconBg}`}>
+        <_Icon className={`text-sm ${iconColor}`} />
       </div>
-      <span className="flex-1 text-[13px] text-gray-800 font-normal">{label}</span>
+      <span className="flex-1 text-[14px] text-gray-800 font-medium">{label}</span>
       {right || <FaChevronRight className="text-gray-300 text-xs shrink-0" />}
     </button>
   );
@@ -137,7 +134,7 @@ function MenuSection({ title, children }) {
     <div className="px-4 py-2">
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm">
         {title && (
-          <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest px-4 pt-4 pb-0.5">{title}</p>
+          <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest px-4 pt-4 pb-1">{title}</p>
         )}
         <div className="divide-y divide-gray-100">{children}</div>
       </div>
@@ -171,6 +168,8 @@ export default function Profile() {
   const [homeAllCoupons,  setHomeAllCoupons] = useState([]);
   const [myCoupons,       setMyCoupons]     = useState([]);
   const [couponLoading,   setCouponLoading] = useState(false);
+  const [couponFilter,    setCouponFilter]  = useState("all");
+  const [addrToDelete,    setAddrToDelete]  = useState(null);
 
   // Address management (mobile)
   const [profileAddresses, setProfileAddresses] = useState([]);
@@ -220,7 +219,7 @@ export default function Profile() {
   }, []);
 
   const handleDeleteAddr = async (idx) => {
-    if (!window.confirm("Delete this address?")) return;
+    setAddrToDelete(null);
     try {
       const { data } = await axios.delete(
         `${import.meta.env.VITE_BACKEND_URL}/api/user/addresses/${idx}`,
@@ -372,19 +371,23 @@ export default function Profile() {
   };
 
   const handleMobileNav = (tab) => {
-    if (tab === "profile") {
-      navigate("/update-profile");
-      setMobileShowMenu(false);
-      return;
-    }
-    if (tab === "wishlist") {
-      setActiveTab("wishlist");
-      setMobileShowMenu(false);
-      return;
-    }
-    setActiveTab(tab);
-    setMobileShowMenu(false);
+    if (tab === "profile") { navigate("/update-profile"); return; }
+    if (tab === "orders") { navigate("/my-orders"); return; }
+    if (tab === "wishlist") { navigate("/wishlist"); return; }
+    navigate(`/profile?tab=${tab}`);
   };
+
+  /* Mobile sub-pages live at /profile?tab=… so each opens as its own page (browser back works) */
+  useEffect(() => {
+    const tab = new URLSearchParams(location.search).get("tab");
+    if (tab && TAB_TITLES[tab]) {
+      setActiveTab(tab);
+      setMobileShowMenu(false);
+      window.scrollTo(0, 0);
+    } else if (!location.state?.tab) {
+      setMobileShowMenu(true);
+    }
+  }, [location.search]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleWishlistBack = () => {
     setActiveTab("profile");
@@ -700,18 +703,41 @@ export default function Profile() {
       )}
 
       {activeTab === "coupons" && (
-        <div className="p-4 md:p-6">
-          <div className="flex items-center gap-2.5 pb-4 border-b border-gray-100 mb-6">
-            <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center shrink-0"><FaGift className="text-amber-600 text-sm" /></div>
-            <div><h2 className="text-lg font-bold text-gray-800 leading-none">My Coupons</h2><p className="text-xs text-gray-400 mt-0.5">Active, used and expired coupons</p></div>
+        <div className="p-4 md:p-6 bg-[#F4F6FA] min-h-full">
+          <div className="relative overflow-hidden rounded-3xl p-5 text-white bg-linear-to-br from-amber-400 via-orange-500 to-rose-500 shadow-lg shadow-orange-200">
+            <span className="absolute -top-10 -right-8 w-32 h-32 rounded-full bg-white/15" aria-hidden />
+            <p className="relative text-[13px] text-white/85">Your rewards</p>
+            <p className="relative text-[26px] font-extrabold leading-tight">{myCoupons.filter((x) => x.status !== "used" && x.status !== "expired").length} active coupon{myCoupons.filter((x) => x.status !== "used" && x.status !== "expired").length !== 1 ? "s" : ""}</p>
+            <p className="relative text-[12.5px] text-white/85 mt-0.5">Copy a code and apply it at checkout</p>
           </div>
-          {couponLoading ? (
-            <p className="text-sm text-gray-500">Loading coupons…</p>
-          ) : myCoupons.length === 0 ? (
-            <p className="text-sm text-gray-500">No coupons found.</p>
-          ) : (
-            <div className="space-y-4">{myCoupons.map((c) => <CouponCard key={c.code} c={c} />)}</div>
-          )}
+          <div className="mt-4 flex gap-2 overflow-x-auto [scrollbar-width:none]">
+            {[["all", "All"], ["active", "Active"], ["used", "Used"], ["expired", "Expired"]].map(([k, l]) => {
+              const n = k === "all" ? myCoupons.length : myCoupons.filter((x) => (k === "active" ? x.status !== "used" && x.status !== "expired" : x.status === k)).length;
+              const on = couponFilter === k;
+              return (
+                <button key={k} type="button" onClick={() => setCouponFilter(k)}
+                  className={`shrink-0 h-9 px-4 rounded-full text-[13.5px] font-semibold transition ${on ? "text-white bg-linear-to-r from-[#0284C7] to-[#4F46E5] shadow-md shadow-sky-200" : "bg-white text-[#3E4152] border border-gray-200"}`}>
+                  {l} <span className={on ? "text-white/80" : "text-gray-400"}>{n}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-4">
+            {couponLoading ? (
+              <div className="space-y-3">{[0, 1, 2].map((i) => <div key={i} className="h-28 rounded-2xl bg-gray-200/70 animate-pulse" />)}</div>
+            ) : (() => {
+              const list = myCoupons.filter((x) => couponFilter === "all" ? true : couponFilter === "active" ? x.status !== "used" && x.status !== "expired" : x.status === couponFilter);
+              return list.length === 0 ? (
+                <div className="bg-white rounded-3xl py-12 px-6 text-center shadow-sm">
+                  <div className="mx-auto w-16 h-16 rounded-full bg-amber-50 flex items-center justify-center"><FaGift className="text-amber-500 text-2xl" /></div>
+                  <p className="mt-3 text-[15px] font-bold text-[#17181A]">No coupons here</p>
+                  <p className="mt-1 text-[13px] text-gray-500">Shop more to unlock exclusive rewards.</p>
+                </div>
+              ) : (
+                <div className="space-y-3.5">{list.map((cp) => <CouponCard key={cp.code} c={cp} />)}</div>
+              );
+            })()}
+          </div>
         </div>
       )}
 
@@ -858,39 +884,58 @@ export default function Profile() {
         {mobileShowMenu ? (
           /* ── Profile Home (redesigned) ── */
           <>
-            {/* ── Top Action Bar ── */}
-            <div className="flex items-center justify-between px-5 pt-10 pb-5">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-white shrink-0 bg-sky-600">
-                  {user?.photo
-                    ? <img src={user.photo} alt="" className="w-full h-full object-cover" />
-                    : <div className="w-full h-full bg-gradient-to-br from-sky-500 to-blue-600 flex items-center justify-center text-white font-bold text-sm">{initials}</div>}
-                </div>
+            {/* ── Modern profile header ── */}
+            <div className="relative bg-linear-to-br from-[#0284C7] via-[#2563EB] to-[#4F46E5] px-5 pt-6 pb-16 rounded-b-[32px] overflow-hidden">
+              <span className="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-white/10" aria-hidden />
+              <span className="absolute top-16 -left-12 w-32 h-32 rounded-full bg-white/5" aria-hidden />
+              <div className="relative flex items-center justify-between">
                 <button
                   onClick={() => navigate("/my-activity")}
-                  className="px-4 py-2 rounded-full bg-gradient-to-r from-sky-500 to-blue-600 text-white text-xs font-bold shadow-sm shadow-sky-200"
+                  className="px-4 py-1.5 rounded-full bg-white/15 backdrop-blur text-white text-xs font-bold border border-white/25"
                 >
                   My Activity
                 </button>
+                <div className="flex items-center gap-2">
+                  <button onClick={() => navigate("/profile?tab=coupons")} aria-label="My coupons" className="w-10 h-10 rounded-full bg-white/15 border border-white/20 flex items-center justify-center text-white active:bg-white/25">
+                    <FaGift className="text-[17px]" />
+                  </button>
+                  <button onClick={() => navigate("/settings")} aria-label="Settings" className="w-10 h-10 rounded-full bg-white/15 border border-white/20 flex items-center justify-center text-white active:bg-white/25">
+                    <FaCog className="text-[17px]" />
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-4">
-                <button onClick={() => navigate("/contact-us")} className="text-gray-400 hover:text-sky-600 transition">
-                  <FaEnvelope className="text-[18px]" />
-                </button>
-                <button onClick={() => handleMobileNav("coupons")} className="text-gray-400 hover:text-sky-600 transition">
-                  <FaGift className="text-[18px]" />
-                </button>
-                <button onClick={() => navigate("/settings")} className="text-gray-400 hover:text-sky-600 transition">
-                  <FaCog className="text-[18px]" />
+              <div className="relative mt-6 flex items-center gap-4">
+                <div className="w-[68px] h-[68px] rounded-full p-[3px] bg-white/30 shrink-0">
+                  <div className="w-full h-full rounded-full overflow-hidden bg-white">
+                    {user?.photo
+                      ? <img src={user.photo} alt="" className="w-full h-full object-cover" />
+                      : <div className="w-full h-full bg-linear-to-br from-sky-100 to-indigo-100 flex items-center justify-center text-[#2563EB] font-extrabold text-xl">{initials}</div>}
+                  </div>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-white/75 text-[13px]">Hello 👋</p>
+                  <h1 className="text-white text-[22px] font-extrabold leading-tight truncate">{user?.name || "Raphaaa shopper"}</h1>
+                  <p className="text-white/80 text-[12.5px] truncate">{user?.mobile ? `+91 ${String(user.mobile).replace(/^\+?91/, "")}` : user?.email}</p>
+                </div>
+                <button onClick={() => navigate("/update-profile")} aria-label="Edit profile" className="w-9 h-9 rounded-full bg-white text-[#2563EB] flex items-center justify-center shadow-md shrink-0">
+                  <PenIcon size={15} />
                 </button>
               </div>
             </div>
 
-            {/* ── Greeting ── */}
-            <div className="px-5 mb-6">
-              <h1 className="text-[26px] font-black text-gray-900 leading-tight">
-                Hello, {user?.name?.split(" ")[0]}!!
-              </h1>
+            {/* Shortcut card overlapping the header */}
+            <div className="relative -mt-10 mx-4 mb-5 bg-white rounded-2xl shadow-[0_8px_24px_rgba(37,99,235,0.12)] grid grid-cols-4 py-3">
+              {[
+                { icon: HiShoppingBag, label: "Orders", onClick: () => navigate("/my-orders"), color: "text-sky-600" },
+                { icon: HiHeart, label: "Wishlist", onClick: () => navigate("/wishlist"), color: "text-rose-500" },
+                { icon: HiTicket, label: "Coupons", onClick: () => navigate("/profile?tab=coupons"), color: "text-amber-500" },
+                { icon: HiMapPin, label: "Address", onClick: () => navigate("/profile?tab=address"), color: "text-indigo-600" },
+              ].map(({ icon: Ico, label, onClick, color }) => (
+                <button key={label} type="button" onClick={onClick} className="flex flex-col items-center gap-1.5 py-1 active:scale-95 transition">
+                  <span className={`h-9 flex items-center justify-center ${color}`}><Ico size={28} /></span>
+                  <span className="text-[11.5px] font-semibold text-gray-700">{label}</span>
+                </button>
+              ))}
             </div>
 
             {/* ── Reward / Coupon Card ── */}
@@ -955,30 +1000,6 @@ export default function Profile() {
               </button>
             </div> */}
 
-            {/* ── My Orders ── */}
-            <div className="px-5 mb-5">
-              <div className="flex items-center justify-between mb-3">
-                <p className="text-[15px] font-bold text-gray-900">My Orders</p>
-                <button onClick={() => handleMobileNav("orders")} className="text-xs font-semibold text-sky-500">See all</button>
-              </div>
-              <div className="flex gap-2 overflow-x-auto pb-0.5" style={{ scrollbarWidth: "none" }}>
-                {[
-                  { label: "To Pay",     dot: false },
-                  { label: "To Receive", dot: true  },
-                  { label: "To Review",  dot: false },
-                ].map(({ label, dot }) => (
-                  <button
-                    key={label}
-                    onClick={() => handleMobileNav("orders")}
-                    className="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-full border border-gray-200 text-xs font-semibold text-gray-600 bg-white hover:border-sky-300 hover:text-sky-600 transition-colors"
-                  >
-                    {label}
-                    {dot && <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* ── My Coupons (horizontal scroll) ── */}
             {homeAllCoupons.length > 0 && (
               <div className="mb-5">
@@ -996,42 +1017,8 @@ export default function Profile() {
               </div>
             )}
 
-            {/* ── Quick Actions ── */}
-            <div className="mx-5 mb-5">
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 grid grid-cols-3 divide-x divide-gray-100 overflow-hidden">
-                {[
-                  { icon: FaBoxOpen,                  label: "Your Orders",  tab: "orders",    iconColor: "text-sky-600",    bg: "bg-sky-50"    },
-                  { icon: FaWallet,                   label: "My Wallet",    tab: "wallet",    iconColor: "text-emerald-600", bg: "bg-emerald-50" },
-                  { icon: HiOutlineExclamationCircle, label: "Need Help?",   tab: "complaint", iconColor: "text-amber-600",  bg: "bg-amber-50"  },
-                ].map(({ icon: _Icon, label, tab, iconColor, bg }) => {
-                  void _Icon;
-                  return (
-                    <button
-                      key={tab}
-                      type="button"
-                      onClick={() => handleMobileNav(tab)}
-                      className="flex flex-col items-center justify-center py-4 gap-2 hover:bg-gray-50 transition-colors"
-                    >
-                      <div className={`w-10 h-10 rounded-full ${bg} flex items-center justify-center`}>
-                        <_Icon className={`text-lg ${iconColor}`} />
-                      </div>
-                      <span className="text-[11px] font-semibold text-gray-700 text-center leading-tight px-1">{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
             {/* ── Full Menu ── */}
             <div className="space-y-0 pb-6">
-              <div className="h-2" />
-              <MenuSection title="Your information">
-                <MenuRow icon={FaBoxOpen}      label="My Orders"    onClick={() => handleMobileNav("orders")}    iconBg="bg-sky-50"   iconColor="text-sky-600" />
-                <MenuRow icon={FaHeart}        label="My Wishlist"  onClick={() => handleMobileNav("wishlist")}       iconBg="bg-red-50"   iconColor="text-red-500" />
-                <MenuRow icon={FaHistory}      label="Recently Viewed" onClick={openRecentlyViewed} iconBg="bg-sky-50" iconColor="text-sky-600" />
-                <MenuRow icon={FaMapMarkerAlt} label="My Address"   onClick={() => handleMobileNav("address")}   iconBg="bg-blue-50"  iconColor="text-blue-600" />
-                <MenuRow icon={FaUserCircle}   label="Profile Info" onClick={() => handleMobileNav("profile")}   iconBg="bg-gray-100" iconColor="text-gray-600" />
-              </MenuSection>
               <div className="h-2" />
               <MenuSection title="Payment and coupons">
                 <MenuRow icon={FaWallet} label="My Wallet"  onClick={() => handleMobileNav("wallet")}  iconBg="bg-emerald-50" iconColor="text-emerald-600" />
@@ -1071,22 +1058,25 @@ export default function Profile() {
           /* ── Sub-page view ── */
           <>
             {/* Sticky sub-header */}
-            <div className="fixed top-0 left-0 right-0 z-40 bg-white shadow-sm border-b border-gray-100 lg:hidden">
-              <div className="flex items-center gap-3 px-4 py-3.5">
+            <div className="fixed top-0 left-0 right-0 z-40 bg-white/95 backdrop-blur shadow-[0_1px_0_#EEE] lg:hidden">
+              <div className="flex items-center gap-2 h-14 px-2">
                 <button
                   type="button"
                   onClick={() => {
                     if (activeTab === "address" && showAddressForm) {
                       setShowAddressForm(false);
+                    } else if (new URLSearchParams(location.search).get("tab")) {
+                      navigate("/profile");
                     } else {
                       setMobileShowMenu(true);
                     }
                   }}
-                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-700 transition"
+                  aria-label="Go back"
+                  className="w-10 h-10 flex items-center justify-center rounded-full active:bg-gray-100 text-[#17181A] transition"
                 >
-                  <FaArrowLeft size={14} />
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
                 </button>
-                <h1 className="text-sm font-semibold text-gray-800">
+                <h1 className="text-[17px] font-bold text-[#17181A]">
                   {activeTab === "address" && showAddressForm
                     ? "Add new address"
                     : TAB_TITLES[activeTab] || "Account"}
@@ -1095,7 +1085,7 @@ export default function Profile() {
             </div>
 
             {/* Tab content */}
-            <div className="bg-gray-50 min-h-screen pt-14">
+            <div className="bg-[#F4F6FA] min-h-screen pt-14">
               {activeTab === "address" ? (
                 /* ── Mobile address view (Zomato-style) ── */
                 showAddressForm ? (
@@ -1103,136 +1093,95 @@ export default function Profile() {
                   <div className="p-4">
                     <AddressForm
                       showSavedList={false}
+                      variant="page"
                       initialEditIndex={mobileEditAddress?.idx ?? null}
                       initialEditAddress={mobileEditAddress?.addr ?? null}
                     />
                   </div>
                 ) : (
                   /* Address list view */
-                  <>
-                    {/* Top action rows */}
-                    <div className="bg-white divide-y divide-gray-100">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMobileEditAddress(null);
-                          setShowAddressForm(true);
-                        }}
-                        className="w-full flex items-center gap-4 px-4 py-4 hover:bg-gray-50 active:bg-gray-100 transition-colors"
-                      >
-                        <div className="w-9 h-9 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
-                          <FaPlus className="text-sky-600 text-sm" />
-                        </div>
-                        <span className="flex-1 text-[13px] text-sky-600 font-medium text-left">Add new address</span>
-                        <FaChevronRight className="text-gray-300 text-xs shrink-0" />
-                      </button>
-                    </div>
+                  <div className="p-4 pb-10">
+                    <button
+                      type="button"
+                      onClick={() => { setMobileEditAddress(null); setShowAddressForm(true); }}
+                      className="w-full h-14 rounded-2xl border-2 border-dashed border-sky-300 bg-sky-50/60 flex items-center justify-center gap-2 text-[15px] font-bold text-[#0284C7] active:bg-sky-100"
+                    >
+                      <FaPlus className="text-sm" /> Add New Address
+                    </button>
 
-                    {/* Address list */}
                     {addrLoading ? (
-                      <div className="flex items-center justify-center py-16 gap-2 text-gray-400 text-sm">
-                        <span className="w-4 h-4 border-2 border-sky-400 border-t-transparent rounded-full animate-spin" />
-                        Loading addresses…
-                      </div>
+                      <div className="mt-4 space-y-3">{[0, 1].map((i) => <div key={i} className="h-32 rounded-2xl bg-gray-200/70 animate-pulse" />)}</div>
                     ) : profileAddresses.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-20 text-center px-6">
-                        <FaMapMarkerAlt className="text-4xl text-gray-200 mb-3" />
-                        <p className="text-sm font-semibold text-gray-500">No saved addresses</p>
-                        <p className="text-xs text-gray-400 mt-1">Tap "Add new address" to get started</p>
+                      <div className="mt-4 bg-white rounded-3xl py-12 px-6 text-center shadow-sm">
+                        <div className="mx-auto w-16 h-16 rounded-full bg-sky-50 flex items-center justify-center"><FaMapMarkerAlt className="text-[#0284C7] text-2xl" /></div>
+                        <p className="mt-3 text-[15px] font-bold text-[#17181A]">No saved addresses</p>
+                        <p className="mt-1 text-[13px] text-gray-500">Add an address for faster checkout.</p>
                       </div>
                     ) : (
-                      <div className="mt-2">
-                        <p className="text-[11px] text-gray-400 px-4 pt-4 pb-1 font-medium uppercase tracking-wider">Your saved addresses</p>
-                        <div className="divide-y divide-gray-100">
+                      <>
+                        <p className="mt-5 mb-2 px-1 text-[11.5px] font-bold text-[#7E818C] uppercase tracking-widest">Saved addresses ({profileAddresses.length})</p>
+                        <div className="space-y-3">
                           {profileAddresses.map((addr, idx) => {
-                            const isDefault    = addr.isDefault || idx === 0;
-                            const TypeIcon     = addr.addressType === "Work" ? FaBriefcase : addr.addressType === "Other" ? FaMapMarkerAlt : FaHome;
-                            const isExpanded   = expandedAddrIdx === idx;
+                            const isDefault = addr.isDefault || idx === 0;
+                            const type = addr.addressType || "Home";
+                            const TypeIcon = type === "Work" ? FaBriefcase : type === "Other" ? FaMapMarkerAlt : FaHome;
                             return (
-                              <div key={idx} className="px-4 py-4">
-                                <div className="flex gap-3">
-                                  {/* Left icon thumbnail */}
-                                  <div className="relative shrink-0">
-                                    <div className="w-14 h-14 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-center">
-                                      <TypeIcon className="text-amber-500 text-xl" />
+                              <div key={idx} className={`relative bg-white rounded-2xl p-4 shadow-[0_2px_10px_rgba(15,23,42,0.05)] border ${isDefault ? "border-sky-300" : "border-transparent"}`}>
+                                <div className="flex items-start gap-3">
+                                  <span className="w-10 h-10 rounded-xl bg-sky-50 text-[#0284C7] flex items-center justify-center shrink-0"><TypeIcon className="text-[15px]" /></span>
+                                  <div className="flex-1 min-w-0 pr-8">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <p className="text-[15px] font-bold text-[#17181A]">{[addr.firstName, addr.lastName].filter(Boolean).join(" ") || user?.name}</p>
+                                      <span className="text-[10.5px] font-bold uppercase text-white bg-sky-700 rounded px-1.5 py-0.5">{type === "Work" ? "Office" : type}</span>
+                                      {isDefault && <span className="text-[10.5px] font-bold text-[#16A34A] bg-green-50 border border-green-200 rounded px-1.5 py-0.5">Default</span>}
                                     </div>
-                                    {isDefault && (
-                                      <div className="absolute -top-2 -left-2 bg-green-500 text-white text-[8px] font-bold px-1.5 py-1 rounded-md leading-none text-center z-10">
-                                        You're<br />here
-                                      </div>
-                                    )}
-                                  </div>
-
-                                  {/* Content */}
-                                  <div className="flex-1 min-w-0">
-                                    <div className="flex items-start justify-between gap-2 mb-0.5">
-                                      <p className="text-[13px] font-bold text-gray-900">{addr.addressType || "Home"}</p>
-                                      {/* Bookmark/pin icon */}
-                                      {/* <svg viewBox="0 0 24 24" className="w-5 h-5 text-gray-300 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
-                                      </svg> */}
-                                    </div>
-                                    <p className="text-[11px] text-gray-500 leading-snug">
-                                      {[addr.firstName, addr.lastName].filter(Boolean).join(" ")}
-                                      {(addr.firstName || addr.lastName) ? ", " : ""}
-                                      {addr.address}
-                                      {addr.landmark ? `, ${addr.landmark}` : ""}
-                                      {addr.city ? `, ${addr.city}` : ""}
-                                      {addr.state ? `, ${addr.state}` : ""}
-                                      {addr.postalCode ? ` ${addr.postalCode}` : ""}
+                                    <p className="mt-1 text-[13.5px] text-[#5E605F] leading-relaxed">
+                                      {[addr.address, addr.landmark, addr.city, addr.state].filter(Boolean).join(", ")}{addr.postalCode ? ` - ${addr.postalCode}` : ""}
                                     </p>
-                                    {addr.phone && (
-                                      <p className="text-[11px] text-gray-500 mt-1">Phone number: {addr.phone}</p>
-                                    )}
-                                    {/* Action row */}
-                                    <div className="flex items-center gap-4 mt-2.5">
-                                      <button
-                                        type="button"
-                                        onClick={() => setExpandedAddrIdx(isExpanded ? null : idx)}
-                                        className="flex items-center justify-center w-8 h-8 rounded-full hover:bg-gray-100 text-gray-400 transition"
-                                        title="Options"
-                                      >
-                                        <span className="text-base font-bold leading-none tracking-widest">···</span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setMobileEditAddress({ idx, addr });
-                                          setShowAddressForm(true);
-                                        }}
-                                        className="text-[13px] text-sky-600 font-medium border border-sky-200 px-3 py-1 rounded-lg hover:bg-sky-50 transition"
-                                      >
-                                        <PenIcon size={12} />
-                                      </button>
-                                    </div>
-                                    {/* Expanded options */}
-                                    {isExpanded && (
-                                      <div className="mt-2 flex gap-2">
-                                        <button
-                                          type="button"
-                                          onClick={() => handleDeleteAddr(idx)}
-                                          className="text-xs font-semibold text-red-500 border border-red-200 px-3 py-1.5 rounded-lg hover:bg-red-50 transition flex items-center gap-1.5"
-                                        >
-                                          <FaTrash className="text-[10px]" /> Delete
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => setExpandedAddrIdx(null)}
-                                          className="text-xs font-semibold text-gray-500 border border-gray-200 px-3 py-1.5 rounded-lg hover:bg-gray-50 transition"
-                                        >
-                                          Cancel
-                                        </button>
-                                      </div>
-                                    )}
+                                    {addr.phone && <p className="mt-1 text-[13px] text-[#5E605F]">Mobile: <b className="text-[#17181A]">{String(addr.phone).replace(/^\+?91(?=\d{10}$)/, "")}</b></p>}
                                   </div>
                                 </div>
+                                <button type="button" onClick={() => setExpandedAddrIdx(expandedAddrIdx === idx ? null : idx)} aria-label="Address options"
+                                  className="absolute top-3 right-2 w-9 h-9 rounded-full flex items-center justify-center text-[#5E605F] active:bg-gray-100">
+                                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="12" cy="19" r="1.9" /></svg>
+                                </button>
+                                {expandedAddrIdx === idx && (
+                                  <>
+                                    <div className="fixed inset-0 z-20" onClick={() => setExpandedAddrIdx(null)} aria-hidden />
+                                    <div className="absolute top-12 right-3 z-30 w-40 bg-white rounded-xl shadow-[0_10px_30px_rgba(15,23,42,0.18)] border border-gray-100 overflow-hidden" role="menu">
+                                      <button type="button" role="menuitem" onClick={() => { setExpandedAddrIdx(null); setMobileEditAddress({ idx, addr }); setShowAddressForm(true); }}
+                                        className="w-full flex items-center gap-2.5 px-4 py-3 text-[14px] font-semibold text-[#17181A] active:bg-gray-50">
+                                        <PenIcon size={15} /> Edit
+                                      </button>
+                                      <button type="button" role="menuitem" onClick={() => { setExpandedAddrIdx(null); setAddrToDelete(idx); }}
+                                        className="w-full flex items-center gap-2.5 px-4 py-3 text-[14px] font-semibold text-red-500 border-t border-gray-100 active:bg-red-50">
+                                        <FaTrash className="text-[13px]" /> Delete
+                                      </button>
+                                    </div>
+                                  </>
+                                )}
                               </div>
                             );
                           })}
                         </div>
+                      </>
+                    )}
+
+                    {addrToDelete !== null && (
+                      <div className="fixed inset-0 z-[90] flex items-end justify-center" role="alertdialog" aria-modal="true">
+                        <div className="absolute inset-0 bg-black/45" onClick={() => setAddrToDelete(null)} />
+                        <div className="relative w-full bg-white rounded-t-3xl px-6 pt-6 text-center" style={{ paddingBottom: "max(20px, env(safe-area-inset-bottom))" }}>
+                          <div className="mx-auto w-14 h-14 rounded-full bg-red-100 text-red-600 flex items-center justify-center"><FaTrash className="text-[18px]" /></div>
+                          <h3 className="mt-4 text-[18px] font-bold text-[#17181A]">Delete this address?</h3>
+                          <p className="mt-1.5 text-[14px] text-[#5E605F]">This address will be removed from your saved list.</p>
+                          <div className="mt-6 flex gap-3">
+                            <button type="button" onClick={() => setAddrToDelete(null)} className="flex-1 h-12 rounded-xl border border-gray-300 font-bold text-[#17181A]">Cancel</button>
+                            <button type="button" onClick={() => handleDeleteAddr(addrToDelete)} className="flex-1 h-12 rounded-xl bg-red-600 text-white font-bold">Delete</button>
+                          </div>
+                        </div>
                       </div>
                     )}
-                  </>
+                  </div>
                 )
               ) : (
                 <TabContent />

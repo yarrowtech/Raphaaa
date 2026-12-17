@@ -464,11 +464,15 @@ router.get("/profile", protect, async (req, res) => {
 router.put("/update-profile", protect, async (req, res) => {
   try {
     // ✅ Enhanced validation
-    const { name, email, password, photo } = req.body;
+    const { name, password, photo } = req.body;
+    const email = String(req.body.email || "").trim().toLowerCase();
 
-    // Check if required fields are provided
-    if (!name || !email) {
-      return res.status(400).json({ message: "Name and email are required" });
+    // Name is required; email is optional (phone/OTP accounts may not have one)
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ message: "Name is required" });
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ message: "Please enter a valid email address" });
     }
 
     const user = await User.findById(req.user._id);
@@ -478,7 +482,7 @@ router.put("/update-profile", protect, async (req, res) => {
     }
 
     // ✅ Check if email is already taken by another user
-    if (email !== user.email) {
+    if (email && email !== user.email) {
       const emailExists = await User.findOne({ email, _id: { $ne: user._id } });
       if (emailExists) {
         return res
@@ -488,8 +492,26 @@ router.put("/update-profile", protect, async (req, res) => {
     }
 
     // Update user fields
-    user.name = name;
-    user.email = email;
+    user.name = String(name).trim();
+    if (email) user.email = email;
+    if (req.body.gender !== undefined) {
+      const g = String(req.body.gender || "");
+      if (!["Male", "Female", "Other", ""].includes(g)) {
+        return res.status(400).json({ message: "Invalid gender" });
+      }
+      user.gender = g;
+    }
+    if (req.body.dob !== undefined) {
+      if (!req.body.dob) {
+        user.dob = null;
+      } else {
+        const d = new Date(req.body.dob);
+        if (isNaN(d) || d > new Date() || d.getFullYear() < 1900) {
+          return res.status(400).json({ message: "Please enter a valid date of birth" });
+        }
+        user.dob = d;
+      }
+    }
     if (photo) {
       user.photo = photo;
     }
@@ -523,6 +545,10 @@ router.put("/update-profile", protect, async (req, res) => {
             email: updatedUser.email,
             role: updatedUser.role,
             photo: updatedUser.photo,
+            mobile: updatedUser.mobile,
+            mobileVerified: updatedUser.mobileVerified,
+            gender: updatedUser.gender,
+            dob: updatedUser.dob,
           },
           token,
         });

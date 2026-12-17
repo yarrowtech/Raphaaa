@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
 
@@ -8,7 +8,8 @@ import { FaStar } from "react-icons/fa";
 const ReviewForm = () => {
   const { productId } = useParams();
   
-  const [rating, setRating] = useState(0);
+  const [searchParams] = useSearchParams();
+  const [rating, setRating] = useState(() => Math.min(5, Math.max(0, Number(searchParams.get("rating")) || 0)));
   const [hovered, setHovered] = useState(null);
   const [comment, setComment] = useState("");
   const [images, setImages] = useState([]);

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import axios from "axios";
@@ -198,18 +199,29 @@ const MobileCart = () => {
     await dispatch(addToCart({ productId: p.productId, quantity: Math.min(p.quantity, opt?.stock || p.quantity), size, color: p.color, sku: opt?.sku, userId, guestId }));
     toast.success(`Size changed to ${size}`);
   };
-  const removeSelected = () => {
-    if (!selected.length) return;
-    if (!window.confirm(`Remove ${selected.length} item${selected.length > 1 ? "s" : ""} from your bag?`)) return;
-    selected.forEach(remove);
+  /* Remove confirmation popup: { items: [...] } */
+  const [confirmRm, setConfirmRm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const removeSelected = () => { if (selected.length) setConfirmRm({ items: selected, bulk: true }); };
+  const askRemove = (p) => setConfirmRm({ items: [p] });
+  const doRemove = async (items) => {
+    setBusy(true);
+    await Promise.all(items.map((p) => remove(p)));
+    setBusy(false);
+    setConfirmRm(null);
+    toast.success(items.length > 1 ? `${items.length} items removed` : "Item removed from bag");
   };
-  const moveSelectedToWishlist = async () => {
-    if (!selected.length) return;
+  const moveToWishlist = async (items) => {
+    if (!items.length) return;
     if (!user) { toast.warning("Please log in to use your wishlist"); navigate(`/login?redirect=/cart`); return; }
-    await Promise.all(selected.map((p) => axios.post(`${API}/api/wishlist/add/${p.productId}`, {}, { headers: authHeaders() }).catch(() => null)));
-    selected.forEach(remove);
+    setBusy(true);
+    await Promise.all(items.map((p) => axios.post(`${API}/api/wishlist/add/${p.productId}`, {}, { headers: authHeaders() }).catch(() => null)));
+    await Promise.all(items.map((p) => remove(p)));
+    setBusy(false);
+    setConfirmRm(null);
     toast.success("Moved to wishlist");
   };
+  const moveSelectedToWishlist = () => moveToWishlist(selected);
 
   const placeOrder = async () => {
     if (!selected.length) { toast.error("Select at least one item to place the order"); return; }
@@ -228,6 +240,18 @@ const MobileCart = () => {
     }
     navigate("/checkout");
   };
+
+  /* ── fixed header height (spacer) ── */
+  const headerRef = useRef(null);
+  const [headerH, setHeaderH] = useState(56);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return undefined;
+    const ro = new ResizeObserver(() => setHeaderH(el.offsetHeight));
+    ro.observe(el);
+    setHeaderH(el.offsetHeight);
+    return () => ro.disconnect();
+  });
 
   /* ── tabs (scroll spy) ── */
   const [tab, setTab] = useState("items");
@@ -252,8 +276,10 @@ const MobileCart = () => {
   const recCards = recs.filter((r) => r.productId && !inCartIds.has(String(r.productId)) && r.isPublished !== false).slice(0, 10);
 
   const sel = activeLoc?.addr;
+  const selName = sel ? [sel.firstName, sel.lastName].filter(Boolean).join(" ") : "";
   const header = (
-    <div className="sticky top-0 z-30 bg-white shadow-[0_1px_0_#EEE]">
+    <>
+    <div ref={headerRef} className="fixed top-0 inset-x-0 z-30 bg-white shadow-[0_1px_0_#EEE]">
       <div className="flex items-center gap-3 h-14 px-2">
         <button type="button" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/"))} aria-label="Back" className="w-10 h-10 flex items-center justify-center">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
@@ -267,9 +293,9 @@ const MobileCart = () => {
             <span className="flex-1 min-w-0">
               {activeLoc ? (
                 <>
-                  <span className="block text-[14.5px] text-[#17181A] truncate">Deliver to: <b>{sel ? sel.city : (activeLoc.label.split(" - ")[0] || activeLoc.pin)}</b></span>
+                  <span className="block text-[14.5px] text-[#17181A] truncate">Deliver to: <b>{selName || (sel ? sel.city : activeLoc.label.split(" - ")[0]) || "You"}</b>, <b>{activeLoc.pin}</b></span>
                   <span className="block text-[13px] text-[#5E605F] truncate">
-                    {sel ? [sel.address, sel.city, sel.state].filter(Boolean).join(", ") + ` ${activeLoc.pin}` : `${activeLoc.label} ${activeLoc.pin}`}
+                    {sel ? [sel.address, sel.landmark].filter(Boolean).join(", ") || [sel.city, sel.state].filter(Boolean).join(", ") : activeLoc.label || "Selected pincode"}
                   </span>
                 </>
               ) : (
@@ -281,6 +307,8 @@ const MobileCart = () => {
         </>
       )}
     </div>
+    <div style={{ height: headerH }} aria-hidden />
+    </>
   );
 
   if (loading && !products.length) {
@@ -355,7 +383,7 @@ const MobileCart = () => {
                   </button>
                 </div>
                 <div className="flex-1 min-w-0 pr-6">
-                  <p className="text-[15px] font-bold text-[#17181A] truncate">{p.name}</p>
+                  <Link to={`/product/${String(p.name || "").toLowerCase().replace(/\s+/g, "-")}/p/${p.productId}`} className="block text-[15px] font-bold text-[#17181A] truncate active:text-[#0284C7]">{p.name}</Link>
                   <p className="text-[13px] text-[#5E605F] truncate">{m.brand || "Raphaaa"}</p>
                   <div className="mt-2 flex items-center gap-2">
                     <button type="button" onClick={() => opts.length > 1 && setPicker({ type: "size", item: p, opts })} className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-gray-300 text-[13px] font-semibold text-[#17181A]">
@@ -378,7 +406,7 @@ const MobileCart = () => {
                   )}
                   {eta?.notDeliverable && <p className="mt-1 text-[13px] font-semibold text-[#E11B22]">Not deliverable to {activeLoc?.pin}</p>}
                 </div>
-                <button type="button" onClick={() => remove(p)} aria-label="Remove item" className="absolute top-2 right-2 w-8 h-8 flex items-center justify-center text-[#17181A]">
+                <button type="button" onClick={() => askRemove(p)} aria-label="Remove item" className="absolute top-2 right-2 w-8 h-8 flex items-center justify-center text-[#17181A]">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
                 </button>
               </div>
@@ -492,7 +520,7 @@ const MobileCart = () => {
       </section>
 
       {/* ── Bottom bar ── */}
-      <div className="fixed inset-x-0 bottom-0 z-40 bg-white shadow-[0_-4px_14px_rgba(0,0,0,0.06)]" style={{ paddingBottom: "max(10px, env(safe-area-inset-bottom))" }}>
+      {!confirmRm && <div className="fixed inset-x-0 bottom-0 z-40 bg-white shadow-[0_-4px_14px_rgba(0,0,0,0.06)]" style={{ paddingBottom: "max(10px, env(safe-area-inset-bottom))" }}>
         <p className="py-2 text-center text-[14px] font-semibold text-[#17181A] bg-linear-to-r from-sky-50 via-indigo-50 to-sky-50">
           {selected.length} Item{selected.length !== 1 ? "s" : ""} selected for order
         </p>
@@ -506,7 +534,42 @@ const MobileCart = () => {
             Continue
           </button>
         </div>
-      </div>
+      </div>}
+
+      {confirmRm && createPortal(
+        <div className="fixed inset-0 z-[200]" role="dialog" aria-modal="true" aria-label="Remove item">
+          <style>{"@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}"}</style>
+          <div className="absolute inset-0 bg-black/40" onClick={() => !busy && setConfirmRm(null)} />
+          <div className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white px-5 pt-5" style={{ animation: "sheetUp .25s ease-out", paddingBottom: "max(18px, env(safe-area-inset-bottom))" }}>
+            {!confirmRm.bulk && confirmRm.items.length === 1 ? (
+              <div className="flex items-start gap-3">
+                <img src={confirmRm.items[0].image} alt="" className="w-16 h-20 rounded-lg object-cover object-top bg-[#F1F2F4] shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-[16px] font-bold text-[#17181A]">Remove Item</p>
+                  <p className="mt-0.5 text-[13.5px] text-[#5E605F] leading-snug">Are you sure you want to remove <b className="text-[#17181A]">{confirmRm.items[0].name}</b>{confirmRm.items[0].size ? ` (Size ${confirmRm.items[0].size})` : ""} from your bag?</p>
+                </div>
+                <button type="button" onClick={() => setConfirmRm(null)} aria-label="Close" className="w-8 h-8 -mt-1 flex items-center justify-center text-[24px] leading-none">×</button>
+              </div>
+            ) : (
+              <div className="flex items-start gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="text-[16px] font-bold text-[#17181A]">Remove {confirmRm.items.length} Item{confirmRm.items.length > 1 ? "s" : ""}</p>
+                  <p className="mt-0.5 text-[13.5px] text-[#5E605F]">Are you sure you want to remove {confirmRm.items.length} item{confirmRm.items.length > 1 ? "s" : ""} from your bag?</p>
+                </div>
+                <button type="button" onClick={() => setConfirmRm(null)} aria-label="Close" className="w-8 h-8 -mt-1 flex items-center justify-center text-[24px] leading-none">×</button>
+              </div>
+            )}
+            <div className="mt-5 flex gap-3">
+              <button type="button" disabled={busy} onClick={() => doRemove(confirmRm.items)} className="flex-1 h-12 rounded-xl border border-gray-300 text-[15px] font-bold text-[#17181A] disabled:opacity-50">
+                Remove
+              </button>
+              <button type="button" disabled={busy} onClick={() => moveToWishlist(confirmRm.items)} className="flex-1 h-12 rounded-xl text-[15px] font-bold text-white bg-linear-to-r from-[#0284C7] to-[#4F46E5] disabled:opacity-60">
+                {busy ? "Please wait…" : "Move to Wishlist"}
+              </button>
+            </div>
+          </div>
+        </div>
+      , document.body)}
 
       {picker && (
         <div className="fixed inset-0 z-[90]" role="dialog" aria-modal="true">

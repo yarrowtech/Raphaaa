@@ -56,6 +56,8 @@ const userSchema = new mongoose.Schema(
     // fallback for users without a mobile number.
     mobile: { type: String, trim: true, index: true },
     mobileVerified: { type: Boolean, default: false },
+    gender: { type: String, enum: ["Male", "Female", "Other", ""], default: "" },
+    dob: { type: Date, default: null },
     pushSubscription: {
       endpoint: { type: String, default: "" },
       keys: {

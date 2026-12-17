@@ -397,12 +397,14 @@ export const updateProfile = createAsyncThunk(
         config
       );
 
-      safeStorage.setItem("userInfo", JSON.stringify(response.data.user));
+      // Merge so fields the endpoint doesn't echo (e.g. addresses) aren't lost
+      const mergedUser = { ...(getState().auth.user || {}), ...response.data.user };
+      safeStorage.setItem("userInfo", JSON.stringify(mergedUser));
       safeStorage.setItem("userToken", response.data.token);
       toast.success("Profile updated successfully!");
 
       return {
-        user: response.data.user,
+        user: mergedUser,
         token: response.data.token,
       };
     } catch (error) {
