@@ -19,6 +19,8 @@ const ProductDetails = lazy(() => import("./components/Products/ProductDetails")
 const Checkout = lazy(() => import("./components/Cart/Checkout"));
 const CartPage = lazy(() => import("./components/Cart/CartPage"));
 const OrderDetailsPage = lazy(() => import("./pages/OrderDetailsPage"));
+const TrackOrderPage = lazy(() => import("./pages/TrackOrderPage"));
+const InvoiceRedirect = lazy(() => import("./pages/InvoiceRedirect"));
 const MyOrders = lazy(() => import("./pages/MyOrdersPage"));
 const MyPrebookings = lazy(() => import("./pages/MyPrebookings"));
 const AdminPrebookings = lazy(() => import("./pages/AdminPrebookings"));
@@ -150,6 +152,8 @@ const App = () => {
             <Route path="cart" element={<CartPage />} />
             <Route path="checkout" element={<Checkout />} />
             <Route path="order/:id" element={<OrderDetailsPage />} />
+            <Route path="track/:id" element={<TrackOrderPage />} />
+            <Route path="invoice/:token" element={<InvoiceRedirect />} />
             <Route path="/my-orders" element={
               <div className="min-h-screen py-8">
                 <div className="max-w-3xl mx-auto px-4">

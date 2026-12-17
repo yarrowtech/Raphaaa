@@ -331,7 +331,7 @@ const Product = require("../models/Product");
 const { protect } = require("../middleware/authMiddleware");
 const mongoose = require("mongoose");
 const { sendMail } = require("../utils/sendMail");
-const { buildInvoicePDF } = require("../utils/invoice");
+const { ensureInvoice } = require("../utils/invoice");
 const sendOrderWhatsApp = require("../utils/sendOrderWhatsApp");
 const { sendPushToUser } = require("../utils/push");
 const { creditReferrerOnFirstOrder } = require("./referralRoutes");
@@ -948,7 +948,7 @@ router.post("/verify-payment", protect, async (req, res) => {
             }
           }
           // Build PDF buffer (same builder used elsewhere)
-          const invoiceBuffer = await buildInvoicePDF(populatedOrder);
+          const { buffer: invoiceBuffer, filename: invoiceFilename } = await ensureInvoice(populatedOrder._id);
           const orderDate = new Date(populatedOrder.createdAt)
             .toLocaleDateString("en-GB");
           const lines = (populatedOrder.orderItems || [])
@@ -970,7 +970,7 @@ router.post("/verify-payment", protect, async (req, res) => {
               <p>Love,<br/>Team Raphaaa</p>
             `,
             attachments: [
-              { filename: `Invoice_${populatedOrder._id}.pdf`, content: invoiceBuffer },
+              { filename: invoiceFilename, content: invoiceBuffer },
             ],
           });
 

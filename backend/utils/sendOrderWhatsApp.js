@@ -1,5 +1,6 @@
 const axios = require("axios");
 const { checkDeliveryServiceability } = require("./shiprocket");
+const { invoiceToken } = require("./invoiceLink");
 
 /**
  * Sends the "order confirmed" WhatsApp message through an AiSensy API campaign.
@@ -12,15 +13,18 @@ const { checkDeliveryServiceability } = require("./shiprocket");
  *
  * Template variables, in this exact order (must match the approved template):
  *   {{1}} customer first name
- *   {{2}} product name(s)
- *   {{3}} total quantity
- *   {{4}} order ID
- *   {{5}} delivery address
- *   {{6}} estimated delivery date
- *   {{7}} short product name ("your new …")
- *   {{8}} brand name (AISENSY_ORDER_BRAND_NAME, default "RAPHAAA")
+ *   {{2}} product name(s) — headline
+ *   {{3}} product name(s) — details
+ *   {{4}} total quantity
+ *   {{5}} order ID
+ *   {{6}} delivery address
+ *   {{7}} payment method (Cash on Delivery / Online Payment)
+ *   {{8}} total amount (₹799)
+ *   {{9}} estimated delivery date
+ * Buttons: [0] Download Invoice (signed link), [1] Track Order (/track/:id)
+ * Optional IMAGE header: AISENSY_ORDER_WITH_IMAGE=true sends the product photo.
  *
- * {{6}} comes from Shiprocket's serviceability API (pickup → delivery pincode);
+ * {{9}} comes from Shiprocket's serviceability API (pickup → delivery pincode);
  * falls back to order date + ORDER_ESTIMATED_DELIVERY_DAYS if Shiprocket fails.
  *
  * Never throws: an order must not fail because WhatsApp did.
@@ -92,20 +96,55 @@ const sendOrderWhatsApp = async (order, customerName) => {
     const address = [addr.address, addr.city, addr.postalCode].filter(Boolean).join(", ");
     const firstName = String(customerName || "").trim().split(/\s+/)[0] || "there";
 
+    const paymentLabel = /cash|cod/i.test(String(order.paymentMethod || ""))
+      ? "Cash on Delivery"
+      : "Online Payment";
+    const totalAmount = `₹${Number(order.totalPrice || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+    // Image header (AISENSY_ORDER_WITH_IMAGE=true). WhatsApp needs a public
+    // https JPG/PNG; fall back to a default image if the product has none.
+    const withImage = String(process.env.AISENSY_ORDER_WITH_IMAGE).toLowerCase() === "true";
+    const rawImage = items.find((it) => /^https:\/\//i.test(String(it.image || "")))?.image;
+    // Cloudinary may serve WebP, which WhatsApp rejects — force JPG, max 1000px.
+    const toJpg = (u) =>
+      /res\.cloudinary\.com\/.+\/upload\//.test(u) ? u.replace("/upload/", "/upload/f_jpg,q_auto,w_1000/") : u;
+    const imageUrl = toJpg(rawImage || process.env.AISENSY_ORDER_DEFAULT_IMAGE || "");
+
     const templateParams = [
-      clean(firstName, 60),
-      clean(productText),
-      clean(quantity || 1),
-      clean(`#${order.orderId || order._id}`),
-      clean(address),
-      clean(await getEstimatedDelivery(order)),
-      clean(names.length === 1 ? names[0] : "Raphaaa outfits", 80),
-      clean(process.env.AISENSY_ORDER_BRAND_NAME || "RAPHAAA", 60),
+      clean(firstName, 60), //                       {{1}}
+      clean(productText), //                         {{2}} headline
+      clean(productText), //                         {{3}} Product
+      clean(quantity || 1), //                       {{4}} Quantity
+      clean(`#${order.orderId || order._id}`), //    {{5}} Order ID
+      clean(address), //                             {{6}} Delivery Address
+      clean(paymentLabel), //                        {{7}} Payment Method
+      clean(totalAmount), //                         {{8}} Total Amount
+      clean(await getEstimatedDelivery(order)), //   {{9}} Estimated Delivery
     ];
+
+    // Two dynamic URL buttons. In the template:
+    //   button 0 "Download Invoice" → <BACKEND>/api/orders/public-invoice/{{1}}
+    //   button 1 "Track Order"      → <FRONTEND>/track/{{1}}
+    const withButtons = String(process.env.AISENSY_ORDER_WITH_BUTTONS ?? "true").toLowerCase() === "true";
+    const buttons = withButtons
+      ? [
+          { type: "button", sub_type: "url", index: 0, parameters: [{ type: "text", text: invoiceToken(order._id) }] },
+          { type: "button", sub_type: "url", index: 1, parameters: [{ type: "text", text: String(order._id) }] },
+        ]
+      : undefined;
 
     await axios.post(
       "https://backend.aisensy.com/campaign/t1/api/v2",
-      { apiKey, campaignName, destination, userName: clean(firstName, 60), templateParams },
+      {
+        apiKey,
+        campaignName,
+        destination,
+        userName: clean(firstName, 60),
+        templateParams,
+        ...(buttons ? { buttons } : {}),
+        // Template with an IMAGE header: send the first product's photo.
+        ...(withImage && imageUrl ? { media: { url: imageUrl, filename: "product.jpg" } } : {}),
+      },
       { headers: { "Content-Type": "application/json" }, timeout: 10000 }
     );
   } catch (err) {

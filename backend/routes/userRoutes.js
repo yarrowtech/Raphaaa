@@ -429,7 +429,6 @@ router.post("/otp/complete-signup", async (req, res) => {
 
     const user = new User({
       name,
-      email: `${d10}.${Date.now()}@otp.raphaaa.com`,
       password: crypto.randomBytes(16).toString("hex"),
       mobile: d10,
       mobileVerified: true,

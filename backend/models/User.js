@@ -8,11 +8,14 @@ const userSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    // Optional: phone/OTP accounts have no email. Unique only when present
+    // (partial index — see scripts/migrateBlankEmails.js).
     email: {
       type: String,
-      required: true,
-      unique: true,
       trim: true,
+      lowercase: true,
+      default: undefined,
+      set: (v) => (v === null || String(v).trim() === "" ? undefined : v),
       match: [/.\@.+\..+/, "Please enter a valid email address"],
     },
     password: {
@@ -120,5 +123,18 @@ userSchema.pre("save", async function (next) {
 userSchema.methods.matchPassword = async function (enteredPassword) {
   return await bcrypt.compare(enteredPassword, this.password);
 };
+
+userSchema.index(
+  { email: 1 },
+  { unique: true, partialFilterExpression: { email: { $type: "string" } } }
+);
+
+// Safety: a lookup by a blank email must never match a no-email account.
+userSchema.pre(["findOne", "findOneAndUpdate", "find"], function () {
+  const q = this.getQuery();
+  if (Object.prototype.hasOwnProperty.call(q, "email") && (q.email === undefined || q.email === null || q.email === "")) {
+    this.where({ _id: null });
+  }
+});
 
 module.exports = mongoose.model("User", userSchema);

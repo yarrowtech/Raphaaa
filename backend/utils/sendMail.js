@@ -116,6 +116,10 @@ const resolveFromAddress = () =>
   (process.env.SES_SMTP_HOST ? undefined : process.env.EMAIL_USER);
 
 const sendMail = async ({ to, subject, message, attachments = [] }) => {
+  if (!to || /@(phone\.raphaaa|otp\.raphaaa\.com)$/i.test(String(to))) {
+    console.log(`[sendMail] skipped "${subject}" — user has no email`);
+    return;
+  }
   const transporter = createTransporter();
   const fromAddress = resolveFromAddress();
   const socialLinksHtml = buildSocialLinksHtml(await getActiveSocialLinksForEmail());

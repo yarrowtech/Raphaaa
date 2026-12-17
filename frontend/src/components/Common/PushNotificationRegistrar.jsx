@@ -20,7 +20,7 @@ const PushNotificationRegistrar = () => {
 
   useEffect(() => {
     const registerPush = async () => {
-      if (!user?._id || !user?.email) return;
+      if (!user?._id) return;
       if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
 
       const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY;
@@ -60,7 +60,7 @@ const PushNotificationRegistrar = () => {
     registerPush().catch((error) => {
       console.error("Push registration failed:", error);
     });
-  }, [user?._id, user?.email]);
+  }, [user?._id]);
 
   return null;
 };

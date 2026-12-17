@@ -64,7 +64,8 @@ const { sendMail } = require("../utils/sendMail");
 const sendOrderWhatsApp = require("../utils/sendOrderWhatsApp");
 const { sendPushToUser } = require("../utils/push");
 const Collab = require("../models/Collab");
-const { buildInvoicePDF } = require("../utils/invoice");
+const { ensureInvoice } = require("../utils/invoice");
+const { verifyInvoiceToken } = require("../utils/invoiceLink");
 const { buildAttribution } = require("../utils/attribution");
 const { registerCampaignConversion } = require("../utils/campaignTracking");
 const { getJson, setJson, deleteJson } = require("../utils/redisCache");
@@ -424,11 +425,8 @@ router.post("/cod", protect, async (req, res) => {
       const userEmail = req.user.email;
       const orderDate = new Date(order.createdAt).toLocaleDateString("en-GB");
       // Build the PDF buffer — pass the quote so shipping/discounts show correctly
-      const invoiceBuffer = await buildInvoicePDF(
-        {
-          ...createdOrder.toObject(),
-          user: { name: req.user.name, email: req.user.email },
-        },
+      const { buffer: invoiceBuffer, filename: invoiceFilename } = await ensureInvoice(
+        createdOrder._id,
         {
           shipping:         Number(quote.shipping         || 0),
           shippingDiscount: Number(quote.shippingDiscount || 0),
@@ -463,7 +461,7 @@ router.post("/cod", protect, async (req, res) => {
     `,
         attachments: [
           {
-            filename: `Invoice_${createdOrder._id}.pdf`,
+            filename: invoiceFilename,
             content: invoiceBuffer,
           },
         ],
@@ -675,6 +673,23 @@ router.get("/:id", protect, async (req, res) => {
 // @desc    Download invoice PDF
 // @route   GET /api/orders/:id/invoice
 // @access  Private
+// @desc    Public invoice link (used by the WhatsApp "Download Invoice" button)
+// @route   GET /api/orders/public-invoice/:token   token = <orderMongoId>.<hmac>
+// @access  Anyone with the signed link
+router.get("/public-invoice/:token", async (req, res) => {
+  try {
+    const orderId = verifyInvoiceToken(req.params.token);
+    if (!orderId) return res.status(404).send("Invoice link is invalid or expired.");
+    const { buffer, filename } = await ensureInvoice(orderId);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="${filename}"`);
+    res.send(buffer);
+  } catch (error) {
+    console.error("Public invoice error:", error.message);
+    res.status(404).send("Invoice not found.");
+  }
+});
+
 router.get("/:id/invoice", protect, async (req, res) => {
   try {
     const order = await Order.findById(req.params.id)
@@ -690,24 +705,12 @@ router.get("/:id/invoice", protect, async (req, res) => {
       return res.status(403).json({ message: "Not authorized to view this invoice" });
     }
 
-    let orderForInvoice = order.toObject();
-    if (!orderForInvoice.paymentResult?.id) {
-      const payment = await Payment.findOne({ orderId: order._id }).lean();
-      if (payment?.razorpayPaymentId) {
-        orderForInvoice.paymentResult = {
-          id: payment.razorpayPaymentId,
-          status: payment.status,
-          update_time: payment.capturedAt || payment.updatedAt,
-          email_address: orderForInvoice.user?.email,
-        };
-      }
-    }
-
-    const pdfBuffer = await buildInvoicePDF(orderForInvoice);
-    const invoiceRef = order.orderId || order._id.toString();
+    // Same saved invoice (fixed number/date) every time it's downloaded.
+    const { buffer: pdfBuffer, filename } = await ensureInvoice(order._id);
 
     res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", `attachment; filename=Invoice_${invoiceRef}.pdf`);
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
     res.send(pdfBuffer);
   } catch (error) {
     console.error("Invoice download error:", error);

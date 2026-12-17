@@ -165,6 +165,13 @@ const orderSchema = new mongoose.Schema(
       expectedDate: { type: Date },
       note: { type: String, default: "" },
     },
+    // Saved tax invoice — number/date are assigned once and never change.
+    invoice: {
+      number: { type: String, unique: true, sparse: true },
+      date: { type: Date },
+      url: { type: String },
+      publicId: { type: String },
+    },
     guestCheckoutKey: { type: String, unique: true, sparse: true },
     idempotencyKey: {
       type: String,

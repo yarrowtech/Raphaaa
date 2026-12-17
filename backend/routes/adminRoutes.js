@@ -25,8 +25,10 @@ const normalizeMobile = (value) => {
 // Placeholder email domain for phone-only accounts (keeps the unique email
 // index satisfied without asking the user for an email address).
 const PHONE_EMAIL_DOMAIN = "phone.raphaaa";
+// Phone-only accounts now have no email at all; older ones may still carry a
+// legacy placeholder (…@phone.raphaaa / …@otp.raphaaa.com).
 const isPlaceholderEmail = (email) =>
-    String(email || "").toLowerCase().endsWith(`@${PHONE_EMAIL_DOMAIN}`);
+    !email || /@(phone\.raphaaa|otp\.raphaaa\.com)$/i.test(String(email));
 
 // @route GET /api/admin/users
 // @desc Get all users (Admin only)
@@ -246,11 +248,11 @@ router.post("/", protect, admin, adminOrMerchantise, async (req, res) => {
         }
 
         // Phone-only account: use a placeholder email so the unique index is happy.
-        const normalizedEmail = realEmail || `${mobile10}@${PHONE_EMAIL_DOMAIN}`;
+        const normalizedEmail = realEmail || undefined;
 
         const existing = await User.findOne({
             $or: [
-                { email: normalizedEmail },
+                ...(normalizedEmail ? [{ email: normalizedEmail }] : []),
                 ...(mobile10 ? [{ mobile: mobile10 }] : []),
             ],
         });
@@ -349,9 +351,7 @@ router.put("/:id", protect, admin, async (req, res) => {
                 user.mobile = mobile10;
                 user.mobileVerified = true;
                 // Keep a phone-only account's placeholder email in sync with the number.
-                if (isPlaceholderEmail(user.email)) {
-                    user.email = `${mobile10}@${PHONE_EMAIL_DOMAIN}`;
-                }
+                if (isPlaceholderEmail(user.email)) user.email = undefined;
             } else {
                 if (isPlaceholderEmail(user.email) && !newEmail) {
                     return res.status(400).json({

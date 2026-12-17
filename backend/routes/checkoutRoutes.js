@@ -12,6 +12,7 @@ const { getAvailableCredits, redeem } = require("../services/walletService");
 const { buildAttribution } = require("../utils/attribution");
 const { registerCampaignConversion } = require("../utils/campaignTracking");
 const sendOrderWhatsApp = require("../utils/sendOrderWhatsApp");
+const { ensureInvoice } = require("../utils/invoice");
 
 const router = express.Router();
 
@@ -289,7 +290,11 @@ router.post("/guest-order", async (req, res) => {
     }
 
     res.status(201).json({ success: true, order });
-    if (order) setImmediate(() => sendOrderWhatsApp(order, order.guestName));
+    if (order) setImmediate(() => {
+      sendOrderWhatsApp(order, order.guestName);
+      // Generate + save the tax invoice for guest orders too.
+      ensureInvoice(order._id).catch((e) => console.error("[Invoice] guest order:", e.message));
+    });
   } catch (error) {
     console.error("guest order error:", error);
     if (error.code === 11000 && req.body.guestId && req.body.idempotencyKey) {
