@@ -22,6 +22,7 @@ const emptyCouponForm = {
   benefitAmount: 0, // used when benefitType === "flat"
   maxDiscount: "", // optional cap for percent discounts
   minCartSubtotal: "", // optional minimum cart value
+  newUserOnly: false, // only for first-time purchasers
   paymentMethods: [], // restrict coupon to these payment methods
   stackable: true,
 };
@@ -71,6 +72,7 @@ const AddEditCoupon = () => {
         benefitAmount: data.benefit?.amount || 0,
         maxDiscount: data.benefit?.maxDiscount ?? "",
         minCartSubtotal: data.conditions?.minCartSubtotal ?? "",
+        newUserOnly: Boolean(data.conditions?.newUserOnly),
         paymentMethods: data.conditions?.paymentMethods || [],
         stackable: data.stackable !== false,
       });
@@ -129,6 +131,7 @@ const AddEditCoupon = () => {
         },
         conditions: {
           minCartSubtotal: formData.minCartSubtotal === "" ? undefined : Number(formData.minCartSubtotal),
+          newUserOnly: Boolean(formData.newUserOnly),
           paymentMethods: formData.paymentMethods,
           includeProductIds: formData.productIds,
         },
@@ -342,6 +345,17 @@ const AddEditCoupon = () => {
                     }
                   />
                   Allow stacking with other offers
+                </label>
+                <label className="flex items-center gap-2 text-xs font-semibold text-gray-700 mt-2">
+                  <input
+                    type="checkbox"
+                    className="accent-sky-500"
+                    checked={formData.newUserOnly}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, newUserOnly: e.target.checked }))
+                    }
+                  />
+                  First order only (new customers)
                 </label>
               </div>
 

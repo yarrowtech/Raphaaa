@@ -69,6 +69,17 @@ const buildCategoryMatch = (value) => {
   };
 };
 
+// "Shirt,T-Shirt" → match any of them (used by the mobile filter panel).
+const buildCategoryFilter = (value) => {
+  const parts = String(value || "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (parts.length <= 1) return buildCategoryMatch(value);
+  const regs = parts
+    .map((pt) => buildCategoryMatch(pt))
+    .filter(Boolean)
+    .map((m) => new RegExp(m.$regex, m.$options));
+  return regs.length ? { $in: regs } : undefined;
+};
+
 const normalizeGender = (v) => {
   const g = cleanStr(v);
   if (!g) return undefined;
@@ -419,6 +430,7 @@ router.get("/", async (req, res) => {
       colorFamily,
       gender,
       minPrice,
+      minDiscount,
       maxPrice,
       sortBy,
       search,
@@ -450,7 +462,7 @@ router.get("/", async (req, res) => {
     }
 
     const normalizedGender = normalizeGenderQuery(gender);
-    const categoryMatch = buildCategoryMatch(category);
+    const categoryMatch = buildCategoryFilter(category);
     if (categoryMatch && String(category).toLowerCase() !== "all") {
       query.category = categoryMatch;
     }
@@ -476,6 +488,10 @@ router.get("/", async (req, res) => {
 
     if (normalizedGender) {
       query.gender = normalizedGender;
+    }
+
+    if (Number(minDiscount) > 0) {
+      query.offerPercentage = { $gte: Number(minDiscount) };
     }
 
     if (minPrice || maxPrice) {
@@ -696,6 +712,61 @@ router.get("/search-assist", async (req, res) => {
 // @route GET /api/products/facets
 // @desc Facet counts for filters (brand/category/price/size/color) under current query
 // @access Public
+// @route GET /api/products/category-showcase?gender=Men
+// @desc  "Shop by category" tiles: one card per category with a cover image,
+//        product count, lowest price and offer range.
+// @access Public
+router.get("/category-showcase", async (req, res) => {
+  try {
+    const gender = normalizeGenderQuery(req.query.gender);
+    const limit = Math.min(Number(req.query.limit) || 6, 12);
+    const cacheKey = `category-showcase:${gender || "all"}:${limit}`;
+    const cached = await getJson("products", cacheKey);
+    if (cached) return res.json(cached);
+
+    const match = { isPublished: true, category: { $exists: true, $ne: "" } };
+    if (gender) match.gender = gender;
+
+    const rows = await Product.aggregate([
+      { $match: match },
+      { $sort: { isFeatured: -1, createdAt: -1 } },
+      {
+        $group: {
+          _id: "$category",
+          count: { $sum: 1 },
+          minPrice: { $min: { $cond: [{ $gt: ["$discountPrice", 0] }, "$discountPrice", "$price"] } },
+          minOff: { $min: { $ifNull: ["$offerPercentage", 0] } },
+          maxOff: { $max: { $ifNull: ["$offerPercentage", 0] } },
+          image: {
+            $first: {
+              $ifNull: [
+                { $arrayElemAt: ["$images.url", 0] },
+                { $arrayElemAt: [{ $arrayElemAt: ["$colorVariants.images.url", 0] }, 0] },
+              ],
+            },
+          },
+        },
+      },
+      { $sort: { count: -1 } },
+      { $limit: limit },
+    ]);
+
+    const payload = rows.map((r) => ({
+      category: r._id,
+      count: r.count,
+      image: r.image || "",
+      minPrice: r.minPrice ?? null,
+      minOff: Math.round(r.minOff || 0),
+      maxOff: Math.round(r.maxOff || 0),
+    }));
+    setJson("products", cacheKey, payload, 300).catch(() => {});
+    res.json(payload);
+  } catch (err) {
+    console.error("category-showcase error:", err);
+    res.status(500).json({ message: "Failed to load categories" });
+  }
+});
+
 router.get("/facets", async (req, res) => {
   try {
     const {
@@ -705,6 +776,7 @@ router.get("/facets", async (req, res) => {
       colorFamily,
       gender,
       minPrice,
+      minDiscount,
       maxPrice,
       search,
       category,
@@ -722,7 +794,7 @@ router.get("/facets", async (req, res) => {
       match.collections = collection;
     }
     const normalizedGender = normalizeGenderQuery(gender);
-    const categoryMatch = buildCategoryMatch(category);
+    const categoryMatch = buildCategoryFilter(category);
     if (categoryMatch && String(category).toLowerCase() !== "all") {
       match.category = categoryMatch;
     }
@@ -743,6 +815,9 @@ router.get("/facets", async (req, res) => {
     }
     if (normalizedGender) {
       match.gender = normalizedGender;
+    }
+    if (Number(minDiscount) > 0) {
+      match.offerPercentage = { $gte: Number(minDiscount) };
     }
     if (minPrice || maxPrice) {
       match.price = {};
@@ -798,6 +873,22 @@ router.get("/facets", async (req, res) => {
             { $sortByCount: "$colors" },
             { $limit: 500 },
           ],
+          discounts: [
+            { $match: { offerPercentage: { $gt: 0 } } },
+            {
+              $group: {
+                _id: null,
+                d10: { $sum: { $cond: [{ $gte: ["$offerPercentage", 10] }, 1, 0] } },
+                d20: { $sum: { $cond: [{ $gte: ["$offerPercentage", 20] }, 1, 0] } },
+                d30: { $sum: { $cond: [{ $gte: ["$offerPercentage", 30] }, 1, 0] } },
+                d40: { $sum: { $cond: [{ $gte: ["$offerPercentage", 40] }, 1, 0] } },
+                d50: { $sum: { $cond: [{ $gte: ["$offerPercentage", 50] }, 1, 0] } },
+                d60: { $sum: { $cond: [{ $gte: ["$offerPercentage", 60] }, 1, 0] } },
+                d70: { $sum: { $cond: [{ $gte: ["$offerPercentage", 70] }, 1, 0] } },
+                d80: { $sum: { $cond: [{ $gte: ["$offerPercentage", 80] }, 1, 0] } },
+              },
+            },
+          ],
           colorFamilies: [
             { $unwind: "$colorFamilies" },
             { $match: { colorFamilies: { $exists: true, $ne: "" } } },
@@ -820,6 +911,9 @@ router.get("/facets", async (req, res) => {
       sizes: result?.sizes || [],
       colors: result?.colors || [],
       colorFamilies: result?.colorFamilies || [],
+      discounts: [10, 20, 30, 40, 50, 60, 70, 80]
+        .map((d) => ({ min: d, count: result?.discounts?.[0]?.[`d${d}`] || 0 }))
+        .filter((x) => x.count > 0),
     };
 
     if (shouldCache && cacheKey) {
@@ -944,6 +1038,9 @@ router.get("/best-seller", async (req, res) => {
           discountPrice: "$product.discountPrice",
           category: "$product.category",
           gender: "$product.gender",
+          brand: "$product.brand",
+          rating: "$product.rating",
+          isPublished: "$product.isPublished",
           image: {
             $ifNull: [
               // colorVariants[0].images[0].url — safely navigate two levels of arrays

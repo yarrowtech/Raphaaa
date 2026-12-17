@@ -623,13 +623,11 @@ router.get("/:id", protect, async (req, res) => {
       return res.status(404).json({ message: "Order not found" });
     }
 
-    if (
-      order.user._id.toString() !== req.user._id.toString() &&
-      !req.user.isAdmin
-    ) {
+    const isAdminViewer = req.user.isAdmin || req.user.role === "admin";
+    if (String(order.user?._id || "") !== String(req.user._id) && !isAdminViewer) {
       return res
         .status(403)
-        .json({ message: "Not authorized to view this order" });
+        .json({ message: "Not authorized to view this order", code: "WRONG_ACCOUNT" });
     }
 
     const responseOrder = order.toObject();

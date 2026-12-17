@@ -5,6 +5,7 @@ import axios from "axios";
 import { Helmet } from "react-helmet-async";
 import FitFinder from "../components/Products/FitFinder";
 import HomeBanner from "../components/Layout/HomeBanner";
+import ShopByCategory from "../components/Products/ShopByCategory";
 import LandingProductSection from "../components/Products/LandingProductSection";
 import LandingFooter from "../components/Layout/LandingFooter";
 import { toast } from "sonner";
@@ -213,6 +214,8 @@ const Home = () => {
         )}
 
         <HomeBanner />
+
+        <ShopByCategory />
 
         <LandingProductSection
           kicker=""

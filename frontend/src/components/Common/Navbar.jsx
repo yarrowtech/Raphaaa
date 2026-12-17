@@ -387,7 +387,7 @@ const Navbar = () => {
           <div className="flex items-center">
             {user ? (
               user.role === "customer" && (
-                <div className={`relative ${searchOpen ? "hidden" : "block"}`} ref={dropdownRef}>
+                <div className={`relative ${searchOpen ? "hidden" : "hidden lg:block"}`} ref={dropdownRef}>
                   <button
                     aria-label="Account menu"
                     aria-expanded={profileOpen}

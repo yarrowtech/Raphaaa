@@ -195,3 +195,8 @@ html::-webkit-scrollbar {
 .otp-check path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: otp-draw .35s .25s ease-out forwards; }
 .otp-fade-in { animation: otp-fade .3s ease both; }
 @keyframes otp-fade { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
+
+/* Mobile filter price slider: two overlaid range inputs, only thumbs are clickable */
+.mf-range::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 2px solid #0ea5e9; box-shadow: 0 1px 4px rgb(0 0 0 / 20%); cursor: pointer; }
+.mf-range::-moz-range-thumb { pointer-events: auto; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 2px solid #0ea5e9; cursor: pointer; }
+.mf-range::-webkit-slider-runnable-track { background: transparent; }

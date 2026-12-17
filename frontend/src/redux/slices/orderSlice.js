@@ -29,7 +29,10 @@ export const fetchOrderDetails = createAsyncThunk("orders/fetchOrderDetails", as
         );
         return response.data;
     } catch (error) {
-        rejectWithValue(error.response.data);
+        return rejectWithValue({
+            message: error.response?.data?.message || "Failed to load order",
+            status: error.response?.status || 0,
+        });
     }
 });
 
@@ -179,7 +182,7 @@ const orderSlice = createSlice({
         })
         .addCase(fetchOrderDetails.rejected, (state, action) => {
             state.loading = false;
-            state.error = action.payload.message;
+            state.error = action.payload?.message || "Failed to load order";
         })
         .addCase(cancelOrder.fulfilled, (state, action) => {
             state.orderDetails = action.payload;

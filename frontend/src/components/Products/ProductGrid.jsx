@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import demoImg from "../../assets/login.jpg";
 import { AiOutlineHeart, AiFillHeart } from "react-icons/ai";
@@ -14,6 +14,7 @@ import { HiChevronLeft, HiChevronRight, HiSparkles } from "react-icons/hi2";
 import { BsHourglassSplit } from "react-icons/bs";
 import { IoStar } from "react-icons/io5";
 import axios from "axios";
+import { useSelector } from "react-redux";
 import { toast } from "sonner";
 import { formatCountdown, isSaleLive, isSaleUpcoming } from "../../utils/offerCountdown";
 import { cachedGet } from "../../utils/httpCache";
@@ -33,6 +34,25 @@ const jakarta = { fontFamily: "'Plus Jakarta Sans', sans-serif" };
 
 const ProductGrid = ({ products = [], loading, error, variant = "default", wide = false }) => {
   const [page,          setPage]          = useState(1);
+  /* Real Shiprocket ETA for the logged-in user's default address pincode */
+  const authUser = useSelector((st) => st.auth?.user);
+  const userAddr = (authUser?.addresses || []).find((a) => a?.isDefault) || authUser?.addresses?.[0];
+  const userPin = String(userAddr?.postalCode || userAddr?.pincode || "").trim();
+  const [deliveryBy, setDeliveryBy] = useState(null);
+  useEffect(() => {
+    setDeliveryBy(null);
+    if (!authUser || !/^\d{6}$/.test(userPin)) return;
+    let alive = true;
+    cachedGet(`delivery-eta:${userPin}`, () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/products/delivery/check?pincode=${userPin}`).then((r) => r.data), 10 * 60_000)
+      .then((res) => {
+        const d = res?.data ?? res;
+        if (!alive || !d?.isDeliverable || !d.deliveryDate) return;
+        const dt = new Date(d.deliveryDate);
+        setDeliveryBy(isNaN(dt) ? String(d.deliveryDate) : dt.toLocaleDateString("en-IN", { month: "short", day: "numeric" }));
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [authUser, userPin]);
   const [wishlistItems, setWishlistItems] = useState([]);
   const [publicOffers, setPublicOffers] = useState([]);
   const [now, setNow] = useState(Date.now());
@@ -60,7 +80,24 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
   const doShuffle = !editorial && (!sortBy || sortBy === "default" || sortBy === "none");
   const source    = useMemo(() => (doShuffle ? shuffle(safe) : safe), [safe, doShuffle]);
   const totalPages = Math.ceil(source.length / PER_PAGE);
-  const list       = source.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const [infinite, setInfinite] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 1023px)");
+    const on = () => setInfinite(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  const scrollMode = editorial && infinite;
+  const list       = scrollMode ? source.slice(0, page * PER_PAGE) : source.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const sentinelRef = useRef(null);
+  useEffect(() => {
+    if (!scrollMode || page >= totalPages || !sentinelRef.current) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) setPage((p) => Math.min(totalPages, p + 1));
+    }, { rootMargin: "600px 0px" });
+    io.observe(sentinelRef.current);
+    return () => io.disconnect();
+  }, [scrollMode, page, totalPages]);
 
   useEffect(() => { setPage(1); }, [search, safe.length]);
 
@@ -433,6 +470,7 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
     );
   };
 
+
   /* ═══════════════ EDITORIAL CARD (Collections page — Raphaaa Studio design) ═══════════════ */
   const renderEditorialCard = (product) => {
     const {
@@ -440,18 +478,21 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
       salePrice, hasDis, wished, outOfStock, lowStock, discountPct,
     } = deriveCard(product);
 
+    const ageDays = (Date.now() - new Date(product.createdAt).getTime()) / 86400000;
     const topBadge = outOfStock
-      ? { text: "Sold Out", cls: "bg-[#444748] text-white" }
+      ? { text: "Sold Out", bg: "#444748" }
       : saleLive
-      ? { text: "Sale Live", cls: "bg-[#0D8275] text-white" }
+      ? { text: "Sale Live", bg: "#0D8275" }
       : saleSoon
-      ? { text: "Sale Soon", cls: "bg-[#E11B22] text-white" }
-      : isNew
-      ? { text: "New", cls: "bg-[#111111] text-white" }
+      ? { text: "Sale Soon", bg: "#E11B22" }
+      : product.isFeatured
+      ? { text: "BESTSELLER", bg: "#6D3FD9" }
+      : isNew || ageDays < 14
+      ? { text: "Just Launched", bg: "#6D3FD9" }
+      : Number(product.rating) >= 4.2 && Number(product.numReviews) >= 3
+      ? { text: "Rising Star", bg: "#6D3FD9" }
       : lowStock
-      ? { text: `${product.countInStock} Left`, cls: "bg-[#E11B22] text-white" }
-      : hasDis
-      ? { text: "Sale", cls: "bg-[#F5F5F6] text-[#111111]" }
+      ? { text: `Only ${product.countInStock} Left`, bg: "#E11B22" }
       : null;
 
     return (
@@ -471,15 +512,16 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
             />
 
             {topBadge && (
-              <div className="absolute top-2 left-2">
-                <span className={`px-2 py-1 font-bold text-[10px] uppercase tracking-wider rounded ${topBadge.cls}`}>
-                  {topBadge.text}
-                </span>
-              </div>
+              <span
+                className="absolute top-2 left-0 pl-2 pr-4 py-[3px] text-white font-bold text-[10px] sm:text-[11px] leading-tight"
+                style={{ background: topBadge.bg, clipPath: "polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%)", borderRadius: "0 0 0 0" }}
+              >
+                {topBadge.text}
+              </span>
             )}
 
             {isPrebooking && (
-              <div className="absolute top-2 left-2" style={{ marginTop: topBadge ? "26px" : 0 }}>
+              <div className="absolute top-2 left-2" style={{ marginTop: topBadge ? "28px" : 0 }}>
                 <span className="px-2 py-1 bg-[#111111]/90 text-white font-bold text-[10px] uppercase tracking-wider rounded">
                   Prebook
                 </span>
@@ -545,12 +587,17 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
                   <span className="text-[12px] text-[#94969F] line-through">
                     ₹{Math.floor(product.price).toLocaleString("en-IN")}
                   </span>
-                  <span className="text-[12px] font-bold text-[#E11B22]">
-                    ({discountPct}% OFF)
+                  <span className="text-[12px] font-bold text-[#F57C3A]">
+                    {discountPct}% OFF
                   </span>
                 </>
               )}
             </div>
+            {!outOfStock && !isPrebooking && deliveryBy && (
+              <p className="mt-1 text-[11.5px] text-[#3E4152]">
+                Delivery by <span className="font-semibold">{deliveryBy}</span>
+              </p>
+            )}
           </div>
         </Link>
       </div>
@@ -626,8 +673,14 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
         {list.map((product) => editorial ? renderEditorialCard(product) : renderDefaultCard(product))}
       </div>
 
+      {scrollMode && page < totalPages && (
+        <div ref={sentinelRef} className="py-6 flex justify-center">
+          <span className="w-6 h-6 border-2 border-[#111] border-t-transparent rounded-full animate-spin" />
+        </div>
+      )}
+
       {/* ── Pagination ── */}
-      {totalPages > 1 && (
+      {totalPages > 1 && !scrollMode && (
         editorial ? (
           <div className="mt-10 pt-6 flex flex-col items-center gap-3" style={jakarta}>
             <div className="w-full max-w-xs text-center space-y-1.5">

@@ -108,9 +108,13 @@
   .collection-sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: min(320px, 88vw); z-index: 80; background: #faf9fb; overflow-y: auto; transform: translateX(-100%); transition: transform .25s ease; }
   .collection-sidebar.is-open { transform: translateX(0); }
   .collection-backdrop { display: block; position: fixed; inset: 0; background: rgb(0 0 0 / 40%); z-index: 70; }
-  .collection-mobile-actions { position: fixed; bottom: 76px; left: 16px; right: 16px; z-index: 35; display: flex; justify-content: center; border: 1px solid #e9e8ea; border-radius: 6px; background: white; box-shadow: 0 4px 20px rgb(0 0 0 / 10%); }
-  .collection-mobile-actions > * { display: flex; align-items: center; justify-content: center; gap: 8px; width: 50%; padding: 12px; font-size: 12px; font-weight: 700; }
-  .collection-mobile-actions select { max-width: 125px; font-size: 11px; }
+  /* Full-width Sort | Filters bar pinned to the bottom (footer nav is hidden here) */
+  .collection-mobile-actions { position: fixed; bottom: 0; left: 0; right: 0; z-index: 35; display: flex; justify-content: center; border-top: 1px solid #e9e8ea; border-radius: 0; background: white; box-shadow: 0 -4px 16px rgb(0 0 0 / 8%); padding-bottom: env(safe-area-inset-bottom); }
+  .collection-mobile-actions > * { display: flex; align-items: center; justify-content: center; gap: 8px; width: 50%; height: 54px; padding: 0 12px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #111; }
+  .collection-mobile-actions select { max-width: 150px; font-size: 13px; font-weight: 600; text-transform: none; letter-spacing: 0; border: 0; background: transparent; color: #0284c7; }
+  .reference-collection { padding-bottom: calc(54px + env(safe-area-inset-bottom)); }
+  /* The mobile header shows the title, so hide the desktop toolbar here */
+  .collection-toolbar { display: none; }
   .collection-mobile-actions button { border-left: 1px solid #eee; }
 }
 @media (max-width: 767px) {

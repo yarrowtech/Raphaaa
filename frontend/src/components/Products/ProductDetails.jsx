@@ -4,7 +4,7 @@ import { trackView } from "../../utils/recentlyViewed";
 import { prettyColorLabel, displayColorName } from "../../utils/colorCatalog";
 import ProductGrid from "./ProductGrid";
 import { HiOutlineShoppingBag } from "react-icons/hi";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
   fetchProductDetails,
@@ -28,6 +28,7 @@ import { Helmet } from "react-helmet-async";
 import { formatCountdown, isSaleLive, isSaleUpcoming } from "../../utils/offerCountdown";
 import { cachedGet } from "../../utils/httpCache";
 import { trackEvent } from "../Common/SiteTracker";
+import CollectionMobileHeader from "./CollectionMobileHeader";
 import { useSecureImage, proxyImageUrl } from "../../utils/secureImages";
 import { HiScale } from "react-icons/hi2";
 import {
@@ -190,7 +191,9 @@ const ProductDetails = () => {
     }
     let cancelled = false;
     axios
-      .get(`${import.meta.env.VITE_BACKEND_URL}/api/offers/for-product/${pid}`)
+      .get(`${import.meta.env.VITE_BACKEND_URL}/api/offers/for-product/${pid}`, {
+        headers: localStorage.getItem("userToken") ? { Authorization: `Bearer ${localStorage.getItem("userToken")}` } : {},
+      })
       .then(({ data }) => {
         if (!cancelled && Array.isArray(data)) setProductOffers(data);
       })
@@ -446,6 +449,17 @@ const ProductDetails = () => {
 
   const couponOffers = productOffers.filter((o) => o.couponCode);
   const autoOffers = productOffers.filter((o) => !o.couponCode);
+  const [dealSheetOpen, setDealSheetOpen] = useState(false);
+  const bestCouponSaving = couponOffers.reduce((m, o) => Math.max(m, estimateOfferSaving(o)), 0);
+  const autoSaving = autoOffers.reduce((m, o) => m + estimateOfferSaving(o), 0);
+  const dealSaving = Math.min(Math.max(0, Number(displayPrice) - 1), bestCouponSaving + autoSaving);
+  const dealPrice = Math.max(0, Math.floor(Number(displayPrice) - dealSaving));
+  const hasAnyDeal = couponOffers.length > 0 || autoOffers.length > 0 || paymentOffers.length > 0;
+  useEffect(() => {
+    if (!dealSheetOpen) return undefined;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = ""; };
+  }, [dealSheetOpen]);
 
   const isCouponApplied = (code) =>
     appliedCoupons.includes(String(code || "").trim().toUpperCase());
@@ -513,6 +527,121 @@ const ProductDetails = () => {
     const id = setInterval(() => setViewersNow(Math.floor(Math.random() * 18) + 4), 30000);
     return () => clearInterval(id);
   }, []);
+
+  /* Mobile/tablet: swipe gallery index + fixed "Add to Bag" bar that
+     hides while the in-page Add to Bag button is on screen. */
+  const [mobileSlide, setMobileSlide] = React.useState(0);
+  const [similarSheetOpen, setSimilarSheetOpen] = React.useState(false);
+  const [reviewsPageOpen, setReviewsPageOpen] = React.useState(false);
+  const [expandedReviews, setExpandedReviews] = React.useState({});
+  React.useEffect(() => {
+    if (!reviewsPageOpen) return undefined;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = ""; };
+  }, [reviewsPageOpen]);
+  const [bestSellers, setBestSellers] = React.useState([]);
+  React.useEffect(() => {
+    let alive = true;
+    cachedGet("best-sellers", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/products/best-seller`).then((r) => r.data), 5 * 60_000)
+      .then((d) => alive && setBestSellers(Array.isArray(d) ? d : []))
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  React.useEffect(() => {
+    if (!similarSheetOpen) return undefined;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = ""; };
+  }, [similarSheetOpen]);
+  const etaUser = useSelector((st) => st.auth?.user);
+  /* Saved addresses come from /api/user/addresses (the auth user object in
+     Redux doesn't carry them). */
+  const [savedAddrs, setSavedAddrs] = React.useState([]);
+  React.useEffect(() => {
+    const token = localStorage.getItem("userToken");
+    if (!etaUser || !token) { setSavedAddrs([]); return undefined; }
+    let alive = true;
+    axios
+      .get(`${import.meta.env.VITE_BACKEND_URL}/api/user/addresses`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(({ data }) => alive && setSavedAddrs(Array.isArray(data) ? data : data?.addresses || []))
+      .catch(() => alive && setSavedAddrs(etaUser?.addresses || []));
+    const onUpdate = (e) => Array.isArray(e.detail) && setSavedAddrs(e.detail);
+    window.addEventListener("address:list-updated", onUpdate);
+    return () => { alive = false; window.removeEventListener("address:list-updated", onUpdate); };
+  }, [etaUser]);
+  const etaAddr = savedAddrs.find((a) => a?.isDefault) || savedAddrs[0];
+  /* Delivery location chosen in the mobile "Select Delivery Location" sheet
+     (saved address, typed pincode or current location). Falls back to the
+     user's default address. */
+  const [pickedLoc, setPickedLoc] = React.useState(null); // { pin, label }
+  const [addrSheetOpen, setAddrSheetOpen] = React.useState(false);
+  const [sheetPin, setSheetPin] = React.useState("");
+  const [locating, setLocating] = React.useState(false);
+  const defaultLoc = etaAddr && /^\d{6}$/.test(String(etaAddr.postalCode || etaAddr.pincode || "").trim())
+    ? { pin: String(etaAddr.postalCode || etaAddr.pincode).trim(), label: [etaAddr.city, etaAddr.state].filter(Boolean).join(" - "), addr: etaAddr }
+    : null;
+  const activeLoc = pickedLoc || (etaUser ? defaultLoc : null);
+  const etaPin = activeLoc?.pin || "";
+  const [etaDate, setEtaDate] = React.useState(null);
+  const [etaInfo, setEtaInfo] = React.useState(null); // full /delivery/check response
+  React.useEffect(() => {
+    setEtaDate(null);
+    setEtaInfo(null);
+    if (!/^\d{6}$/.test(etaPin)) return undefined;
+    let alive = true;
+    cachedGet(`delivery-eta:${etaPin}`, () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/products/delivery/check?pincode=${etaPin}`).then((r) => r.data), 10 * 60_000)
+      .then((d) => {
+        if (!alive || !d) return;
+        setEtaInfo(d);
+        if (!d.isDeliverable || !d.deliveryDate) return;
+        const dt = new Date(d.deliveryDate);
+        setEtaDate(isNaN(dt) ? String(d.deliveryDate) : dt.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }));
+      })
+      .catch(() => alive && setEtaInfo({ error: true }));
+    return () => { alive = false; };
+  }, [etaPin]);
+  React.useEffect(() => {
+    if (!addrSheetOpen) return undefined;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = ""; };
+  }, [addrSheetOpen]);
+  const pickPin = (pin, label = "", addr = null) => {
+    if (!/^\d{6}$/.test(pin)) { toast.error("Please enter a valid 6-digit pincode"); return; }
+    setPickedLoc({ pin, label, addr });
+    setAddrSheetOpen(false);
+  };
+  const useCurrentLocation = () => {
+    if (!navigator.geolocation) { toast.error("Location is not supported on this device"); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        try {
+          const { data } = await axios.get("https://nominatim.openstreetmap.org/reverse", {
+            params: { format: "json", lat: coords.latitude, lon: coords.longitude, addressdetails: 1 },
+          });
+          const a = data?.address || {};
+          const pin = String(a.postcode || "").replace(/\s/g, "");
+          if (!/^\d{6}$/.test(pin)) throw new Error("no pin");
+          pickPin(pin, [a.suburb || a.village || a.town || a.city || a.county, a.state].filter(Boolean).join(" - "));
+        } catch {
+          toast.error("Couldn't detect your pincode. Please enter it manually.");
+        } finally {
+          setLocating(false);
+        }
+      },
+      () => { setLocating(false); toast.error("Location permission is off. Please allow it or enter a pincode."); },
+      { enableHighAccuracy: false, timeout: 10000 }
+    );
+  };
+  const [inlineCtaVisible, setInlineCtaVisible] = React.useState(true);
+  const [inlineCtaEl, setInlineCtaEl] = React.useState(null);
+  React.useEffect(() => {
+    if (!inlineCtaEl) { setInlineCtaVisible(true); return undefined; }
+    // Show the fixed bar only while the in-page button is still BELOW the
+    // screen. Once the user has scrolled to / past it, keep it hidden.
+    const io = new IntersectionObserver(([e]) => setInlineCtaVisible(e.isIntersecting || e.boundingClientRect.top < 0), { threshold: 0.1 });
+    io.observe(inlineCtaEl);
+    return () => io.disconnect();
+  }, [inlineCtaEl]);
 
   const [showStickyCTA, setShowStickyCTA] = React.useState(false);
   React.useEffect(() => {
@@ -1330,6 +1459,67 @@ const ProductDetails = () => {
       }
     : null;
 
+  /* Small product card used in the "Similar Products" sheet and the
+     "Best Selling Products" row (mobile / tablet). */
+  const renderMiniCard = (product) => {
+                    const timed = getCardTimedOffer(product);
+                    const live = isSaleLive(timed);
+                    const price = live ? Number(timed?.discountPrice || product.price || 0) : Number(product.discountPrice || product.price || 0);
+                    const mrp = Number(product.price || 0);
+                    const hasDis = price > 0 && price < mrp;
+                    const pct = hasDis ? Math.round((1 - price / mrp) * 100) : 0;
+                    const url = `/product/${String(product.name || "").toLowerCase().replace(/\s+/g, "-")}/p/${encodeURIComponent(product._id)}`;
+                    const go = () => { setSimilarSheetOpen(false); navigate(url); window.scrollTo({ top: 0 }); };
+                    const wished = isInWishlist(product._id);
+                    return (
+                      <div key={product._id} className="snap-start shrink-0 w-[25vw] max-w-[115px] flex flex-col">
+                        <div className="relative aspect-[3/4] rounded-lg overflow-hidden bg-[#F0F9FF]">
+                          <button type="button" onClick={go} className="block w-full h-full" aria-label={product.name}>
+                            <img
+                              src={product.colorVariants?.[0]?.images?.[0]?.url || product.images?.[0]?.url || "/no-image.png"}
+                              alt={product.name}
+                              loading="lazy"
+                              className="w-full h-full object-cover object-top"
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => (wished ? handleRemoveFromWishlist(product._id) : handleAddToWishlist(product))}
+                            aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
+                            className={cx("absolute top-1 right-1 w-6 h-6 rounded-full bg-white/90 shadow flex items-center justify-center", wished ? "text-[#E11B22]" : "text-[#17181A]")}
+                          >
+                            {wished ? <AiFillHeart className="text-xs" /> : <AiOutlineHeart className="text-xs" />}
+                          </button>
+                          {Number(product.rating) > 0 && (
+                            <span className="absolute bottom-1 left-1 flex items-center gap-0.5 bg-white/90 rounded px-1 py-[1px] text-[9px] font-bold text-[#17181A]">
+                              {Number(product.rating).toFixed(1)} <span className="text-[#0D8275]">★</span>
+                            </span>
+                          )}
+                        </div>
+                        <button type="button" onClick={go} className="text-left mt-1.5 flex-1">
+                          <p className="text-[11px] font-bold text-[#17181A] truncate">{product.name}</p>
+                          <p className="text-[10px] text-[#5E605F] truncate">{product.brand || "Raphaaa"}</p>
+                          <p className="mt-0.5 flex items-baseline gap-1 whitespace-nowrap overflow-hidden">
+                            {hasDis && <span className="text-[9px] text-[#94969F] line-through">₹{Math.floor(mrp).toLocaleString("en-IN")}</span>}
+                            <span className="text-[11px] font-bold text-[#17181A]">₹{Math.floor(price).toLocaleString("en-IN")}</span>
+                            {hasDis && <span className="text-[9px] font-bold text-[#F57C3A]">{pct}%</span>}
+                          </p>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={go}
+                          className="mt-1.5 h-7 rounded-md border border-sky-500 text-sky-700 text-[10.5px] font-bold active:bg-sky-50"
+                        >
+                          Add to Cart
+                        </button>
+                      </div>
+                    );
+  };
+
+  const bestSellerCards = (bestSellers || [])
+    .filter((b) => b && b.productId && String(b.productId) !== String(selectedProduct?._id) && b.isPublished !== false)
+    .map((b) => ({ _id: b.productId, name: b.name, brand: b.brand, rating: b.rating, price: b.price, discountPrice: b.discountPrice, images: [{ url: b.image }] }));
+
   return (
     <div
       className={cx(
@@ -1361,11 +1551,304 @@ const ProductDetails = () => {
             )}
           </Helmet>
 
-          <div className="max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 pt-5">
+          <CollectionMobileHeader compact title={selectedProduct.name} />
+
+          {similarSheetOpen && (
+            <div className="lg:hidden fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-label="Similar products">
+              <div className="absolute inset-0 bg-black/40" onClick={() => setSimilarSheetOpen(false)} />
+              <div className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white pb-5" style={{ animation: "sheetUp .28s ease-out" }}>
+                <style>{"@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}"}</style>
+                <div className="flex items-center justify-between px-5 pt-5 pb-3">
+                  <h3 className="text-[16px] font-bold text-[#17181A]">Similar Products</h3>
+                  <button onClick={() => setSimilarSheetOpen(false)} aria-label="Close" className="w-9 h-9 flex items-center justify-center text-[26px] leading-none text-[#17181A]">×</button>
+                </div>
+                <div className="flex flex-nowrap gap-2 w-full overflow-x-auto overflow-y-hidden overscroll-x-contain touch-pan-x touch-pan-y px-4 pb-1 snap-x scroll-px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ WebkitOverflowScrolling: "touch" }}>
+                  {resolvedSimilarProducts.slice(0, 12).map((product) => renderMiniCard(product))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {addrSheetOpen && (
+            <div className="lg:hidden fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-label="Select delivery location">
+              <div className="absolute inset-0 bg-black/40" onClick={() => setAddrSheetOpen(false)} />
+              <div className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-t-3xl bg-white pb-6" style={{ animation: "sheetUp .28s ease-out" }}>
+                <style>{"@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}"}</style>
+                <div className="flex items-start gap-3 px-5 py-5 bg-linear-to-r from-sky-50 to-indigo-50 rounded-t-3xl">
+                  <svg className="shrink-0 mt-0.5 text-sky-600" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.5" fill="currentColor" /><path d="M12 1v3M12 20v3M1 12h3M20 12h3" /></svg>
+                  <div className="flex-1">
+                    <p className="text-[17px] font-bold text-[#17181A]">Use current location</p>
+                    <p className="text-[13px] text-[#5E605F] leading-snug">Allow location access for an accurate delivery date</p>
+                  </div>
+                  <button type="button" onClick={useCurrentLocation} disabled={locating} className="shrink-0 h-9 px-4 rounded-lg bg-sky-600 text-white text-[14px] font-bold disabled:opacity-60">
+                    {locating ? "…" : "Grant"}
+                  </button>
+                </div>
+
+                <div className="px-5 pt-5 space-y-3">
+                  <p className="text-[16px] font-bold text-[#17181A]">Select Delivery Location</p>
+
+                  {activeLoc && (
+                    <div className="flex items-start gap-3 rounded-xl bg-sky-50 px-4 py-3">
+                      <svg className="shrink-0 mt-0.5" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#17181A" strokeWidth="1.8"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z" /><circle cx="12" cy="9" r="2.5" /></svg>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[15px] font-bold text-[#17181A] truncate">Selected Location{activeLoc.label ? ` - ${activeLoc.label.split(" - ")[0]}` : ""}</p>
+                        <p className="text-[14px] text-[#5E605F] truncate">{[activeLoc.label.split(" - ").slice(1).join(" - "), activeLoc.pin, "India"].filter(Boolean).join(" ")}</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {savedAddrs.length > 0 && (
+                    <div className="space-y-2">
+                      {savedAddrs.map((a, i) => {
+                        const pin = String(a.postalCode || a.pincode || "").trim();
+                        const label = [a.city, a.state].filter(Boolean).join(" - ");
+                        const selected = activeLoc?.addr ? activeLoc.addr === a : activeLoc?.pin === pin;
+                        return (
+                          <button
+                            key={a._id || i}
+                            type="button"
+                            onClick={() => pickPin(pin, label, a)}
+                            className={cx("w-full text-left rounded-xl border px-4 py-3 flex items-start gap-3", selected ? "border-sky-500 bg-sky-50/40" : "border-gray-200")}
+                          >
+                            <span className={cx("mt-1 w-4 h-4 rounded-full border-2 shrink-0", selected ? "border-sky-600 bg-sky-600 shadow-[inset_0_0_0_2px_white]" : "border-gray-400")} />
+                            <span className="min-w-0">
+                              <span className="block text-[14.5px] font-bold text-[#17181A] truncate">
+                                {[a.firstName || a.name, a.lastName].filter(Boolean).join(" ") || label}
+                                {a.isDefault && <span className="ml-2 text-[11px] font-bold text-sky-700 bg-sky-100 rounded px-1.5 py-0.5">DEFAULT</span>}
+                              </span>
+                              <span className="block text-[13px] text-[#5E605F] line-clamp-2">
+                                {[a.address || a.street || a.addressLine1, a.city, a.state, pin].filter(Boolean).join(", ")}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <form
+                    onSubmit={(e) => { e.preventDefault(); pickPin(sheetPin); }}
+                    className="flex items-center gap-2 rounded-xl border border-gray-300 px-3 h-12 focus-within:border-sky-500"
+                  >
+                    <svg className="shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#707072" strokeWidth="1.8"><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z" /><circle cx="12" cy="9" r="2.5" /></svg>
+                    <input
+                      inputMode="numeric"
+                      placeholder="Enter pincode"
+                      value={sheetPin}
+                      onChange={(e) => setSheetPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      className="flex-1 min-w-0 h-full outline-none text-[15px] bg-transparent"
+                    />
+                    <button type="submit" disabled={sheetPin.length !== 6} className="shrink-0 text-[14px] font-bold text-sky-600 disabled:text-gray-400">Check</button>
+                  </form>
+
+                  {etaUser ? (
+                    <Link to="/profile" className="inline-flex items-center gap-2 pt-1 text-[15px] font-bold text-[#17181A]">
+                      + Add new address <span aria-hidden>›</span>
+                    </Link>
+                  ) : (
+                    <Link to={`/login?redirect=${encodeURIComponent(window.location.pathname)}`} className="inline-flex items-center gap-2 pt-1 text-[15px] font-bold text-[#17181A]">
+                      Log in to use your saved addresses <span aria-hidden>›</span>
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {dealSheetOpen && (
+            <div className="lg:hidden fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-label="Offers">
+              <div className="absolute inset-0 bg-black/40 animate-[fadeIn_.2s_ease]" onClick={() => setDealSheetOpen(false)} />
+              <div className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-t-3xl bg-white pb-6" style={{ animation: "sheetUp .28s ease-out" }}>
+                <style>{"@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}"}</style>
+                <div className="relative px-5 pt-6 pb-4 text-center bg-linear-to-b from-sky-50 to-white">
+                  <button onClick={() => setDealSheetOpen(false)} aria-label="Close" className="absolute right-3 top-3 w-10 h-10 flex items-center justify-center text-2xl text-[#17181A]">×</button>
+                  <span className="mx-auto mb-2 w-14 h-14 rounded-full bg-linear-to-br from-sky-400 to-indigo-500 text-white text-[11px] font-extrabold leading-[1.05] flex items-center justify-center -rotate-6 shadow">MEGA<br />DEAL</span>
+                  <p className="flex items-center justify-center gap-2 text-[20px] font-bold text-[#17181A]">
+                    {dealSaving > 0 ? <>Get at <span className="underline decoration-sky-400 decoration-2 underline-offset-4">₹{dealPrice.toLocaleString("en-IN")}</span></> : "Offers for you"}
+                    {dealSaving > 0 && <span className="rounded-lg bg-[#16A34A] text-white text-[13px] px-2.5 py-1">Extra ₹{dealSaving.toLocaleString("en-IN")} Off</span>}
+                  </p>
+                  <p className="mt-1 text-[13.5px] text-[#5E605F]">Combine coupons &amp; offers to get maximum discount</p>
+                </div>
+
+                <div className="px-4 space-y-3">
+                  {couponOffers.map((offer) => {
+                    const applied = isCouponApplied(offer.couponCode);
+                    const saving = estimateOfferSaving(offer);
+                    return (
+                      <div key={offer._id} className="rounded-2xl border border-gray-200 p-4">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-[15px] text-[#17181A]">
+                              Coupon <span className="font-bold">{offer.couponCode}</span>
+                              {offer.newUserOnly && <span className="ml-2 align-middle text-[10.5px] font-bold uppercase tracking-wide text-rose-600 bg-rose-50 border border-rose-200 rounded px-1.5 py-0.5">First order only</span>}
+                            </p>
+                            {saving > 0 && <p className="text-[14px] font-bold text-[#0D8275]">₹{saving.toLocaleString("en-IN")} off</p>}
+                            <p className="mt-0.5 text-[14px] text-[#3E4152]">
+                              {offer.minCartSubtotal ? `On orders above ₹${Number(offer.minCartSubtotal).toLocaleString("en-IN")}` : offer.title}
+                            </p>
+                            {offer.minCartSubtotal && offer.title && <p className="text-[12.5px] text-[#707072] mt-0.5">{offer.title}</p>}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleApplyCouponOffer(offer)}
+                            className={cx("shrink-0 h-9 px-4 rounded-lg text-[13px] font-bold border", applied ? "border-[#0D8275] text-[#0D8275] bg-[#e6f6f3]" : "border-sky-500 text-sky-600 bg-white")}
+                          >
+                            {applied ? "Applied ✓" : "Apply"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {autoOffers.map((offer) => {
+                    const saving = estimateOfferSaving(offer);
+                    return (
+                      <div key={offer._id} className="rounded-2xl border border-gray-200 p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="text-[15px] font-bold text-[#17181A]">{offer.title}</p>
+                          {saving > 0 && <span className="shrink-0 text-[14px] font-bold text-[#0D8275]">₹{saving.toLocaleString("en-IN")} off</span>}
+                        </div>
+                        <p className="mt-1 text-[13px] font-semibold text-[#0D8275]">Auto-applied at checkout</p>
+                      </div>
+                    );
+                  })}
+
+                  {paymentOffers.length > 0 && (
+                    <div className="rounded-2xl border border-sky-100 overflow-hidden">
+                      <p className="px-4 py-3 bg-sky-50 text-[14.5px] font-bold text-[#17181A]">Bank Offers</p>
+                      <ul className="divide-y divide-gray-100">
+                        {paymentOffers.map((offer, i) => (
+                          <li key={offer.id || i} className="flex items-start gap-3 px-4 py-3 text-[13.5px] text-[#17181A]">
+                            {offer.logo ? (
+                              <img src={offer.logo} alt="" className="w-7 h-7 object-contain shrink-0 rounded" />
+                            ) : (
+                              <span className="w-7 h-7 shrink-0 rounded bg-sky-100 text-sky-700 flex items-center justify-center text-xs font-bold">%</span>
+                            )}
+                            <span className="flex-1 leading-snug">{offer.displayText}</span>
+                            {offer.tncUrl && (
+                              <a href={offer.tncUrl} target="_blank" rel="noreferrer" className="shrink-0 text-[12px] font-bold text-sky-600">T&amp;C</a>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {inlineCtaEl && !inlineCtaVisible && (
+            <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-gray-100 px-4 pt-2.5 shadow-[0_-4px_14px_rgba(0,0,0,0.06)]" style={{ paddingBottom: "max(10px, env(safe-area-inset-bottom))" }}>
+              {isOutOfStock ? (
+                <button
+                  type="button"
+                  onClick={handleNotifyMe}
+                  disabled={isNotifySubmitting || isNotifySubscribed || !selectedVariantSku}
+                  className={cx(
+                    "w-full h-12 rounded-xl flex items-center justify-center gap-2 font-bold text-[15px] transition active:scale-[0.99]",
+                    isNotifySubscribed
+                      ? "bg-[#e6f6f3] text-[#0D8275]"
+                      : isNotifySubmitting || !selectedVariantSku
+                      ? "bg-[#f5f3f5] text-[#94969F]"
+                      : "bg-[#7dd3fc] text-[#17181a]"
+                  )}
+                >
+                  <FiBell className="text-base" />
+                  {isNotifySubscribed ? "Subscribed" : isNotifySubmitting ? "Submitting..." : "Notify Me"}
+                </button>
+              ) : (
+              <button
+                onClick={handleAddToCart}
+                disabled={isButtonDisabled}
+                className={cx(
+                  "w-full h-12 rounded-xl flex items-center justify-center gap-2 font-bold text-[15px] transition active:scale-[0.99]",
+                  isButtonDisabled ? "bg-[#f5f3f5] text-[#94969F]" : "bg-[#7dd3fc] text-[#17181a]"
+                )}
+              >
+                <FaCartShopping className="text-base" />
+                {isAddingToCart ? "Adding…" : "Add to Cart"}
+              </button>
+              )}
+            </div>
+          )}
+
+          <div className="max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 pt-0 lg:pt-5">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
               {/* LEFT: Image Gallery */}
               <div className="lg:col-span-5">
-                <div className="lg:sticky lg:top-20">
+                {/* Mobile / tablet swipe gallery */}
+                <div className="lg:hidden -mx-4 md:-mx-8 relative">
+                  <div
+                    className="flex overflow-x-auto snap-x snap-mandatory rounded-b-[28px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-[#F0F9FF]"
+                    onScroll={(e) => {
+                      const el = e.currentTarget;
+                      setMobileSlide(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+                    }}
+                  >
+                    {(displayImages.length ? displayImages : selectedProduct.images || []).map((img, i, arr) => (
+                      <button
+                        key={i}
+                        type="button"
+                        className="w-full shrink-0 snap-center h-[62vh] max-h-[520px] md:h-[58vh] md:max-h-[640px]"
+                        onClick={() => handleImageClick(img.url, Math.max(0, modalImages.findIndex((u) => u === img.url)))}
+                        aria-label={"Image " + (i + 1) + " of " + arr.length}
+                      >
+                        <img src={img.url} alt={img.altText || selectedProduct.name} loading={i ? "lazy" : "eager"} className="w-full h-full object-contain" draggable={false} />
+                      </button>
+                    ))}
+                  </div>
+
+                  {(() => {
+                    const ageDays = (Date.now() - new Date(selectedProduct.createdAt).getTime()) / 86400000;
+                    const tag = saleLive ? "Sale Live"
+                      : selectedProduct.isFeatured ? "BESTSELLER"
+                      : ageDays < 14 ? "Just Launched"
+                      : Number(selectedProduct.rating) >= 4.2 && Number(selectedProduct.numReviews) >= 3 ? "Rising Star"
+                      : null;
+                    return tag ? (
+                      <span className="absolute top-3 left-0 pl-2.5 pr-5 py-1 text-white font-bold text-[11px]" style={{ background: "#0284C7", clipPath: "polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%)" }}>
+                        {tag}
+                      </span>
+                    ) : null;
+                  })()}
+
+                  <button
+                    onClick={() => (isInWishlist(selectedProduct._id) ? handleRemoveFromWishlist(selectedProduct._id) : handleAddToWishlist(selectedProduct))}
+                    aria-label={isInWishlist(selectedProduct._id) ? "Remove from wishlist" : "Add to wishlist"}
+                    className={cx("absolute top-3 right-3 w-10 h-10 rounded-full bg-white/90 shadow flex items-center justify-center", isInWishlist(selectedProduct._id) ? "text-[#E11B22]" : "text-[#17181A]")}
+                  >
+                    {isInWishlist(selectedProduct._id) ? <AiFillHeart className="text-xl" /> : <AiOutlineHeart className="text-xl" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => (resolvedSimilarProducts.length ? setSimilarSheetOpen(true) : toast.info("No similar products yet"))}
+                    className={cx("absolute left-3 flex items-center gap-1.5 bg-white rounded-lg px-3 h-9 text-[13px] font-bold text-[#17181A] shadow", displayImages.length > 1 ? "bottom-9" : "bottom-3")}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M3 7v10M21 7v10" /></svg>
+                    View Similar
+                  </button>
+
+                  {selectedProduct.rating > 0 && selectedProduct.numReviews > 0 && (
+                    <span className={cx("absolute right-3 flex items-center gap-1.5 bg-white rounded-lg px-2.5 h-9 text-[13px] font-bold text-[#17181A] shadow", displayImages.length > 1 ? "bottom-9" : "bottom-3")}>
+                      {Number(selectedProduct.rating).toFixed(1)} <span className="text-[#0D8275]">★</span>
+                      <span className="text-gray-300 font-normal">|</span>
+                      <span className="font-medium text-gray-600">{selectedProduct.numReviews}</span>
+                    </span>
+                  )}
+
+                  {displayImages.length > 1 && (
+                    <div className="flex justify-center gap-1.5 py-2.5 bg-white">
+                      {displayImages.map((_, i) => (
+                        <span key={i} className={cx("h-1.5 rounded-full transition-all", i === mobileSlide ? "w-4 bg-sky-500" : "w-1.5 bg-gray-300")} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="hidden lg:block lg:sticky lg:top-20">
                   <div className="flex gap-3 relative">
                     {/* Thumbnails (desktop) */}
                     <div className="hidden md:flex flex-col items-center gap-1.5 flex-shrink-0 w-[68px]">
@@ -1557,18 +2040,31 @@ const ProductDetails = () => {
                   {/* Brand + Title */}
                   <div>
                     {selectedProduct.brand && (
-                      <p className="text-xs font-bold tracking-[0.16em] text-[#5E605F] uppercase">
+                      <p className="hidden lg:block text-xs font-bold tracking-[0.16em] text-[#5E605F] uppercase">
                         {selectedProduct.brand}
                       </p>
                     )}
-                    <h1 className="mt-1.5 mb-1 text-[26px] md:text-[30px] leading-[1.15] font-extrabold text-[#17181A] tracking-[-0.01em]">
-                      {selectedProduct.name}
-                    </h1>
+                    <div className="flex items-start gap-3">
+                      <div className="flex-1 min-w-0">
+                        <h1 className="mt-1 mb-0 text-[17px] leading-snug font-bold text-[#17181A] lg:mt-1.5 lg:mb-1 lg:text-[30px] lg:leading-[1.15] lg:font-extrabold lg:text-[#17181A] lg:tracking-[-0.01em]">
+                          {selectedProduct.name}
+                        </h1>
+                        <p className="lg:hidden mt-0.5 text-[14px] font-normal text-[#5E605F]">{selectedProduct.brand || "Raphaaa"}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShareOpen(true)}
+                        aria-label="Share"
+                        className="lg:hidden shrink-0 mt-1 w-11 h-11 rounded-full border border-gray-200 shadow-sm bg-white flex items-center justify-center text-[#17181A] active:bg-gray-50"
+                      >
+                        <FiShare2 className="text-[20px]" />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Rating row */}
                   {selectedProduct.rating > 0 && selectedProduct.numReviews > 0 && (
-                    <div className="flex items-center gap-3 flex-wrap">
+                    <div className="hidden lg:flex items-center gap-3 flex-wrap">
                       <div className="flex items-center gap-1 bg-[#0D8275] text-white text-xs font-bold px-2 py-0.5 rounded">
                         {selectedProduct.rating.toFixed(1)} ★
                       </div>
@@ -1581,8 +2077,62 @@ const ProductDetails = () => {
                     </div>
                   )}
 
+                  {/* Price — mobile / tablet */}
+                  <div className="lg:hidden -mt-3 space-y-1.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {showDiscount && (
+                        <span className="text-[15px] text-[#94969F]">
+                          MRP <span className="line-through">₹{Math.floor(originalPrice).toLocaleString("en-IN")}</span>
+                        </span>
+                      )}
+                      <span className="text-[20px] font-extrabold text-[#17181A]">₹{Math.floor(displayPrice).toLocaleString("en-IN")}</span>
+                      {showDiscount && (
+                        <span className="text-[13px] font-bold text-white bg-rose-500 pl-2 pr-3 py-0.5" style={{ clipPath: "polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%)" }}>
+                          {resolvedOfferPercentage || selectedProduct.offerPercentage || Math.round((1 - displayPrice / originalPrice) * 100)}% OFF!
+                        </span>
+                      )}
+                    </div>
+                    {saleLive ? (
+                      <p className="text-[14px] font-bold text-sky-600">Sale Live</p>
+                    ) : showDiscount ? (
+                      <p className="text-[14px] font-bold text-sky-600">Great Deal</p>
+                    ) : null}
+                    <p className="text-[12px] text-[#5E605F]">Inclusive of all taxes</p>
+                    {finalPrice && (
+                      <div className="inline-flex items-center gap-2 bg-sky-50 border border-sky-200 px-3 py-1.5 rounded text-sm text-sky-700">
+                        <span className="font-bold">Coupon price: ₹{finalPrice}</span>
+                        <span className="text-xs">Applied!</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Mega deal card — mobile / tablet */}
+                  {hasAnyDeal && (
+                    <button
+                      type="button"
+                      onClick={() => setDealSheetOpen(true)}
+                      className="lg:hidden w-full text-left rounded-2xl border border-sky-100 overflow-hidden bg-white"
+                    >
+                      <div className="flex items-center gap-3 px-3.5 py-3 bg-sky-50/70">
+                        <span className="shrink-0 w-11 h-11 rounded-full bg-linear-to-br from-sky-400 to-indigo-500 text-white text-[9px] font-extrabold leading-[1.05] flex items-center justify-center text-center -rotate-6">MEGA<br />DEAL</span>
+                        <span className="flex-1 text-[18px] font-bold text-[#17181A]">
+                          {dealSaving > 0 ? <>Get at <span className="underline decoration-sky-400 decoration-2 underline-offset-4">₹{dealPrice.toLocaleString("en-IN")}</span></> : "Offers for you"}
+                        </span>
+                        {dealSaving > 0 && (
+                          <span className="shrink-0 rounded-lg bg-[#16A34A] text-white text-[13px] font-bold px-2.5 py-1.5">Extra ₹{dealSaving.toLocaleString("en-IN")} Off</span>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between px-3.5 py-2.5 text-[13.5px] text-[#3E4152]">
+                        <span>
+                          {[couponOffers.length > 0 && "With Coupon", autoOffers.length > 0 && "Auto Offer", paymentOffers.length > 0 && "Bank Offer"].filter(Boolean).join(" + ")}
+                        </span>
+                        <span className="font-bold text-sky-600 flex items-center gap-1">Details <span aria-hidden>›</span></span>
+                      </div>
+                    </button>
+                  )}
+
                   {/* Price */}
-                  <div className="space-y-1">
+                  <div className="hidden lg:block space-y-1">
                     <div className="flex items-baseline gap-2.5 flex-wrap">
                       <span className="text-[28px] font-extrabold text-[#17181A]">
                         ₹{Math.floor(displayPrice).toLocaleString("en-IN")}
@@ -1636,7 +2186,7 @@ const ProductDetails = () => {
                           </span>
                         )}
                       </p>
-                      <div className="flex flex-wrap gap-3">
+                      <div className="flex gap-3 overflow-x-auto pb-1 pt-1 pl-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex-wrap lg:overflow-visible">
                         {effectiveColors.map((color) => {
                           const cvEntry = hasColorVariants
                             ? selectedProduct.colorVariants.find(
@@ -1666,12 +2216,12 @@ const ProductDetails = () => {
                               title={label}
                               aria-label={isActive ? `${label}, selected` : label}
                               className={cx(
-                                "relative transition-all duration-200 rounded-full",
+                                "relative shrink-0 transition-all duration-200 rounded-full",
                                 thumb
                                   ? cx(
-                                      "w-14 h-14 rounded overflow-hidden",
+                                      "w-[74px] h-[98px] rounded-lg lg:w-14 lg:h-14 lg:rounded overflow-hidden",
                                       isActive
-                                        ? "ring-2 ring-[#17181A] ring-offset-2"
+                                        ? "ring-2 ring-sky-500 lg:ring-[#17181A] ring-offset-2"
                                         : "opacity-60 hover:opacity-100"
                                     )
                                   : cx(
@@ -1705,9 +2255,6 @@ const ProductDetails = () => {
                         <p className="text-[13px]">
                           <span className="text-[#5E605F]">Size:</span>{" "}
                           {selectedSize && <span className="font-bold text-[#17181A]">{selectedSize}</span>}
-                          {!isOutOfStock && selectedVariantStock > 0 && selectedVariantStock <= 5 && (
-                            <span className="text-[#B4441C] font-bold ml-1.5">Only {selectedVariantStock} left</span>
-                          )}
                         </p>
                         <button
                           type="button"
@@ -1719,33 +2266,44 @@ const ProductDetails = () => {
                             setSizeChartTab("chart");
                             setSizeChartOpen(true);
                           }}
-                          className="text-[13px] font-semibold text-[#7dd3fc] hover:text-[#4ec3fb] transition flex items-center gap-1"
+                          className="text-[13px] font-bold text-[#0369A1] hover:text-[#075985] transition flex items-center gap-1"
                         >
                           <FaRulerHorizontal size={13} /> Size guide
                         </button>
                       </div>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap items-start gap-2">
                         {effectiveSizes.map((size) => {
                           const sizeStock = getSizeStock(size);
                           const outOfStock = !isPrebookOpenMode && sizeStock <= 0;
 
                           return (
+                            <div key={size} className="relative flex flex-col items-center">
                             <button
-                              key={size}
                               onClick={() => !outOfStock && setSelectedSize(size)}
                               disabled={outOfStock}
                               title={outOfStock ? "Out of stock" : `${size} — ${sizeStock} left`}
                               className={cx(
-                                "min-w-[56px] h-11 px-3 rounded-[10px] text-sm font-bold transition-all",
+                                "relative overflow-hidden min-w-[60px] h-[60px] rounded-2xl text-[15px] lg:min-w-[56px] lg:h-11 lg:rounded-[10px] lg:text-sm px-3 font-bold transition-all",
                                 outOfStock
-                                  ? "border border-[#E6E3DC] text-[#D4D5D9] bg-white cursor-not-allowed line-through"
+                                  ? "border border-[#E6E3DC] text-[#B8B9BE] bg-[#FAFAFA] cursor-not-allowed"
                                   : selectedSize === size
                                   ? "bg-[#7dd3fc] text-white border-0"
                                   : "border border-[#D6D2C9] text-[#17181A] bg-white hover:border-[#17181A]"
                               )}
                             >
                               {size}
+                              {outOfStock && (
+                                <svg aria-hidden className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none" viewBox="0 0 100 100">
+                                  <line x1="0" y1="100" x2="100" y2="0" stroke="#C9CACE" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+                                </svg>
+                              )}
                             </button>
+                            {outOfStock ? (
+                              <span className="mt-1.5 text-[11px] font-semibold text-[#E11B22] leading-none whitespace-nowrap">Sold out</span>
+                            ) : !isPrebookOpenMode && sizeStock > 0 && sizeStock <= 5 ? (
+                              <span className="mt-1.5 text-[11px] font-semibold text-[#F57C3A] leading-none whitespace-nowrap">{sizeStock} left</span>
+                            ) : null}
+                            </div>
                           );
                         })}
                       </div>
@@ -1757,12 +2315,12 @@ const ProductDetails = () => {
                     </div>
                   )}
 
-                  {/* Stock note */}
-                  {isOutOfStock && (
-                    <span className="inline-block text-[11px] font-bold text-[#bb0013] bg-[#ffe9ec] border border-[#bb0013]/20 px-2.5 py-1 rounded-full">
-                      Out of Stock
-                    </span>
-                  )}
+                  {/* Price recap + delivery — mobile / tablet */}
+                  <div className="lg:hidden space-y-1 text-[14px] text-[#3E4152]">
+                    {etaDate && !isOutOfStock && (
+                      <p>Delivery by <span className="font-semibold text-[#17181A]">{etaDate}</span> - {etaPin}</p>
+                    )}
+                  </div>
 
                   {/* Prebooking banners */}
                   {selectedProduct?.prebooking?.enabled && selectedProduct.prebooking.status === "open" && (
@@ -1802,7 +2360,7 @@ const ProductDetails = () => {
 
                   {/* Actions: quantity + CTA */}
                   {selectedProduct?.prebooking?.enabled && selectedProduct.prebooking.status === "open" ? null : !isOutOfStock ? (
-                    <div className="flex gap-3 flex-wrap pt-3">
+                    <div ref={setInlineCtaEl} className="flex gap-3 flex-nowrap lg:flex-wrap pt-3">
                       <div className="flex items-center border border-[#D6D2C9] rounded-xl bg-white h-[52px] shrink-0">
                         <button
                           onClick={() => handleQuantityChange("minus")}
@@ -1822,20 +2380,20 @@ const ProductDetails = () => {
                         onClick={handleAddToCart}
                         disabled={isButtonDisabled}
                         className={cx(
-                          "flex-1 min-w-[160px] flex items-center justify-center gap-2 h-[52px] rounded-xl font-bold text-[15px] transition-all active:scale-[0.99]",
+                          "flex-1 min-w-0 lg:min-w-[160px] flex items-center justify-center gap-2 h-[52px] rounded-xl font-bold text-[15px] transition-all active:scale-[0.99]",
                           isButtonDisabled
                             ? "bg-[#f5f3f5] text-[#D4D5D9] cursor-not-allowed"
                             : "bg-[#7dd3fc] text-[#17181a] hover:brightness-95"
                         )}
                       >
                         <FaCartShopping className="text-base" />
-                        {isAddingToCart ? "Adding…" : "Add to Bag"}
+                        {isAddingToCart ? "Adding…" : "Add to Cart"}
                       </button>
                       <button
                         onClick={handleBuyNow}
                         disabled={isBuyNowDisabled || maxLimitReached}
                         className={cx(
-                          "flex-1 min-w-[140px] flex items-center justify-center gap-2 h-[52px] rounded-xl font-bold text-[15px] border-[1.5px] transition-all active:scale-[0.99]",
+                          "hidden lg:flex flex-1 min-w-[140px] items-center justify-center gap-2 h-[52px] rounded-xl font-bold text-[15px] border-[1.5px] transition-all active:scale-[0.99]",
                           isBuyNowDisabled || maxLimitReached
                             ? "border-[#EEEEEE] text-[#D4D5D9] cursor-not-allowed bg-white"
                             : "border-[#17181A] text-[#17181A] bg-white hover:bg-[#17181A] hover:text-white"
@@ -1846,17 +2404,18 @@ const ProductDetails = () => {
                       </button>
                     </div>
                   ) : (
-                    <div className="rounded-xl border border-[#E6E3DC] bg-white px-4 py-3 text-sm font-medium text-[#17181A] text-center space-y-3">
-                      <p>This product is currently out of stock.</p>
+                    <div ref={setInlineCtaEl} className="pt-3">
                       <button
                         type="button"
                         onClick={handleNotifyMe}
                         disabled={isNotifySubmitting || isNotifySubscribed || !selectedVariantSku}
                         className={cx(
-                          "mx-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold border transition",
-                          isNotifySubmitting || isNotifySubscribed || !selectedVariantSku
-                            ? "border-[#EEEEEE] bg-[#f5f3f5] text-[#707072] cursor-not-allowed"
-                            : "border-[#17181A] text-[#17181A] bg-white hover:bg-[#17181A] hover:text-white"
+                          "w-full flex items-center justify-center gap-2 h-[52px] rounded-xl font-bold text-[15px] transition-all active:scale-[0.99]",
+                          isNotifySubscribed
+                            ? "bg-[#e6f6f3] text-[#0D8275] cursor-default"
+                            : isNotifySubmitting || !selectedVariantSku
+                            ? "bg-[#f5f3f5] text-[#94969F] cursor-not-allowed"
+                            : "bg-[#7dd3fc] text-[#17181a] hover:brightness-95"
                         )}
                       >
                         <FiBell className="text-base" />
@@ -1865,10 +2424,168 @@ const ProductDetails = () => {
                     </div>
                   )}
 
+                  {/* Delivery & Services — mobile / tablet */}
+                  <div className="lg:hidden pt-2">
+                    <h3 className="text-[17px] font-bold text-[#17181A] mb-3">Delivery Address</h3>
+                    <button
+                      type="button"
+                      onClick={() => { setSheetPin(etaPin); setAddrSheetOpen(true); }}
+                      className="w-full flex items-center gap-3 rounded-xl border border-gray-300 px-4 min-h-14 py-2.5 text-left"
+                    >
+                      {activeLoc?.addr ? (
+                        <span className="flex-1 min-w-0">
+                          <span className="block truncate text-[14.5px] font-bold text-[#17181A]">
+                            {[activeLoc.addr.firstName, activeLoc.addr.lastName].filter(Boolean).join(" ") || "Deliver here"}
+                            {activeLoc.addr.addressType && (() => {
+                              const t = String(activeLoc.addr.addressType);
+                              const d = t === "Home"
+                                ? "M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10"
+                                : t === "Work"
+                                ? "M4 8h16v12H4zM9 8V5h6v3M4 13h16"
+                                : "M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z";
+                              return (
+                                <span className="ml-2 inline-flex items-center gap-1 align-middle text-[10.5px] font-bold uppercase text-white bg-sky-700 rounded px-1.5 py-0.5">
+                                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+                                  {t === "Work" ? "Office" : t}
+                                </span>
+                              );
+                            })()}
+                          </span>
+                          <span className="block truncate text-[13px] text-[#5E605F]">
+                            {[activeLoc.addr.address, activeLoc.addr.landmark, activeLoc.addr.city, activeLoc.addr.state].filter(Boolean).join(", ")} - {activeLoc.pin}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="flex-1 min-w-0 truncate text-[14.5px] font-semibold text-[#17181A]">
+                          {activeLoc ? `${activeLoc.label ? activeLoc.label + " " : ""}${activeLoc.pin}` : <span className="font-normal text-[#707072]">Enter pincode for delivery details</span>}
+                        </span>
+                      )}
+                      <span className="shrink-0 text-[13px] font-bold text-sky-600 underline decoration-dotted underline-offset-4">{activeLoc ? "Change" : "Enter"}</span>
+                    </button>
+
+                    <ul className="mt-4 space-y-4">
+                      <li className="flex items-center gap-3">
+                        <span className="shrink-0 w-[30px] flex justify-center text-sky-600"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M1 4h13v11H1zM14 8h4.5L22 11.5V15h-8" /><circle cx="5.5" cy="17.5" r="2" fill="white" /><circle cx="17.5" cy="17.5" r="2" fill="white" /></svg></span>
+                        {!activeLoc ? (
+                          <span className="text-[15px] text-[#3E4152]">Enter a pincode to see the delivery date</span>
+                        ) : etaInfo && etaInfo.isDeliverable === false ? (
+                          <span className="text-[15px] font-bold text-[#bb0013]">Not deliverable to this pincode</span>
+                        ) : etaDate ? (
+                          <span>
+                            <span className="block text-[15px] font-bold text-[#17181A]">Get it by {etaDate}</span>
+                            {Number(etaInfo?.deliveryDays) > 0 && (
+                              <span className="block text-[12px] text-[#5E605F]">
+                                {Number(etaInfo.deliveryDays) <= 3 ? "Express delivery" : "Standard delivery"} in {etaInfo.deliveryDays} day{Number(etaInfo.deliveryDays) > 1 ? "s" : ""}
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-[15px] text-[#707072]">{etaInfo?.error ? "Couldn't fetch the delivery date" : "Checking delivery date…"}</span>
+                        )}
+                      </li>
+                      <li className="flex items-center gap-3">
+                        <span className="relative shrink-0 w-[30px] flex justify-center text-[#17181A]">
+                          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.8" /><path d="M6 9.5v.01M18 14.5v.01" strokeWidth="2.4" /></svg>
+                          <span className="absolute -right-1.5 -bottom-1 w-4 h-4 rounded-full bg-[#16A34A] ring-2 ring-white text-white flex items-center justify-center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
+                        </span>
+                        <span>
+                          <span className="block text-[15px] font-bold text-[#17181A]">
+                            {etaInfo && etaInfo.isDeliverable && etaInfo.codAvailable === false ? "Pay on Delivery is not available" : "Pay on Delivery is available"}
+                          </span>
+                          <span className="block text-[12px] text-[#5E605F]">Cash / UPI on delivery accepted</span>
+                        </span>
+                      </li>
+                      <li className="flex items-center gap-3">
+                        <span className="relative shrink-0 w-[30px] flex justify-center text-[#17181A]">
+                          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5" /></svg>
+                          <span className="absolute -right-1.5 -bottom-1 w-4 h-4 rounded-full bg-[#16A34A] ring-2 ring-white text-white flex items-center justify-center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
+                        </span>
+                        <span className="text-[15px] font-bold text-[#17181A]">
+                          {selectedProduct?.returnPolicy?.eligible === false
+                            ? "This item is not returnable"
+                            : `Hassle free ${Number(selectedProduct?.returnPolicy?.days || 7)} days Return & Exchange`}
+                        </span>
+                      </li>
+                    </ul>
+
+                    {/* Product details card */}
+                    {(() => {
+                      const pairs = [
+                        ["Brand", selectedProduct.brand],
+                        ["Material", selectedProduct.material],
+                        ["Gender", selectedProduct.gender],
+                        ["Category", selectedProduct.category],
+                        ["Country of Origin", selectedProduct.countryOfOrigin],
+                      ].filter(([, v]) => v);
+                      const desc = String(selectedProduct.description || "").trim();
+                      const lines = desc.split(/\n+|•/).map((l) => l.trim()).filter(Boolean);
+                      const care = [selectedProduct.materialComposition, selectedProduct.washCare].filter(Boolean);
+                      return (
+                        <div className="mt-6 rounded-2xl border border-gray-300 p-5 space-y-5 text-[15px]">
+                          {pairs.length > 0 && (
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-4">
+                              {pairs.map(([k, v]) => (
+                                <div key={k}>
+                                  <p className="font-bold text-[#17181A]">{k}</p>
+                                  <p className="text-[#3E4152]">{v}</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {lines.length > 0 && (
+                            <div>
+                              <p className="font-bold text-[#17181A] mb-1.5">Product Details</p>
+                              {lines.length > 1 ? (
+                                <ul className="list-disc pl-8 space-y-1 text-[#3E4152]">
+                                  {lines.map((l, i) => <li key={i}>{l}</li>)}
+                                </ul>
+                              ) : (
+                                <p className="text-[#3E4152] leading-relaxed">{lines[0]}</p>
+                              )}
+                            </div>
+                          )}
+                          {selectedProduct?.sizeChart?.title && (
+                            <div>
+                              <p className="font-bold text-[#17181A] mb-1">Size &amp; Fit</p>
+                              <p className="text-[#3E4152]">{selectedProduct.sizeChart.title}</p>
+                            </div>
+                          )}
+                          {care.length > 0 && (
+                            <div>
+                              <p className="font-bold text-[#17181A] mb-1">Material &amp; Care</p>
+                              {care.map((c, i) => <p key={i} className="text-[#3E4152]">{c}</p>)}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                  </div>
+
+                  {/* Best Selling Products — mobile / tablet */}
+                  {bestSellerCards.length > 0 && (
+                    <div className="lg:hidden -mx-4 md:-mx-8 pt-2 min-w-0 overflow-hidden">
+                      <h3 className="px-4 md:px-8 mb-3 text-[16px] font-bold text-[#17181A]">Best Selling Products</h3>
+                      <div className="flex flex-nowrap gap-2 w-full overflow-x-auto overflow-y-hidden overscroll-x-contain touch-pan-x touch-pan-y px-4 md:px-8 pb-1 snap-x scroll-px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ WebkitOverflowScrolling: "touch" }}>
+                        {bestSellerCards.map((product) => renderMiniCard(product))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Similar Products — mobile / tablet */}
+                  {resolvedSimilarProducts.slice(0, 12).length > 0 && (
+                    <div className="lg:hidden -mx-4 md:-mx-8 pt-2 min-w-0 overflow-hidden">
+                      <h3 className="px-4 md:px-8 mb-3 text-[16px] font-bold text-[#17181A]">Similar Products</h3>
+                      <div className="flex flex-nowrap gap-2 w-full overflow-x-auto overflow-y-hidden overscroll-x-contain touch-pan-x touch-pan-y px-4 md:px-8 pb-1 snap-x scroll-px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ WebkitOverflowScrolling: "touch" }}>
+                        {resolvedSimilarProducts.slice(0, 12).map((product) => renderMiniCard(product))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Delivery Check (+ offers) */}
-                  <div className="border border-[#E6E3DC] bg-white rounded-xl p-3.5 space-y-3">
+                  <div className="hidden lg:block border border-[#E6E3DC] bg-white rounded-xl p-3.5 space-y-3">
                     {(couponOffers.length > 0 || autoOffers.length > 0 || paymentOffers.length > 0) && (
-                      <>
+                      <div className="hidden lg:block space-y-3">
                         <div className="flex flex-col gap-2">
                           {couponOffers.map((offer, i) => {
                             const applied = isCouponApplied(offer.couponCode);
@@ -1885,6 +2602,7 @@ const ProductDetails = () => {
                                     {offer.minCartSubtotal
                                       ? ` · min ₹${Number(offer.minCartSubtotal).toLocaleString("en-IN")}`
                                       : ""}
+                                    {offer.newUserOnly ? " · first order only" : ""}
                                     {applied && saving > 0 ? ` · saves ~₹${saving.toLocaleString("en-IN")}` : ""}
                                   </span>
                                   <button
@@ -1922,7 +2640,7 @@ const ProductDetails = () => {
                           )}
                         </div>
                         <div className="h-px bg-[#EFECE6]" />
-                      </>
+                      </div>
                     )}
                     <label htmlFor="pin" className="block text-[13px] font-bold text-[#17181A]">
                       Check delivery
@@ -2016,7 +2734,7 @@ const ProductDetails = () => {
           </div>
 
           {/* Product Details + Specs (accordion) */}
-          <div className="max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 py-6">
+          <div className="hidden lg:block max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 py-6">
             <div className="border-t border-[#E6E3DC]">
               <details open className="border-b border-[#E6E3DC] py-3.5 group">
                 <summary className="font-bold text-sm text-[#17181A] cursor-pointer list-none flex items-center justify-between">
@@ -2112,8 +2830,102 @@ const ProductDetails = () => {
             </div>
           </div>
 
-          {/* Ratings & Reviews */}
-          <div className="max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 py-6">
+          {/* Ratings & Reviews — mobile / tablet (only when there are reviews) */}
+          {reviews.length > 0 && (() => {
+            const avg = Number(selectedProduct?.rating) || reviews.reduce((n, rv) => n + Number(rv.rating || 0), 0) / reviews.length;
+            const ratingCount = Math.max(Number(selectedProduct?.numReviews) || 0, reviews.length);
+            const photos = reviews.flatMap((rv) => (Array.isArray(rv.image) ? rv.image : []).filter(Boolean));
+            const fmt = (d) => new Date(d).toLocaleDateString("en-IN", { month: "short", day: "2-digit", year: "numeric" });
+            const pill = (n) => cx("inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[12px] font-bold text-white", n >= 4 ? "bg-[#16A34A]" : n === 3 ? "bg-[#e0a526]" : "bg-[#E11B22]");
+            const ReviewCard = ({ review, i, full = false }) => {
+              const open = !!expandedReviews[review._id || i];
+              const imgs = Array.isArray(review.image) ? review.image.filter(Boolean) : [];
+              const text = String(review.comment || "");
+              const long = text.length > 90;
+              return (
+                <div className={cx("rounded-2xl border border-gray-200 bg-white p-4 flex flex-col", full ? "w-full" : "snap-start shrink-0 w-[80vw] max-w-[340px]")}>
+                  <div className="flex items-center gap-2">
+                    <span className={pill(Number(review.rating))}>{review.rating} ★</span>
+                    <span className="text-[13px] text-[#707072]">{fmt(review.createdAt)}</span>
+                  </div>
+                  <div className="mt-3 flex gap-3 flex-1">
+                    <p className="flex-1 text-[14px] leading-relaxed text-[#17181A]">
+                      {open || !long || full ? text : <>{text.slice(0, 90).trimEnd()}<button type="button" onClick={() => setExpandedReviews((m) => ({ ...m, [review._id || i]: true }))} className="font-bold">… read more</button></>}
+                    </p>
+                    {imgs.length > 0 && (
+                      <button type="button" onClick={() => handleImageClick(imgs[0])} className="relative shrink-0 w-16 h-16">
+                        {imgs.length > 1 && <span className="absolute inset-0 translate-x-1.5 -translate-y-1.5 rounded-xl bg-white border border-gray-200 shadow" />}
+                        <img src={imgs[0]} alt="Review photo" className="relative w-16 h-16 rounded-xl object-cover border border-white shadow" />
+                        {imgs.length > 1 && <span className="absolute inset-0 rounded-xl bg-black/35 text-white text-[13px] font-bold flex items-center justify-center">+{imgs.length - 1}</span>}
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-3 flex items-center gap-1.5 text-[13px] text-[#3E4152]">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#16A34A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M7.5 12.5l3 3 6-6" /></svg>
+                    {review.user?.name || "Customer"}
+                  </p>
+                </div>
+              );
+            };
+            return (
+              <div className="lg:hidden px-4 md:px-8 pt-4 pb-6">
+                <h2 className="text-[19px] font-bold text-[#17181A]">Ratings &amp; Reviews</h2>
+                <div className="mt-3 flex items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#16A34A] px-3 py-1.5 text-[20px] font-bold text-white">
+                    {avg.toFixed(1)} <span className="text-[16px]">★</span>
+                  </span>
+                  <button type="button" onClick={() => setReviewsPageOpen(true)} className="inline-flex items-center gap-2 rounded-lg bg-gray-100 px-3 py-2 text-[12.5px] text-[#3E4152]">
+                    {ratingCount} rating{ratingCount !== 1 ? "s" : ""}
+                    <span className="w-px h-3.5 bg-gray-300" />
+                    {reviews.length} review{reviews.length !== 1 ? "s" : ""}
+                    <span aria-hidden>›</span>
+                  </button>
+                </div>
+
+                {photos.length > 0 && (
+                  <div className="mt-4 flex gap-2">
+                    {photos.slice(0, 3).map((url, i) => {
+                      const more = i === 2 && photos.length > 3;
+                      return (
+                        <button key={i} type="button" onClick={() => handleImageClick(url)} className="relative w-[29%] max-w-[120px] aspect-square rounded-xl overflow-hidden bg-gray-100">
+                          <img src={url} alt="" loading="lazy" className="w-full h-full object-cover" />
+                          {more && <span className="absolute inset-0 bg-black/45 text-white text-[18px] font-bold flex items-center justify-center">+{photos.length - 3}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="mt-6 flex items-center justify-between">
+                  <h3 className="text-[17px] font-bold text-[#17181A]">Customer Reviews ({reviews.length})</h3>
+                  <button type="button" onClick={() => setReviewsPageOpen(true)} className="text-[15px] font-semibold text-[#17181A] underline underline-offset-4">View All</button>
+                </div>
+                <div className="-mx-4 md:-mx-8 mt-3 min-w-0 overflow-hidden">
+                  <div className="flex flex-nowrap gap-3 overflow-x-auto overscroll-x-contain px-4 md:px-8 pb-1 snap-x scroll-px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ WebkitOverflowScrolling: "touch" }}>
+                    {sortedReviews.slice(0, 10).map((review, i) => <ReviewCard key={review._id || i} review={review} i={i} />)}
+                  </div>
+                </div>
+
+                {reviewsPageOpen && (
+                  <div className="fixed inset-0 z-[95] bg-[#F5F5F6] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden animate-[slideIn_250ms_ease-out]" role="dialog" aria-modal="true" aria-label="All reviews">
+                    <div className="sticky top-0 z-10 flex items-center gap-2 h-14 px-2 bg-white border-b border-gray-100">
+                      <button type="button" onClick={() => setReviewsPageOpen(false)} aria-label="Back" className="w-10 h-10 flex items-center justify-center">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
+                      </button>
+                      <p className="text-[17px] font-bold text-[#17181A]">Reviews ({reviews.length})</p>
+                    </div>
+                    <div className="p-4 space-y-3">
+                      {sortedReviews.map((review, i) => <ReviewCard key={review._id || i} review={review} i={i} full />)}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Ratings & Reviews — desktop */}
+          {reviews.length > 0 && (
+          <div className="hidden lg:block max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 py-6">
             <h2 className="text-lg font-bold text-[#111111] mb-4 pb-2 border-b border-[#7DD3FC]">
               Ratings &amp; Reviews
             </h2>
@@ -2309,6 +3121,7 @@ const ProductDetails = () => {
               </div>
             </div>
           </div>
+          )}
 
           {/* Product Q&A */}
           
@@ -2520,7 +3333,7 @@ const ProductDetails = () => {
 
           {/* Similar Products */}
           {resolvedSimilarProducts.length > 0 && (
-            <div className="max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 border-t border-[#7DD3FC] mt-8 pt-8 pb-4">
+            <div id="similar-products" className="hidden lg:block scroll-mt-16 max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 border-t border-[#7DD3FC] mt-8 pt-8 pb-4">
               <h3 className="text-[11px] font-bold tracking-[0.15em] text-[#707072] uppercase mb-6">
                 You May Also Like
               </h3>
@@ -2701,11 +3514,13 @@ const ProductDetails = () => {
       {/* Share Modal */}
       {shareOpen && (
         <div
-          className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-black/50 z-[95] flex items-end lg:items-center justify-center p-0 lg:p-4"
           onClick={() => setShareOpen(false)}
         >
+          <style>{"@keyframes shareUp{from{transform:translateY(100%)}to{transform:translateY(0)}}@media(min-width:1024px){.share-sheet{animation:none!important}}"}</style>
           <div
-            className="bg-white w-full max-w-sm rounded border border-[#EEEEEE] p-6 relative"
+            className="share-sheet bg-white w-full lg:max-w-sm rounded-t-3xl lg:rounded border-0 lg:border border-[#EEEEEE] p-6 pb-8 lg:pb-6 relative"
+            style={{ animation: "shareUp .28s ease-out" }}
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -2788,12 +3603,12 @@ const ProductDetails = () => {
 
       {/* Size Chart Drawer */}
       {sizeChartOpen && (
-        <div className="fixed inset-0 z-50">
+        <div className="fixed inset-0 z-[95]">
           <div
             className="absolute inset-0 bg-black/40"
             onClick={() => setSizeChartOpen(false)}
           />
-          <div className="absolute inset-y-0 right-0 w-full max-w-md sm:max-w-lg lg:max-w-2xl bg-white border-l border-[#EEEEEE] animate-[slideIn_200ms_ease-out]">
+          <div className="absolute inset-y-0 right-0 w-full lg:max-w-2xl bg-white lg:border-l border-[#EEEEEE] overflow-y-auto animate-[slideIn_250ms_ease-out]">
             <div className="flex items-center justify-between px-5 py-4 border-b border-[#EEEEEE]">
               <div>
                 <p className="text-xs font-bold text-[#707072] uppercase tracking-widest">Size Guide</p>

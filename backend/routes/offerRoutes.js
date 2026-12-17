@@ -9,6 +9,7 @@ const Subscriber = require("../models/Subscriber");
 const Order = require("../models/Order");
 const User = require("../models/User");
 const { enqueueJob } = require("../services/jobQueue");
+const { userIsNew } = require("../services/pricingService");
 const { syncTimedOfferPricing } = require("../utils/timedOfferSync");
 const { getJson, setJson, deleteJson } = require("../utils/redisCache");
 
@@ -163,7 +164,7 @@ router.get("/payment", async (req, res) => {
 // Public: Store offers/coupons applicable to a single product (shown on the PDP
 // with an "Apply" action). Only returns offers that are live right now.
 // @route GET /api/offers/for-product/:productId
-router.get("/for-product/:productId", async (req, res) => {
+router.get("/for-product/:productId", optionalAuth, async (req, res) => {
   try {
     const { productId } = req.params;
     if (!productId || !productId.match(/^[0-9a-fA-F]{24}$/)) {
@@ -211,7 +212,11 @@ router.get("/for-product/:productId", async (req, res) => {
       return false;
     });
 
+    // First-order-only offers: hide them from logged-in customers who have
+    // already ordered. Logged-out visitors still see them (flagged).
+    const isNew = req.user?._id ? await userIsNew(req.user._id) : null;
     const shaped = matches
+      .filter((offer) => !(offer.conditions?.newUserOnly && isNew === false))
       .map((offer) => {
         const benefit = offer.benefit || {};
         const percent = Number(benefit.percent || offer.offerPercentage || 0);
@@ -234,6 +239,7 @@ router.get("/for-product/:productId", async (req, res) => {
             ? Number(offer.conditions.minCartSubtotal)
             : null,
           endDate: offer.endDate,
+          newUserOnly: Boolean(offer.conditions?.newUserOnly),
           priority: offer.priority ?? 100,
         };
       })
@@ -264,9 +270,14 @@ router.post("/validate", optionalAuth, async (req, res) => {
       endDate: { $gte: now },
     }).lean();
 
+    if (offer && offer.conditions?.newUserOnly && req.user?._id && !(await userIsNew(req.user._id))) {
+      return res.json({ valid: false, code, message: "This coupon is valid only on your first order" });
+    }
+
     if (offer) {
       return res.json({
         valid: true,
+        newUserOnly: Boolean(offer.conditions?.newUserOnly),
         code,
         title: offer.title || "",
         description: offer.description || "",

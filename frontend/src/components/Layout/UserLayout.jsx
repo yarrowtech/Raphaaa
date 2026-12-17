@@ -18,6 +18,7 @@ const UserLayout = () => {
   const isCheckoutPage = location.pathname === "/checkout"
   const isCartPage = location.pathname === "/cart"
   const isCollectionsPage = location.pathname.startsWith("/collections/")
+  const isProductPage = location.pathname.startsWith("/product/")
   const isWishlistPage = location.pathname === "/wishlist"
   const isRecentlyViewedPage = location.pathname === "/recently-viewed"
   const isMyActivityPage = location.pathname === "/my-activity"
@@ -27,8 +28,8 @@ const UserLayout = () => {
   const isStudioPage = location.pathname === "/studio"
   const isContactPage = location.pathname === "/contact-us"
   const isAboutPage = location.pathname === "/about"
-  const hideMobileFooterMenu = isCheckoutPage || isCartPage
-  const hideNavbarOnMobile = location.pathname === "/profile" || isRecentlyViewedPage || isMyActivityPage || isSettingsPage || isUpdateProfilePage
+  const hideMobileFooterMenu = isCheckoutPage || isCartPage || isCollectionsPage || isProductPage
+  const hideNavbarOnMobile = isCollectionsPage || isProductPage || location.pathname === "/profile" || isRecentlyViewedPage || isMyActivityPage || isSettingsPage || isUpdateProfilePage
   const hideFooterOnMobileRoutes = [
     "/profile",
     "/login",
@@ -76,6 +77,8 @@ const UserLayout = () => {
             ? "hidden"
             : isWishlistPage || isRecentlyViewedPage || isMyActivityPage || hideFooterOnMobile
               ? "hidden"
+              : isProductPage
+                ? "hidden lg:block"
               : hideFooterOnMobileOnly
                 ? "hidden lg:block"
                 : isHomePage || isStudioPage || isContactPage || isAboutPage

@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { toast } from "sonner";
+import { logout } from "../redux/slices/authSlice";
 import { Helmet } from "react-helmet-async";
 import { fetchOrderDetails } from "../redux/slices/orderSlice";
 import {
@@ -22,12 +24,24 @@ const TrackOrderPage = () => {
 
   const { user } = useSelector((s) => s.auth);
 
+  const navigate = useNavigate();
+  const loginUrl = `/login?redirect=${encodeURIComponent(`/track/${id}`)}`;
+
   useEffect(() => {
-    if (user) dispatch(fetchOrderDetails(id));
-  }, [dispatch, id, user]);
+    if (!user) return;
+    dispatch(fetchOrderDetails(id)).then((res) => {
+      // Logged in, but with a different account than the one that placed the order
+      // → sign out and ask them to log in with the right account.
+      if (res.meta.requestStatus === "rejected" && res.payload?.status === 403) {
+        dispatch(logout());
+        toast.info("This order belongs to another account. Please log in with the number used to place it.");
+        navigate(loginUrl, { replace: true });
+      }
+    });
+  }, [dispatch, id, user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Opened from the WhatsApp "Track Order" button while logged out → log in first.
-  if (!user) return <Navigate to={`/login?redirect=${encodeURIComponent(`/track/${id}`)}`} replace />;
+  if (!user) return <Navigate to={loginUrl} replace />;
 
   const order = orderDetails && String(orderDetails._id) === String(id) ? orderDetails : null;
 

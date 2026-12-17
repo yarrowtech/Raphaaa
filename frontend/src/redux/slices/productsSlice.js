@@ -16,6 +16,8 @@ export const fetchProductsByFilters = createAsyncThunk(
     category,
     material,
     brand,
+    colorFamily,
+    minDiscount,
     limit,
   }, { signal }) => {
     const query = new URLSearchParams();
@@ -30,6 +32,8 @@ export const fetchProductsByFilters = createAsyncThunk(
     if (category) query.append("category", category);
     if (material) query.append("material", material);
     if (brand) query.append("brand", brand);
+    if (colorFamily) query.append("colorFamily", colorFamily);
+    if (minDiscount) query.append("minDiscount", minDiscount);
     if (limit) query.append("limit", limit);
 
     const response = await axios.get(

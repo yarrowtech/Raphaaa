@@ -347,7 +347,10 @@ const checkDeliveryServiceability = async ({
   });
 
   const companies = data?.data?.available_courier_companies || [];
-  const firstCourier = companies[0] || null;
+  // Prefer Shiprocket's recommended courier (what auto-assign would pick);
+  // fall back to the first one listed.
+  const recId = data?.data?.recommended_courier_company_id ?? data?.data?.shiprocket_recommended_courier_id;
+  const firstCourier = (recId != null && companies.find((c) => String(c.courier_company_id) === String(recId))) || companies[0] || null;
   return {
     serviceable: companies.length > 0,
     pickupPostcode,

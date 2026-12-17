@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { HiChevronLeft, HiChevronRight } from "react-icons/hi2";
 import LandingProductCard from "./LandingProductCard";
 
 /**
@@ -57,62 +56,34 @@ const LandingProductSection = ({
             </h2>
           </div>
 
-          <div className="flex items-center" style={{ gap: "16px" }}>
-            <span style={{ fontSize: "13px", color: "#707072" }}>
-              {products.length > 0 ? `Page ${currentPage} of ${totalPages}` : ""}
-            </span>
-            <div className="flex" style={{ gap: "8px" }}>
-              <button
-                type="button"
-                aria-label="Previous products"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="flex items-center justify-center"
-                style={{ width: "44px", height: "44px", borderRadius: "4px", border: "1px solid #D4D5D9", background: "#ffffff", opacity: page === 1 ? 0.4 : 1 }}
-              >
-                <HiChevronLeft style={{ color: "#111111" }} />
-              </button>
-              <button
-                type="button"
-                aria-label="Next products"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className="flex items-center justify-center"
-                style={{ width: "44px", height: "44px", borderRadius: "4px", border: "1px solid #D4D5D9", background: "#ffffff", opacity: currentPage === totalPages ? 0.4 : 1 }}
-              >
-                <HiChevronRight style={{ color: "#111111" }} />
-              </button>
-            </div>
-          </div>
         </div>
 
         {filters.length > 0 && (
-          <div className="flex flex-wrap items-center" style={{ gap: "8px" }}>
-            {filters.map((f) => (
-              <button
-                key={f.value}
-                type="button"
-                onClick={() => onFilterChange?.(f.value)}
-                aria-pressed={activeFilter === f.value}
-                className="inline-flex items-center font-semibold"
-                style={{
-                  height: "44px",
-                  padding: "0 18px",
-                  borderRadius: "9999px",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  gap: "8px",
-                  border: "1px solid #7DD3FC",
-                  background: activeFilter === f.value ? "#111111" : "transparent",
-                  color: activeFilter === f.value ? "#ffffff" : "#111111",
-                }}
-              >
-                {f.label}
-                {typeof f.count === "number" && (
-                  <span style={{ fontSize: "11px", fontWeight: 700, opacity: 0.7 }}>{f.count}</span>
-                )}
-              </button>
-            ))}
+          <div
+            className="landing-filter-chips flex flex-nowrap items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-1 px-1 py-1"
+            style={{ gap: "8px" }}
+          >
+            {filters.map((f) => {
+              const active = activeFilter === f.value;
+              return (
+                <button
+                  key={f.value}
+                  type="button"
+                  onClick={() => onFilterChange?.(f.value)}
+                  aria-pressed={active}
+                  className={`shrink-0 whitespace-nowrap inline-flex items-center gap-2 h-10 px-4 rounded-full text-[13px] font-semibold border transition-all duration-200 ${
+                    active
+                      ? "bg-linear-to-r from-sky-500 to-indigo-600 border-transparent text-white shadow-md shadow-sky-200"
+                      : "bg-sky-50 border-sky-200 text-sky-900 hover:bg-sky-100 hover:border-sky-300"
+                  }`}
+                >
+                  {f.label}
+                  {typeof f.count === "number" && (
+                    <span className={`text-[11px] font-bold ${active ? "text-white/80" : "text-sky-600"}`}>{f.count}</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>

@@ -5,6 +5,8 @@ import { MdOutlineTimer, MdGridView, MdViewComfy } from "react-icons/md";
 import LandingFooter from "../components/Layout/LandingFooter";
 import FilterSidebar from "../components/Products/FilterSidebar";
 import ProductGrid from "../components/Products/ProductGrid";
+import CollectionMobileHeader from "../components/Products/CollectionMobileHeader";
+import MobileFilterPanel from "../components/Products/MobileFilterPanel";
 import { Link, useParams, useSearchParams, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchProductsByFilters } from "../redux/slices/productsSlice";
@@ -24,7 +26,7 @@ const SORT_OPTIONS = [
 const FILTER_LABEL = {
   category: "Category", gender: "Gender", color: "Color",
   size: "Size", material: "Fabric", brand: "Brand",
-  minPrice: "Min ₹", maxPrice: "Max ₹",
+  minPrice: "Min ₹", maxPrice: "Max ₹", colorFamily: "Color", minDiscount: "Discount %+",
 };
 
 const normalizeGender = (value) => {
@@ -54,6 +56,7 @@ const CollectionPage = () => {
 
   const sidebarRef = useRef(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [wideView, setWideView] = useState(false);
 
   /* ── Meta options (shared by the quick-pick pills + FilterSidebar) ── */
@@ -215,6 +218,13 @@ const CollectionPage = () => {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
+  // Short title for the mobile header: "All Collections", "Men", "Women T-Shirt"…
+  const mobileTitle = searchParams.get("search")
+    ? `“${searchParams.get("search")}”`
+    : selectedCategory
+      ? [selectedGender, prettifySlug(selectedCategory)].filter(Boolean).join(" ")
+      : selectedGender || "All Collections";
+
   const pageTitle   = `${displayName} Collection | Raphaaa`;
   const pageDesc    = `Shop the ${displayName} collection at Raphaaa — premium quality clothing.`;
   const canonicalUrl = `https://www.raphaaa.com/collections/${collection || "all"}`;
@@ -231,6 +241,7 @@ const CollectionPage = () => {
       </Helmet>
 
       <div className="reference-collection">
+        <CollectionMobileHeader title={mobileTitle} />
         <section className="collection-toolbar">
           <div className="collection-toolbar-row">
             <div>
@@ -278,9 +289,10 @@ const CollectionPage = () => {
               {SORT_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
-          <button onClick={() => setSidebarOpen(true)} aria-expanded={sidebarOpen}><FiSliders /> Filters {activeChips.length > 0 && `(${activeChips.length})`}</button>
+          <button onClick={() => setMobileFiltersOpen(true)} aria-expanded={mobileFiltersOpen}><FiSliders /> Filters {activeChips.length > 0 && `(${activeChips.length})`}</button>
         </div>
-        <LandingFooter variant="collection" />
+        <MobileFilterPanel open={mobileFiltersOpen} onClose={() => setMobileFiltersOpen(false)} />
+        <div className="hidden lg:block"><LandingFooter variant="collection" /></div>
       </div>
     </>
   );

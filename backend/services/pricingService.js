@@ -94,9 +94,12 @@ function getZoneName(cfg, pincode) {
   return national?.label || null;
 }
 
+// "First-time purchaser": no earlier order that went through (paid online or
+// COD, anything not cancelled). Used for newUserOnly offers (e.g. WELCOME10)
+// and first-order free shipping.
 async function userIsNew(userId) {
   if (!userId) return false;
-  const count = await Order.countDocuments({ user: userId, isPaid: true }).limit(1);
+  const count = await Order.countDocuments({ user: userId, status: { $ne: "Cancelled" } }).limit(1);
   return count === 0;
 }
 
@@ -441,5 +444,6 @@ async function priceQuote({
 
 module.exports = {
   priceQuote,
+  userIsNew,
   invalidateShippingConfigCache,
 };
