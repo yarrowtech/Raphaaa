@@ -166,6 +166,9 @@ app.get("/", (req, res) => {
 // API Routes 
 app.use("/api/users", userRoutes);
 app.use("/api/products", productRoutes);
+const { shareApiRoutes, shortLinkRoutes } = require("./routes/shortLinkRoutes");
+app.use("/api/share", shareApiRoutes);
+app.use("/", shortLinkRoutes); // GET /s/:code short product links
 app.use("/api/virtual-try-on", require("./routes/virtualTryOnRoutes"));
 app.use("/api/cart", cartRoutes);
 app.use("/api/checkout", checkoutRoutes);

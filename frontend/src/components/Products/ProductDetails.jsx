@@ -13,7 +13,7 @@ import {
 import { addToCart } from "../../redux/slices/cartSlice";
 import Skeleton from "react-loading-skeleton";
 import "react-loading-skeleton/dist/skeleton.css";
-import { BsPatchCheckFill, BsSearch } from "react-icons/bs";
+import { BsPatchCheckFill, BsSearch, BsCartPlus, BsCartCheck } from "react-icons/bs";
 import { AiOutlineHeart, AiFillHeart } from "react-icons/ai";
 import axios from "axios";
 import { FiShoppingCart, FiZap } from "react-icons/fi";
@@ -29,6 +29,7 @@ import { formatCountdown, isSaleLive, isSaleUpcoming } from "../../utils/offerCo
 import { cachedGet } from "../../utils/httpCache";
 import { trackEvent } from "../Common/SiteTracker";
 import CollectionMobileHeader from "./CollectionMobileHeader";
+import AddressForm from "../Cart/AddressForm";
 import { useSecureImage, proxyImageUrl } from "../../utils/secureImages";
 import { HiScale } from "react-icons/hi2";
 import {
@@ -532,6 +533,73 @@ const ProductDetails = () => {
      hides while the in-page Add to Bag button is on screen. */
   const [mobileSlide, setMobileSlide] = React.useState(0);
   const [similarSheetOpen, setSimilarSheetOpen] = React.useState(false);
+  /* Size required before Add to Cart:
+     - in-page button (with quantity): shake the size chips
+     - fixed bottom bar: open a "Select Size" sheet */
+  const [sizeShake, setSizeShake] = React.useState(0);
+  const [sizeSheetOpen, setSizeSheetOpen] = React.useState(false);
+  const needsSize = () => !isOutOfStock && (effectiveSizes?.length || 0) > 0 && !selectedSize;
+  const handleInlineAddToCart = () => {
+    if (needsSize()) {
+      setSizeShake((n) => n + 1);
+      document.getElementById("size-selector")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (navigator.vibrate) navigator.vibrate(60);
+      toast.error("Please select a size", { duration: 1500 });
+      return;
+    }
+    handleAddToCart();
+  };
+  /* Already in the cart (same product + selected size)? -> "Go to Cart" */
+  const inCart = Boolean(
+    selectedSize &&
+    (cart?.cart?.products || []).some(
+      (it) => String(it?.productId) === String(selectedProduct?._id) && String(it?.size || "") === String(selectedSize)
+    )
+  );
+  const goToCart = () => navigate("/cart");
+  const handleInlineBuyNow = () => {
+    if (needsSize()) {
+      setSizeShake((n) => n + 1);
+      document.getElementById("size-selector")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (navigator.vibrate) navigator.vibrate(60);
+      toast.error("Please select a size", { duration: 1500 });
+      return;
+    }
+    handleBuyNow();
+  };
+  const handleFixedBuyNow = () => {
+    if (needsSize()) { setSizeSheetOpen(true); return; }
+    handleBuyNow();
+  };
+  const handleFixedAddToCart = () => {
+    if (needsSize()) { setSizeSheetOpen(true); return; }
+    handleAddToCart();
+  };
+  React.useEffect(() => {
+    if (!sizeSheetOpen) return undefined;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = ""; };
+  }, [sizeSheetOpen]);
+  const openSizeChart = () => {
+    if (!selectedProduct?.sizeChart?.imageUrl && !selectedProduct?.sizeChart?.measureImageUrl) {
+      toast.error("Size chart not available for this product.");
+      return;
+    }
+    setSizeChartTab("chart");
+    setSizeChartOpen(true);
+  };
+  /* Short share link (server renders the image/name preview for WhatsApp etc.) */
+  const [shortLink, setShortLink] = React.useState("");
+  React.useEffect(() => { setShortLink(""); }, [selectedProduct?._id]);
+  React.useEffect(() => {
+    if (!shareOpen || shortLink || !selectedProduct?._id) return;
+    axios
+      .post(`${import.meta.env.VITE_BACKEND_URL}/api/share/product/${selectedProduct._id}`)
+      .then(({ data }) => data?.url && setShortLink(data.url))
+      .catch(() => {});
+  }, [shareOpen, shortLink, selectedProduct?._id]);
+  const shareUrl = (platform) => (shortLink ? `${shortLink}?src=${platform}` : buildTrackedProductUrl(platform));
+  const shareText = (platform) => `${selectedProduct?.name || "Check this out"}\n${shareUrl(platform)}`;
   const [reviewsPageOpen, setReviewsPageOpen] = React.useState(false);
   const [expandedReviews, setExpandedReviews] = React.useState({});
   React.useEffect(() => {
@@ -574,6 +642,12 @@ const ProductDetails = () => {
      user's default address. */
   const [pickedLoc, setPickedLoc] = React.useState(null); // { pin, label }
   const [addrSheetOpen, setAddrSheetOpen] = React.useState(false);
+  const [newAddrOpen, setNewAddrOpen] = React.useState(false);
+  React.useEffect(() => {
+    if (!newAddrOpen) return undefined;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = ""; };
+  }, [newAddrOpen]);
   const [sheetPin, setSheetPin] = React.useState("");
   const [locating, setLocating] = React.useState(false);
   const defaultLoc = etaAddr && /^\d{6}$/.test(String(etaAddr.postalCode || etaAddr.pincode || "").trim())
@@ -604,6 +678,21 @@ const ProductDetails = () => {
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = ""; };
   }, [addrSheetOpen]);
+  const addrTypeTag = (type) => {
+    if (!type) return null;
+    const t = String(type);
+    const d = t === "Home"
+      ? "M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10"
+      : t === "Work"
+      ? "M4 8h16v12H4zM9 8V5h6v3M4 13h16"
+      : "M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z";
+    return (
+      <span className="ml-2 inline-flex items-center gap-1 align-middle text-[10.5px] font-bold uppercase text-white bg-sky-700 rounded px-1.5 py-0.5">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+        {t === "Work" ? "Office" : t}
+      </span>
+    );
+  };
   const pickPin = (pin, label = "", addr = null) => {
     if (!/^\d{6}$/.test(pin)) { toast.error("Please enter a valid 6-digit pincode"); return; }
     setPickedLoc({ pin, label, addr });
@@ -1151,9 +1240,7 @@ const ProductDetails = () => {
       if (!selectedColor && selectedProduct.colorVariants[0]?.color) {
         setSelectedColor(selectedProduct.colorVariants[0].color);
       }
-      if (!selectedSize && selectedProduct.colorVariants[0]?.sizes?.[0]?.size) {
-        setSelectedSize(selectedProduct.colorVariants[0].sizes[0].size);
-      }
+      // Size is intentionally NOT pre-selected — the shopper must pick one.
       return;
     }
 
@@ -1168,8 +1255,6 @@ const ProductDetails = () => {
       }
       if (!selectedColor && selectedProduct.variants[0]?.color)
         setSelectedColor(selectedProduct.variants[0].color);
-      if (!selectedSize && selectedProduct.variants[0]?.size)
-        setSelectedSize(selectedProduct.variants[0].size);
     }
   }, [selectedProduct, hasColorVariants, hasLegacyVariants, sku]);
 
@@ -1553,6 +1638,83 @@ const ProductDetails = () => {
 
           <CollectionMobileHeader compact title={selectedProduct.name} />
 
+          {sizeSheetOpen && (
+            <div className="lg:hidden fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-label="Select size">
+              <div className="absolute inset-0 bg-black/40" onClick={() => setSizeSheetOpen(false)} />
+              <div className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white px-5 pt-5" style={{ animation: "sheetUp .28s ease-out", paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
+                <style>{"@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}"}</style>
+                <div className="flex items-center justify-between">
+                  <p className="text-[17px] font-bold text-[#17181A]">Select Size</p>
+                  <div className="flex items-center gap-1">
+                    <button type="button" onClick={openSizeChart} className="text-[13px] font-bold text-[#0369A1] flex items-center gap-1 px-2 h-9">
+                      <FaRulerHorizontal size={13} /> Size Chart ›
+                    </button>
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-start gap-2.5">
+                  {effectiveSizes.map((size) => {
+                    const st = getSizeStock(size);
+                    const out = !isPrebookOpenMode && st <= 0;
+                    const active = selectedSize === size;
+                    return (
+                      <div key={size} className="flex flex-col items-center">
+                        <button
+                          type="button"
+                          disabled={out}
+                          onClick={() => !out && setSelectedSize(size)}
+                          className={cx(
+                            "relative overflow-hidden min-w-[60px] h-[60px] px-3 rounded-2xl text-[15px] font-bold transition-all",
+                            out ? "border border-[#E6E3DC] text-[#B8B9BE] bg-[#FAFAFA]" : active ? "bg-[#7dd3fc] text-white" : "border border-[#D6D2C9] text-[#17181A] bg-white"
+                          )}
+                        >
+                          {size}
+                          {out && (
+                            <svg aria-hidden className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none" viewBox="0 0 100 100">
+                              <line x1="0" y1="100" x2="100" y2="0" stroke="#C9CACE" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+                            </svg>
+                          )}
+                        </button>
+                        {out ? (
+                          <span className="mt-1.5 text-[11px] font-semibold text-[#E11B22] leading-none">Sold out</span>
+                        ) : st > 0 && st <= 5 && !isPrebookOpenMode ? (
+                          <span className="mt-1.5 text-[11px] font-semibold text-[#F57C3A] leading-none">{st} left</span>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-6 flex gap-3">
+                  <button
+                    type="button"
+                    disabled={!selectedSize || isBuyNowDisabled || maxLimitReached}
+                    onClick={() => { setSizeSheetOpen(false); handleBuyNow(); }}
+                    className={cx(
+                      "flex-1 h-12 rounded-xl flex items-center justify-center gap-2 font-bold text-[15px] border-[1.5px] transition active:scale-[0.99]",
+                      !selectedSize || isBuyNowDisabled || maxLimitReached ? "border-[#EEEEEE] bg-white text-[#B8B9BE]" : "border-transparent bg-linear-to-r from-[#0284C7] to-[#4F46E5] text-white shadow-md shadow-indigo-200 hover:brightness-110"
+                    )}
+                  >
+                    <FiZap className={cx("text-base", isBuyingNow && "animate-pulse")} />
+                    {isBuyingNow ? "Processing…" : "Buy Now"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!inCart && (!selectedSize || isButtonDisabled)}
+                    onClick={() => { setSizeSheetOpen(false); if (inCart) goToCart(); else handleAddToCart(); }}
+                    className={cx(
+                      "flex-1 h-12 rounded-xl flex items-center justify-center gap-2 font-bold text-[15px] transition active:scale-[0.99]",
+                      inCart ? "bg-[#16A34A] text-white" : !selectedSize || isButtonDisabled ? "bg-[#f5f3f5] text-[#94969F]" : "bg-[#38BDF8] text-white"
+                    )}
+                  >
+                    {inCart ? <BsCartCheck className="text-[17px]" /> : <FaCartShopping className="text-base" />}
+                    {isAddingToCart ? "Adding…" : inCart ? "Go to Cart" : "Add to Cart"}
+                  </button>
+                </div>
+                {!selectedSize && <p className="mt-2 text-center text-[12.5px] text-[#707072]">Select a size to continue</p>}
+              </div>
+            </div>
+          )}
+
           {similarSheetOpen && (
             <div className="lg:hidden fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-label="Similar products">
               <div className="absolute inset-0 bg-black/40" onClick={() => setSimilarSheetOpen(false)} />
@@ -1565,6 +1727,32 @@ const ProductDetails = () => {
                 <div className="flex flex-nowrap gap-2 w-full overflow-x-auto overflow-y-hidden overscroll-x-contain touch-pan-x touch-pan-y px-4 pb-1 snap-x scroll-px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ WebkitOverflowScrolling: "touch" }}>
                   {resolvedSimilarProducts.slice(0, 12).map((product) => renderMiniCard(product))}
                 </div>
+              </div>
+            </div>
+          )}
+
+          {newAddrOpen && (
+            <div className="lg:hidden fixed inset-0 z-[96] bg-white overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden animate-[slideIn_250ms_ease-out]" role="dialog" aria-modal="true" aria-label="Add new address">
+              <div className="sticky top-0 z-10 flex items-center gap-2 h-14 px-2 bg-white border-b border-gray-100">
+                <button type="button" onClick={() => { setNewAddrOpen(false); setAddrSheetOpen(true); }} aria-label="Back" className="w-10 h-10 flex items-center justify-center">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
+                </button>
+                <p className="text-[17px] font-bold text-[#17181A]">Add New Address</p>
+              </div>
+              <div className="p-4 pb-10">
+                <AddressForm
+                  showSavedList={false}
+                  variant="page"
+                  onSaved={(list) => {
+                    if (Array.isArray(list) && list.length) {
+                      setSavedAddrs(list);
+                      const a = list[list.length - 1];
+                      const pin = String(a.postalCode || "").trim();
+                      if (/^\d{6}$/.test(pin)) setPickedLoc({ pin, label: [a.city, a.state].filter(Boolean).join(" - "), addr: a });
+                    }
+                    setNewAddrOpen(false);
+                  }}
+                />
               </div>
             </div>
           )}
@@ -1615,6 +1803,7 @@ const ProductDetails = () => {
                             <span className="min-w-0">
                               <span className="block text-[14.5px] font-bold text-[#17181A] truncate">
                                 {[a.firstName || a.name, a.lastName].filter(Boolean).join(" ") || label}
+                                {addrTypeTag(a.addressType)}
                                 {a.isDefault && <span className="ml-2 text-[11px] font-bold text-sky-700 bg-sky-100 rounded px-1.5 py-0.5">DEFAULT</span>}
                               </span>
                               <span className="block text-[13px] text-[#5E605F] line-clamp-2">
@@ -1643,9 +1832,9 @@ const ProductDetails = () => {
                   </form>
 
                   {etaUser ? (
-                    <Link to="/profile" className="inline-flex items-center gap-2 pt-1 text-[15px] font-bold text-[#17181A]">
+                    <button type="button" onClick={() => { setAddrSheetOpen(false); setNewAddrOpen(true); }} className="inline-flex items-center gap-2 pt-1 text-[15px] font-bold text-[#17181A]">
                       + Add new address <span aria-hidden>›</span>
-                    </Link>
+                    </button>
                   ) : (
                     <Link to={`/login?redirect=${encodeURIComponent(window.location.pathname)}`} className="inline-flex items-center gap-2 pt-1 text-[15px] font-bold text-[#17181A]">
                       Log in to use your saved addresses <span aria-hidden>›</span>
@@ -1752,24 +1941,38 @@ const ProductDetails = () => {
                       ? "bg-[#e6f6f3] text-[#0D8275]"
                       : isNotifySubmitting || !selectedVariantSku
                       ? "bg-[#f5f3f5] text-[#94969F]"
-                      : "bg-[#7dd3fc] text-[#17181a]"
+                      : "bg-[#38BDF8] text-white"
                   )}
                 >
                   <FiBell className="text-base" />
                   {isNotifySubscribed ? "Subscribed" : isNotifySubmitting ? "Submitting..." : "Notify Me"}
                 </button>
               ) : (
-              <button
-                onClick={handleAddToCart}
-                disabled={isButtonDisabled}
-                className={cx(
-                  "w-full h-12 rounded-xl flex items-center justify-center gap-2 font-bold text-[15px] transition active:scale-[0.99]",
-                  isButtonDisabled ? "bg-[#f5f3f5] text-[#94969F]" : "bg-[#7dd3fc] text-[#17181a]"
-                )}
-              >
-                <FaCartShopping className="text-base" />
-                {isAddingToCart ? "Adding…" : "Add to Cart"}
-              </button>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={handleFixedBuyNow}
+                  disabled={isBuyNowDisabled || maxLimitReached}
+                  className={cx(
+                    "flex-1 h-12 rounded-xl flex items-center justify-center gap-2 font-bold text-[15px] border-[1.5px] transition active:scale-[0.99]",
+                    isBuyNowDisabled || maxLimitReached ? "border-[#EEEEEE] bg-white text-[#B8B9BE]" : "border-transparent bg-linear-to-r from-[#0284C7] to-[#4F46E5] text-white shadow-md shadow-indigo-200 hover:brightness-110"
+                  )}
+                >
+                  <FiZap className={cx("text-base", isBuyingNow && "animate-pulse")} />
+                  {isBuyingNow ? "Processing…" : "Buy Now"}
+                </button>
+                <button
+                  onClick={inCart ? goToCart : handleFixedAddToCart}
+                  disabled={!inCart && isButtonDisabled}
+                  className={cx(
+                    "flex-1 h-12 rounded-xl flex items-center justify-center gap-2 font-bold text-[15px] transition active:scale-[0.99]",
+                    inCart ? "bg-[#16A34A] text-white" : isButtonDisabled ? "bg-[#f5f3f5] text-[#94969F]" : "bg-[#38BDF8] text-white"
+                  )}
+                >
+                  {inCart ? <BsCartCheck className="text-[17px]" /> : <FaCartShopping className="text-base" />}
+                  {isAddingToCart ? "Adding…" : inCart ? "Go to Cart" : "Add to Cart"}
+                </button>
+              </div>
               )}
             </div>
           )}
@@ -1780,8 +1983,9 @@ const ProductDetails = () => {
               <div className="lg:col-span-5">
                 {/* Mobile / tablet swipe gallery */}
                 <div className="lg:hidden -mx-4 md:-mx-8 relative">
+                  <div className="relative rounded-b-[32px] overflow-hidden isolate [transform:translateZ(0)] shadow-[0_8px_18px_-8px_rgba(0,0,0,0.18)] border-b border-x border-gray-200/70">
                   <div
-                    className="flex overflow-x-auto snap-x snap-mandatory rounded-b-[28px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-[#F0F9FF]"
+                    className="flex overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-[#F1F2F4]"
                     onScroll={(e) => {
                       const el = e.currentTarget;
                       setMobileSlide(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
@@ -1798,6 +2002,7 @@ const ProductDetails = () => {
                         <img src={img.url} alt={img.altText || selectedProduct.name} loading={i ? "lazy" : "eager"} className="w-full h-full object-contain" draggable={false} />
                       </button>
                     ))}
+                  </div>
                   </div>
 
                   {(() => {
@@ -1840,7 +2045,7 @@ const ProductDetails = () => {
                   )}
 
                   {displayImages.length > 1 && (
-                    <div className="flex justify-center gap-1.5 py-2.5 bg-white">
+                    <div className="flex justify-center gap-1.5 py-2.5 bg-transparent">
                       {displayImages.map((_, i) => (
                         <span key={i} className={cx("h-1.5 rounded-full transition-all", i === mobileSlide ? "w-4 bg-sky-500" : "w-1.5 bg-gray-300")} />
                       ))}
@@ -2271,7 +2476,7 @@ const ProductDetails = () => {
                           <FaRulerHorizontal size={13} /> Size guide
                         </button>
                       </div>
-                      <div className="flex flex-wrap items-start gap-2">
+                      <div id="size-selector" key={`sizes-${sizeShake}`} className={cx("flex flex-wrap items-start gap-2 scroll-mt-24", sizeShake > 0 && "otp-shake")}>
                         {effectiveSizes.map((size) => {
                           const sizeStock = getSizeStock(size);
                           const outOfStock = !isPrebookOpenMode && sizeStock <= 0;
@@ -2377,26 +2582,36 @@ const ProductDetails = () => {
                         >+</button>
                       </div>
                       <button
-                        onClick={handleAddToCart}
-                        disabled={isButtonDisabled}
+                        onClick={inCart ? goToCart : handleInlineAddToCart}
+                        disabled={!inCart && isButtonDisabled}
+                        aria-label={inCart ? "Go to Cart" : "Add to Cart"}
                         className={cx(
-                          "flex-1 min-w-0 lg:min-w-[160px] flex items-center justify-center gap-2 h-[52px] rounded-xl font-bold text-[15px] transition-all active:scale-[0.99]",
-                          isButtonDisabled
+                          "order-3 lg:order-none shrink-0 w-[52px] lg:w-auto lg:flex-1 lg:min-w-[160px] flex items-center justify-center gap-2 h-[52px] rounded-xl font-bold text-[15px] transition-all active:scale-[0.99]",
+                          inCart
+                            ? "bg-[#16A34A] text-white hover:brightness-95"
+                            : isButtonDisabled
                             ? "bg-[#f5f3f5] text-[#D4D5D9] cursor-not-allowed"
-                            : "bg-[#7dd3fc] text-[#17181a] hover:brightness-95"
+                            : "bg-[#38BDF8] text-white hover:brightness-95"
                         )}
                       >
-                        <FaCartShopping className="text-base" />
-                        {isAddingToCart ? "Adding…" : "Add to Cart"}
+                        {isAddingToCart ? (
+                          <span className="w-5 h-5 border-2 border-white/50 border-t-white rounded-full animate-spin lg:hidden" />
+                        ) : inCart ? (
+                          <BsCartCheck className="text-[22px] lg:hidden" />
+                        ) : (
+                          <BsCartPlus className="text-[22px] lg:hidden" />
+                        )}
+                        <FaCartShopping className="text-base hidden lg:inline" />
+                        <span className="hidden lg:inline">{isAddingToCart ? "Adding…" : inCart ? "Go to Cart" : "Add to Cart"}</span>
                       </button>
                       <button
-                        onClick={handleBuyNow}
+                        onClick={handleInlineBuyNow}
                         disabled={isBuyNowDisabled || maxLimitReached}
                         className={cx(
-                          "hidden lg:flex flex-1 min-w-[140px] items-center justify-center gap-2 h-[52px] rounded-xl font-bold text-[15px] border-[1.5px] transition-all active:scale-[0.99]",
+                          "order-2 lg:order-none flex flex-1 min-w-0 lg:min-w-[140px] items-center justify-center gap-2 h-[52px] rounded-xl font-bold text-[15px] border-[1.5px] transition-all active:scale-[0.99]",
                           isBuyNowDisabled || maxLimitReached
                             ? "border-[#EEEEEE] text-[#D4D5D9] cursor-not-allowed bg-white"
-                            : "border-[#17181A] text-[#17181A] bg-white hover:bg-[#17181A] hover:text-white"
+                            : "border-transparent bg-linear-to-r from-[#0284C7] to-[#4F46E5] text-white shadow-md shadow-indigo-200 hover:brightness-110"
                         )}
                       >
                         <FiZap className={cx("text-base", isBuyingNow && "animate-pulse")} />
@@ -2415,7 +2630,7 @@ const ProductDetails = () => {
                             ? "bg-[#e6f6f3] text-[#0D8275] cursor-default"
                             : isNotifySubmitting || !selectedVariantSku
                             ? "bg-[#f5f3f5] text-[#94969F] cursor-not-allowed"
-                            : "bg-[#7dd3fc] text-[#17181a] hover:brightness-95"
+                            : "bg-[#38BDF8] text-white hover:brightness-95"
                         )}
                       >
                         <FiBell className="text-base" />
@@ -2436,20 +2651,7 @@ const ProductDetails = () => {
                         <span className="flex-1 min-w-0">
                           <span className="block truncate text-[14.5px] font-bold text-[#17181A]">
                             {[activeLoc.addr.firstName, activeLoc.addr.lastName].filter(Boolean).join(" ") || "Deliver here"}
-                            {activeLoc.addr.addressType && (() => {
-                              const t = String(activeLoc.addr.addressType);
-                              const d = t === "Home"
-                                ? "M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10"
-                                : t === "Work"
-                                ? "M4 8h16v12H4zM9 8V5h6v3M4 13h16"
-                                : "M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z";
-                              return (
-                                <span className="ml-2 inline-flex items-center gap-1 align-middle text-[10.5px] font-bold uppercase text-white bg-sky-700 rounded px-1.5 py-0.5">
-                                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
-                                  {t === "Work" ? "Office" : t}
-                                </span>
-                              );
-                            })()}
+                            {addrTypeTag(activeLoc.addr.addressType)}
                           </span>
                           <span className="block truncate text-[13px] text-[#5E605F]">
                             {[activeLoc.addr.address, activeLoc.addr.landmark, activeLoc.addr.city, activeLoc.addr.state].filter(Boolean).join(", ")} - {activeLoc.pin}
@@ -3530,63 +3732,83 @@ const ProductDetails = () => {
               ×
             </button>
             <h2 className="text-lg font-bold text-[#111111] mb-4 text-center">Share this Product</h2>
-            <div className="grid grid-cols-2 gap-3 text-center">
+            <div className="mb-4 flex items-center gap-3 rounded-2xl border border-gray-200 p-2.5">
+              <img
+                src={selectedProduct.colorVariants?.[0]?.images?.[0]?.url || selectedProduct.images?.[0]?.url}
+                alt=""
+                className="w-14 h-14 rounded-xl object-cover object-top bg-gray-100 shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-[14px] font-bold text-[#17181A] line-clamp-2 leading-snug">{selectedProduct.name}</p>
+                <p className="text-[12.5px] text-sky-700 truncate">{shortLink ? shortLink.replace(/^https?:\/\//, "") : "Creating short link…"}</p>
+              </div>
+            </div>
+            {typeof navigator !== "undefined" && navigator.share && (
+              <button
+                type="button"
+                onClick={() => navigator.share({ title: selectedProduct.name, text: selectedProduct.name, url: shareUrl("native") }).catch(() => {})}
+                className="mb-4 w-full h-11 rounded-xl bg-[#38BDF8] text-white font-bold text-[14px] flex items-center justify-center gap-2"
+              >
+                <FiShare2 /> Share via…
+              </button>
+            )}
+            <div className="-mx-6 px-6 flex flex-nowrap gap-5 overflow-x-auto overscroll-x-contain pb-1 text-center [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:px-0 lg:grid lg:grid-cols-3 lg:gap-3 lg:overflow-visible" style={{ WebkitOverflowScrolling: "touch" }}>
               <a
-                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(buildTrackedProductUrl("whatsapp"))}`}
+                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareText("whatsapp"))}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex flex-col items-center gap-1 hover:opacity-80 transition"
+                className="shrink-0 w-16 flex flex-col items-center gap-1.5 hover:opacity-80 transition"
               >
                 <img src="https://cdn-icons-png.flaticon.com/512/733/733585.png" className="w-10 h-10" alt="" />
                 <span className="text-xs text-[#707072]">WhatsApp</span>
               </a>
               <a
-                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(buildTrackedProductUrl("facebook"))}`}
+                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl("facebook"))}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex flex-col items-center gap-1 hover:opacity-80 transition"
+                className="shrink-0 w-16 flex flex-col items-center gap-1.5 hover:opacity-80 transition"
               >
                 <img src="https://cdn-icons-png.flaticon.com/512/733/733547.png" className="w-10 h-10" alt="" />
                 <span className="text-xs text-[#707072]">Facebook</span>
               </a>
               <button
                 onClick={() => {
-                  navigator.clipboard.writeText(buildTrackedProductUrl("instagram"));
+                  navigator.clipboard.writeText(shareUrl("instagram"));
                   setCopied(true);
                   toast.success("Instagram link copied!");
                   setTimeout(() => setCopied(false), 1000);
                 }}
-                className="flex flex-col items-center gap-1 hover:opacity-80 transition"
+                className="shrink-0 w-16 flex flex-col items-center gap-1.5 hover:opacity-80 transition"
               >
                 <img src="https://cdn-icons-png.flaticon.com/512/2111/2111463.png" className="w-10 h-10" alt="" />
                 <span className="text-xs text-[#707072]">Instagram</span>
               </button>
               <a
-                href={`https://t.me/share/url?url=${encodeURIComponent(buildTrackedProductUrl("telegram"))}`}
+                href={`https://t.me/share/url?url=${encodeURIComponent(shareUrl("telegram"))}&text=${encodeURIComponent(selectedProduct?.name || "")}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex flex-col items-center gap-1 hover:opacity-80 transition"
+                className="shrink-0 w-16 flex flex-col items-center gap-1.5 hover:opacity-80 transition"
               >
                 <img src="https://cdn-icons-png.flaticon.com/512/2111/2111646.png" className="w-10 h-10" alt="" />
                 <span className="text-xs text-[#707072]">Telegram</span>
               </a>
               <a
-                href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(buildTrackedProductUrl("twitter"))}`}
+                href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl("twitter"))}&text=${encodeURIComponent(selectedProduct?.name || "")}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex flex-col items-center gap-1 hover:opacity-80 transition"
+                className="shrink-0 w-16 flex flex-col items-center gap-1.5 hover:opacity-80 transition"
               >
                 <img src="https://cdn-icons-png.flaticon.com/512/733/733579.png" className="w-10 h-10" alt="" />
                 <span className="text-xs text-[#707072]">Twitter</span>
               </a>
               <button
                 onClick={() => {
-                  navigator.clipboard.writeText(buildTrackedProductUrl("copy"));
+                  navigator.clipboard.writeText(shareUrl("copy"));
                   setCopied(true);
                   toast.success("Link Copied!");
                   setTimeout(() => setCopied(false), 1000);
                 }}
-                className="flex flex-col items-center gap-1 hover:opacity-80 transition"
+                className="shrink-0 w-16 flex flex-col items-center gap-1.5 hover:opacity-80 transition"
               >
                 <FiCopy
                   className={cx(
@@ -3683,44 +3905,24 @@ const ProductDetails = () => {
         </div>
       )}
 
-      {/* Image Modal */}
+      {/* Image Modal — full-page viewer (Amazon style) */}
       {showModal && (
-        <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
-          onClick={() => {
-            if (!isPanning) handleCloseModal();
-          }}
-        >
-          <div
-            className="w-full max-w-4xl max-h-[92vh] relative flex items-center justify-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              onClick={handleCloseModal}
-              className="absolute top-0 right-0 text-white hover:text-[#bb0013] text-2xl font-bold z-50 bg-black/40 w-10 h-10 rounded-full flex items-center justify-center"
-            >
-              ×
+        <div className="fixed inset-0 z-[100] bg-white flex flex-col" role="dialog" aria-modal="true" aria-label="Image viewer">
+          {/* Top bar */}
+          <div className="flex items-center gap-2 h-14 px-2 border-b border-gray-100 shrink-0">
+            <button onClick={handleCloseModal} aria-label="Close" className="w-11 h-11 flex items-center justify-center rounded-full text-[#17181A] active:bg-gray-100">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
             </button>
+            <p className="flex-1 min-w-0 truncate text-[15px] font-semibold text-[#17181A]">{selectedProduct?.name}</p>
             {modalIsGallery && modalImages.length > 1 && (
-              <>
-                <button
-                  onClick={() => goToModalImage(-1)}
-                  className="absolute left-1 sm:left-3 top-1/2 -translate-y-1/2 z-50 bg-black/40 text-white hover:bg-black/60 w-10 h-10 rounded-full flex items-center justify-center text-xl"
-                  aria-label="Previous image"
-                >
-                  ‹
-                </button>
-                <button
-                  onClick={() => goToModalImage(1)}
-                  className="absolute right-1 sm:right-3 top-1/2 -translate-y-1/2 z-50 bg-black/40 text-white hover:bg-black/60 w-10 h-10 rounded-full flex items-center justify-center text-xl"
-                  aria-label="Next image"
-                >
-                  ›
-                </button>
-              </>
+              <span className="shrink-0 pr-3 text-[13px] font-medium text-[#5E605F]">{modalIndex + 1} / {modalImages.length}</span>
             )}
+          </div>
+
+          {/* Image stage */}
+          <div className="relative flex-1 min-h-0 bg-white">
             <div
-              className="w-full h-[78vh] sm:h-[85vh] flex items-center justify-center overflow-hidden touch-none"
+              className="w-full h-full flex items-center justify-center overflow-hidden touch-none select-none"
               onDoubleClick={() => {
                 if (modalZoom > 1) {
                   setModalZoom(1);
@@ -3729,14 +3931,28 @@ const ProductDetails = () => {
                   setModalZoom(2);
                 }
               }}
-              onTouchStart={handleModalTouchStart}
+              onTouchStart={(e) => {
+                if (e.touches.length === 1 && modalZoom <= 1) modalTouchRef.current = { ...modalTouchRef.current, swipeX: e.touches[0].clientX, swipeY: e.touches[0].clientY };
+                handleModalTouchStart(e);
+              }}
               onTouchMove={handleModalTouchMove}
-              onTouchEnd={handleModalTouchEnd}
+              onTouchEnd={(e) => {
+                const sx = modalTouchRef.current?.swipeX;
+                const t = e.changedTouches?.[0];
+                if (sx != null && t && modalZoom <= 1 && modalIsGallery && modalImages.length > 1) {
+                  const dx = t.clientX - sx;
+                  const dy = t.clientY - (modalTouchRef.current.swipeY || 0);
+                  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) goToModalImage(dx < 0 ? 1 : -1);
+                }
+                if (modalTouchRef.current) modalTouchRef.current.swipeX = null;
+                handleModalTouchEnd(e);
+              }}
             >
               <img
+                key={modalCurrentImage}
                 src={modalCurrentImage}
-                alt="Zoomed Product"
-                className="max-w-full max-h-full object-contain rounded transition-transform duration-100"
+                alt={selectedProduct?.name || "Product image"}
+                className="max-w-full max-h-full object-contain transition-transform duration-100"
                 style={{
                   userSelect: "none",
                   touchAction: "none",
@@ -3745,34 +3961,54 @@ const ProductDetails = () => {
                 draggable={false}
               />
             </div>
-            <p className="absolute bottom-3 left-1/2 -translate-x-1/2 text-[11px] text-white/80 bg-black/35 px-3 py-1 rounded-full">
-              Pinch or double-tap to zoom
-            </p>
+
             {modalIsGallery && modalImages.length > 1 && (
-              <div className="absolute left-0 right-0 bottom-16 sm:bottom-4 px-3">
-                <div className="mx-auto max-w-xl flex items-center gap-2 overflow-x-auto bg-black/35 rounded p-2">
-                  {modalImages.map((url, i) => (
-                    <button
-                      key={`${url}-${i}`}
-                      onClick={() => {
-                        setModalIndex(i);
-                        setModalImage(url);
-                        setModalZoom(1);
-                        setModalOffset({ x: 0, y: 0 });
-                      }}
-                      className={cx(
-                        "w-14 h-14 sm:w-16 sm:h-16 shrink-0 rounded overflow-hidden border-2 transition",
-                        i === modalIndex ? "border-white" : "border-white/30"
-                      )}
-                      aria-label={`View image ${i + 1}`}
-                    >
-                      <img src={url} alt={`Thumbnail ${i + 1}`} className="w-full h-full object-cover" />
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <>
+                <button
+                  onClick={() => goToModalImage(-1)}
+                  className="flex absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/95 border border-gray-200 shadow-md items-center justify-center text-[#17181A] active:scale-95 hover:bg-gray-50"
+                  aria-label="Previous image"
+                ><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg></button>
+                <button
+                  onClick={() => goToModalImage(1)}
+                  className="flex absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-10 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/95 border border-gray-200 shadow-md items-center justify-center text-[#17181A] active:scale-95 hover:bg-gray-50"
+                  aria-label="Next image"
+                ><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg></button>
+              </>
+            )}
+
+            {modalZoom <= 1 && (
+              <p className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 text-[11.5px] text-[#5E605F] bg-white/90 border border-gray-200 px-3 py-1 rounded-full whitespace-nowrap">
+                Double-tap or pinch to zoom
+              </p>
             )}
           </div>
+
+          {/* Thumbnails */}
+          {modalIsGallery && modalImages.length > 1 && (
+            <div className="shrink-0 border-t border-gray-100 bg-white" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+              <div className="flex justify-start sm:justify-center gap-2 overflow-x-auto px-3 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {modalImages.map((url, i) => (
+                  <button
+                    key={`${url}-${i}`}
+                    onClick={() => {
+                      setModalIndex(i);
+                      setModalImage(url);
+                      setModalZoom(1);
+                      setModalOffset({ x: 0, y: 0 });
+                    }}
+                    className={cx(
+                      "w-14 h-16 sm:w-16 sm:h-20 shrink-0 rounded-lg overflow-hidden border-2 transition bg-[#F1F2F4]",
+                      i === modalIndex ? "border-[#0EA5E9]" : "border-transparent opacity-70"
+                    )}
+                    aria-label={`View image ${i + 1}`}
+                  >
+                    <img src={url} alt="" className="w-full h-full object-cover object-top" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

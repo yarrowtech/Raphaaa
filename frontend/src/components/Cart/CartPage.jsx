@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchCart } from "../../redux/slices/cartSlice";
 import CartContents from "./CartContents";
+import MobileCart from "./MobileCart";
 import { RC } from "./checkoutShared";
 
 // Step 1 of the checkout flow — Bag. A full page (not a drawer) so the cart
@@ -25,7 +26,9 @@ const CartPage = () => {
   const hasItems = Boolean(cart?.products?.length);
 
   return (
-    <div className="min-h-screen bg-[#E8ECF8] text-[#111111]" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
+    <>
+    <div className="lg:hidden"><MobileCart /></div>
+    <div className="hidden lg:block min-h-screen bg-[#E8ECF8] text-[#111111]" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
 
       <div className="max-w-[860px] mx-auto px-4 lg:px-7 pb-32 lg:pb-16 pt-6 lg:pt-10">
         <div className="flex items-baseline justify-between mb-5 lg:mb-7">
@@ -75,6 +78,7 @@ const CartPage = () => {
         </div>
       )}
     </div>
+    </>
   );
 };
 

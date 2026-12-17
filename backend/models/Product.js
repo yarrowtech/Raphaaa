@@ -181,6 +181,8 @@ const productSchema = new mongoose.Schema({
         type: Boolean,
         default: false,
     },
+    // Short share-link code (GET /s/:code), created on first share.
+    shortCode: { type: String, trim: true, unique: true, sparse: true },
     isPublished: {
         type: Boolean,
         default: false,
