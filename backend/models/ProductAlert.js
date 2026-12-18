@@ -6,8 +6,13 @@ const productAlertSchema = new mongoose.Schema(
     productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true, index: true },
     sku: { type: String, trim: true, default: "", index: true }, // subscribe per SKU/variant
 
+    // Contact key. Real email, or "wa:<10-digit>" for WhatsApp-only subscribers
+    // (keeps the unique (type, productId, sku, email) index working).
     email: { type: String, trim: true, required: true, index: true },
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    // WhatsApp delivery (AiSensy)
+    phone: { type: String, trim: true, default: "" },
+    name: { type: String, trim: true, default: "" },
 
     // For price-drop alerts
     targetPrice: { type: Number, default: null },

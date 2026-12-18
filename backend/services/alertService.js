@@ -1,14 +1,14 @@
 const ProductAlert = require("../models/ProductAlert");
 const Product = require("../models/Product");
 const { enqueueJob } = require("../services/jobQueue");
+const { sendBackInStockWhatsApp } = require("../utils/sendStockWhatsApp");
+const isRealEmail = (s) => /.+@.+\..+/.test(String(s || "")) && !/^wa:/.test(String(s || ""));
 
 const clampMoney = (n) => Math.max(0, Math.round((Number(n) || 0) * 100) / 100);
 const toSlug = (name = "") => String(name).toLowerCase().trim().replace(/\s+/g, "-");
-const productUrl = (product, sku = "") => {
+const productUrl = (product) => {
   const base = process.env.FRONTEND_URL || "http://localhost:5173";
-  const slug = toSlug(product?.name || "product");
-  const safeSku = String(sku || product?.sku || "").trim();
-  return safeSku ? `${base}/product/${slug}/p/${encodeURIComponent(safeSku)}` : `${base}/product/${slug}`;
+  return `${base}/product/${encodeURIComponent(toSlug(product?.name || "product"))}/p/${product?._id}`;
 };
 
 function resolveSkuStock(product, sku) {
@@ -66,7 +66,8 @@ async function triggerBackInStockForProduct(productId) {
       <p><a href="${link}">View product</a></p>
     `;
     try {
-      await enqueueJob("send_email", { to: a.email, subject, message: msg });
+      if (isRealEmail(a.email)) await enqueueJob("send_email", { to: a.email, subject, message: msg });
+      if (a.phone) await sendBackInStockWhatsApp({ phone: a.phone, name: a.name, product, sku: a.sku });
       await ProductAlert.updateOne({ _id: a._id }, { $set: { triggeredAt: new Date(), isActive: false } });
       triggered += 1;
     } catch (err) {

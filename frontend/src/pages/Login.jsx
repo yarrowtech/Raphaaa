@@ -13,17 +13,48 @@ import OtpInput from "../components/Common/OtpInput";
 
 const RESEND_SECONDS = 30;
 
+/* Mobile browsers often reload a backgrounded tab (e.g. while the user opens
+   WhatsApp to read the OTP). Keep the OTP step in sessionStorage so the user
+   lands back on the OTP screen instead of having to request a new code. */
+const OTP_FLOW_KEY = "otpLoginFlow";
+const OTP_FLOW_TTL = 10 * 60 * 1000; // match the OTP's validity window
+const readOtpFlow = () => {
+  try {
+    const f = JSON.parse(sessionStorage.getItem(OTP_FLOW_KEY) || "null");
+    if (!f || !f.mobile || !f.step || Date.now() - Number(f.sentAt || 0) > OTP_FLOW_TTL) return null;
+    return f;
+  } catch {
+    return null;
+  }
+};
+const saveOtpFlow = (f) => {
+  try {
+    if (f) sessionStorage.setItem(OTP_FLOW_KEY, JSON.stringify(f));
+    else sessionStorage.removeItem(OTP_FLOW_KEY);
+  } catch { /* storage unavailable */ }
+};
+
 const Login = () => {
   const loginMode = "otp";
   const [otpMobileTouched, setOtpMobileTouched] = useState(false);
-  const [otpMobile, setOtpMobile] = useState("");
+  const [savedFlow] = useState(readOtpFlow);
+  const [otpMobile, setOtpMobile] = useState(savedFlow?.mobile || "");
   const [otpCode, setOtpCode] = useState("");
-  const [otpStep, setOtpStep] = useState("mobile"); // "mobile" | "otp" | "name"
-  const [otpName, setOtpName] = useState("");
+  const [otpStep, setOtpStep] = useState(savedFlow?.step || "mobile"); // "mobile" | "otp" | "name"
+  const [otpName, setOtpName] = useState(savedFlow?.name || "");
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpStatus, setOtpStatus] = useState("idle"); // idle | success | error
   const [otpVerifiedShown, setOtpVerifiedShown] = useState(false);
-  const [resendIn, setResendIn] = useState(0);
+  const [resendIn, setResendIn] = useState(() =>
+    savedFlow ? Math.max(0, RESEND_SECONDS - Math.floor((Date.now() - Number(savedFlow.sentAt || 0)) / 1000)) : 0
+  );
+  const [sentAt, setSentAt] = useState(savedFlow?.sentAt || 0);
+
+  // Persist the in-progress OTP flow (cleared on "mobile" step / login)
+  useEffect(() => {
+    if (otpStep === "mobile") saveOtpFlow(null);
+    else saveOtpFlow({ mobile: otpMobile, step: otpStep, name: otpName, sentAt });
+  }, [otpStep, otpMobile, otpName, sentAt]);
   const [resending, setResending] = useState(false);
 
   useEffect(() => {
@@ -83,6 +114,7 @@ const Login = () => {
       setOtpCode("");
       setOtpStatus("idle");
       setResendIn(RESEND_SECONDS);
+      setSentAt(Date.now());
       setOtpStep("otp");
     } catch (error) {
       toast.error(error.response?.data?.message || "Failed to send OTP");
@@ -114,7 +146,8 @@ const Login = () => {
         if (data.isNewUser) {
           setOtpStep("name");
         } else {
-          dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
+          saveOtpFlow(null);
+      dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
           toast.success("Login successful!");
           navigate(redirect);
         }
@@ -140,6 +173,7 @@ const Login = () => {
       setOtpCode("");
       setOtpStatus("idle");
       setResendIn(RESEND_SECONDS);
+      setSentAt(Date.now());
     } catch (error) {
       toast.error(error.response?.data?.message || "Failed to resend OTP");
     } finally {
@@ -159,6 +193,7 @@ const Login = () => {
         `${import.meta.env.VITE_BACKEND_URL}/api/users/otp/complete-signup`,
         { mobile: d10, name: otpName.trim() }
       );
+      saveOtpFlow(null);
       dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
       toast.success("Account created — you're logged in!");
       navigate(redirect);
@@ -503,7 +538,8 @@ const Login = () => {
                         { name, email, photo: picture }
                       );
 
-                      dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
+                      saveOtpFlow(null);
+      dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
                       navigate(redirect);
                     } catch (error) {
                       console.error(error);

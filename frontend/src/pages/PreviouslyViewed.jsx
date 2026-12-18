@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
-import ProductCard from "../components/Products/ProductCard";
+import ProductGrid from "../components/Products/ProductGrid";
 
 const PreviouslyViewed = ({ hideWhenEmpty = false }) => {
   const [viewedProducts, setViewedProducts] = useState([]);
@@ -47,11 +47,7 @@ const PreviouslyViewed = ({ hideWhenEmpty = false }) => {
           No recently viewed products yet.
         </p>
       )}
-      <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-        {viewedProducts.map((product) => (
-          <ProductCard key={product._id} product={product} />
-        ))}
-      </div>
+      {viewedProducts.length > 0 && <ProductGrid products={viewedProducts} variant="editorial" />}
     </div>
   );
 };

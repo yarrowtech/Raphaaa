@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import LandingProductCard from "./LandingProductCard";
+import ProductGrid from "./ProductGrid";
 
 /**
  * LandingProductSection — matches the reference's #shop / #shirts sections
@@ -103,16 +103,8 @@ const LandingProductSection = ({
       ) : pageItems.length === 0 ? (
         <div className="py-16 text-center text-[#707072] text-sm">No products found in this collection yet.</div>
       ) : (
-        <div className="landing-product-grid grid" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "24px" }}>
-          {pageItems.map((p) => (
-            <LandingProductCard
-              key={p._id}
-              product={p}
-              wishlistItems={wishlistItems}
-              onToggleWish={onToggleWish}
-            />
-          ))}
-        </div>
+        /* Same cards as the collection page */
+        <ProductGrid products={pageItems} variant="editorial" />
       )}
 
       <div className="text-center" style={{ paddingTop: "8px", paddingBottom: "32px" }}>

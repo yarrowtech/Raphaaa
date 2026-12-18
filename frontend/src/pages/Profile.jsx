@@ -169,6 +169,7 @@ export default function Profile() {
   const [myCoupons,       setMyCoupons]     = useState([]);
   const [couponLoading,   setCouponLoading] = useState(false);
   const [couponFilter,    setCouponFilter]  = useState("all");
+  const [complaintToDelete, setComplaintToDelete] = useState(null);
   const [addrToDelete,    setAddrToDelete]  = useState(null);
 
   // Address management (mobile)
@@ -336,7 +337,7 @@ export default function Profile() {
   };
 
   const deleteComplaint = async (id) => {
-    if (!window.confirm("Delete this complaint?")) return;
+    setComplaintToDelete(null);
     await axios.delete(`${import.meta.env.VITE_BACKEND_URL}/api/complaints/${id}`, {
       headers: { Authorization: `Bearer ${localStorage.getItem("userToken")}` },
     });
@@ -742,40 +743,49 @@ export default function Profile() {
       )}
 
       {activeTab === "complaint" && (
-        <div className="p-4 md:p-6 space-y-6">
-          <div className="flex items-center gap-3 pb-5 border-b border-gray-100">
-            <div className="w-10 h-10 rounded-xl bg-linear-to-br from-amber-400 to-orange-500 flex items-center justify-center shrink-0 shadow-sm">
-              <HiOutlineExclamationCircle className="text-white text-xl" />
+        <div className="p-4 md:p-6 space-y-5 bg-[#F4F6FA] min-h-full">
+          <div className="relative overflow-hidden rounded-3xl p-5 text-white bg-linear-to-br from-[#0284C7] via-[#2563EB] to-[#4F46E5] shadow-lg shadow-indigo-200">
+            <span className="absolute -top-10 -right-8 w-32 h-32 rounded-full bg-white/10" aria-hidden />
+            <div className="relative flex items-center gap-3">
+              <span className="w-12 h-12 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center shrink-0"><HiOutlineExclamationCircle className="text-2xl" /></span>
+              <div>
+                <h2 className="text-[19px] font-extrabold leading-tight">How can we help?</h2>
+                <p className="text-[12.5px] text-white/85 mt-0.5">We respond to every complaint within 24–48 hours</p>
+              </div>
             </div>
-            <div><h2 className="text-lg font-bold text-gray-800 leading-tight">Support &amp; Complaints</h2><p className="text-xs text-gray-400 mt-0.5">We respond to every complaint within 24–48 hours</p></div>
+            <div className="relative mt-4 grid grid-cols-3 gap-2 text-center">
+              {[["Total", complaints.length], ["Pending", complaints.filter((x) => x.status === "Pending").length], ["Resolved", complaints.filter((x) => x.status === "Resolved").length]].map(([l, n]) => (
+                <div key={l} className="rounded-xl bg-white/15 py-2"><p className="text-[18px] font-extrabold leading-none">{n}</p><p className="text-[11px] text-white/80 mt-1">{l}</p></div>
+              ))}
+            </div>
           </div>
-          <form onSubmit={submitComplaint} className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-            <div className="px-5 py-4 border-b border-gray-100 bg-sky-50">
-              <h3 className="text-sm font-bold text-sky-800">Raise a Complaint</h3>
-              <p className="text-[11px] text-sky-500 mt-0.5">Fill all required fields and verify your order ID before submitting.</p>
+          <form onSubmit={submitComplaint} className="bg-white rounded-3xl shadow-[0_2px_12px_rgba(15,23,42,0.06)] overflow-hidden">
+            <div className="px-5 pt-5 pb-1">
+              <h3 className="text-[16px] font-bold text-[#17181A]">Raise a Complaint</h3>
+              <p className="text-[12.5px] text-[#7E818C] mt-0.5">Pick an issue, verify your order and tell us what happened.</p>
             </div>
             <div className="p-5 space-y-5">
               <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Complaint Type <span className="text-red-500">*</span></label>
+                <label className="block text-[13px] font-semibold text-[#3E4152] mb-2">Complaint Type <span className="text-red-500">*</span></label>
                 <div className="flex flex-wrap gap-2">
                   {["Damaged Product", "Missing Item", "Wrong Product Delivered", "Late Delivery", "Other"].map((type) => (
                     <label key={type} className="cursor-pointer">
                       <input type="radio" name="complaintType" value={type} required className="sr-only peer" />
-                      <span className="inline-block px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-gray-600 bg-white peer-checked:bg-sky-600 peer-checked:text-white peer-checked:border-sky-600 hover:border-sky-300 hover:text-sky-700 transition-all cursor-pointer select-none">{type}</span>
+                      <span className="inline-flex h-9 items-center px-3.5 rounded-full border border-gray-200 text-[13px] font-semibold text-[#3E4152] bg-white peer-checked:bg-linear-to-r peer-checked:from-[#0284C7] peer-checked:to-[#4F46E5] peer-checked:text-white peer-checked:border-transparent peer-checked:shadow-md peer-checked:shadow-sky-200 transition-all cursor-pointer select-none">{type}</span>
                     </label>
                   ))}
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Order ID <span className="text-red-500">*</span></label>
+                <label className="block text-[13px] font-semibold text-[#3E4152] mb-2">Order ID <span className="text-red-500">*</span></label>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
                     <input type="text" name="orderId" required value={orderId} onChange={(e) => { setOrderId(e.target.value); setOrderVerified(null); }} placeholder="Paste your Order ID here…"
-                      className={`w-full border rounded-xl px-4 py-2.5 text-sm outline-none transition pr-9 ${orderVerified === true ? "border-emerald-400 bg-emerald-50 focus:ring-2 focus:ring-emerald-300" : orderVerified === false ? "border-red-400 bg-red-50 focus:ring-2 focus:ring-red-300" : "border-gray-200 bg-gray-50 focus:bg-white focus:ring-2 focus:ring-sky-400 focus:border-sky-400"}`} />
+                      className={`w-full h-12 border rounded-xl px-4 text-[14.5px] outline-none transition pr-9 ${orderVerified === true ? "border-emerald-400 bg-emerald-50 focus:ring-2 focus:ring-emerald-300" : orderVerified === false ? "border-red-400 bg-red-50 focus:ring-2 focus:ring-red-300" : "border-gray-200 bg-white focus:ring-4 focus:ring-sky-100 focus:border-sky-500"}`} />
                     {orderVerified === true && <FaCheckCircle className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-500" />}
                   </div>
                   <button type="button" onClick={verifyOrder} disabled={!orderId.trim() || verifying}
-                    className="shrink-0 px-4 py-2.5 rounded-xl border border-sky-200 bg-sky-50 text-sky-700 text-xs font-bold hover:bg-sky-100 transition disabled:opacity-40 disabled:cursor-not-allowed">
+                    className="shrink-0 h-12 px-5 rounded-xl bg-[#0284C7] text-white text-[14px] font-bold active:bg-sky-700 transition disabled:opacity-40 disabled:cursor-not-allowed">
                     {verifying ? "Checking…" : "Verify"}
                   </button>
                 </div>
@@ -785,12 +795,12 @@ export default function Profile() {
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Describe Your Issue <span className="text-red-500">*</span></label>
+                <label className="block text-[13px] font-semibold text-[#3E4152] mb-2">Describe Your Issue <span className="text-red-500">*</span></label>
                 <textarea name="description" required rows={4} placeholder="What happened? When? What resolution are you expecting?…"
-                  className="w-full border border-gray-200 bg-gray-50 focus:bg-white rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none resize-none transition" />
+                  className="w-full border border-gray-200 bg-white rounded-xl px-4 py-3 text-[14.5px] focus:ring-4 focus:ring-sky-100 focus:border-sky-500 outline-none resize-none transition" />
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Attach Photos<span className="ml-1 text-gray-400 font-normal normal-case tracking-normal">(optional)</span></label>
+                <label className="block text-[13px] font-semibold text-[#3E4152] mb-2">Attach Photos<span className="ml-1 text-gray-400 font-normal normal-case tracking-normal">(optional)</span></label>
                 <label className="flex items-center gap-4 w-full px-4 py-4 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer hover:bg-sky-50 hover:border-sky-300 transition-all group">
                   <div className="w-10 h-10 rounded-xl bg-gray-100 group-hover:bg-sky-100 flex items-center justify-center shrink-0 transition">
                     <svg className="w-5 h-5 text-gray-400 group-hover:text-sky-500 transition" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
@@ -812,18 +822,18 @@ export default function Profile() {
                 )}
               </div>
               <button type="submit" disabled={submitting || !orderVerified}
-                className={`w-full py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${submitting || !orderVerified ? "bg-gray-100 text-gray-400 cursor-not-allowed" : "bg-sky-600 hover:bg-sky-700 text-white shadow-sm hover:shadow-md"}`}>
+                className={`w-full h-12 rounded-xl text-[15px] font-bold transition-all ${submitting || !orderVerified ? "bg-gray-100 text-gray-400 cursor-not-allowed" : "bg-linear-to-r from-[#0284C7] to-[#4F46E5] text-white shadow-md shadow-sky-200"}`}>
                 {submitting ? <span className="flex items-center justify-center gap-2"><span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />Submitting…</span> : "Submit Complaint"}
               </button>
             </div>
           </form>
           <div>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-gray-700">My Complaints</h3>
+              <h3 className="text-[16px] font-bold text-[#17181A]">My Complaints</h3>
               {complaints.length > 0 && <span className="text-xs font-semibold text-gray-500 bg-gray-100 px-2.5 py-1 rounded-full">{complaints.length} total</span>}
             </div>
             {complaints.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 border-2 border-dashed border-gray-100 rounded-2xl text-center">
+              <div className="flex flex-col items-center justify-center py-12 bg-white rounded-3xl shadow-sm text-center">
                 <div className="w-14 h-14 rounded-full bg-gray-50 flex items-center justify-center mb-3"><HiOutlineExclamationCircle className="text-2xl text-gray-300" /></div>
                 <p className="text-sm font-semibold text-gray-500">No complaints yet</p>
                 <p className="text-xs text-gray-400 mt-1">Any complaint you raise will appear here.</p>
@@ -837,7 +847,7 @@ export default function Profile() {
                   };
                   const s = statusMap[c.status] || { pill: "bg-red-100 text-red-700 border-red-200", bar: "bg-red-500", dot: "bg-red-500" };
                   return (
-                    <div key={c._id} className="relative flex bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all">
+                    <div key={c._id} className="relative flex bg-white rounded-2xl overflow-hidden shadow-[0_2px_10px_rgba(15,23,42,0.06)]">
                       <div className={`w-1 shrink-0 ${s.bar}`} />
                       <div className="flex-1 min-w-0 p-4">
                         <div className="flex items-start justify-between gap-3 mb-3">
@@ -845,7 +855,7 @@ export default function Profile() {
                             <span className="text-xs font-bold bg-sky-50 text-sky-700 border border-sky-100 px-2.5 py-0.5 rounded-lg">{c.complaintType}</span>
                             <span className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-lg border ${s.pill}`}><span className={`w-1.5 h-1.5 rounded-full shrink-0 ${s.dot}`} />{c.status}</span>
                           </div>
-                          <button onClick={() => deleteComplaint(c._id)} className="shrink-0 w-7 h-7 rounded-lg border border-gray-100 text-gray-400 hover:border-red-200 hover:text-red-500 hover:bg-red-50 flex items-center justify-center transition" title="Delete complaint"><FaTrash className="text-[11px]" /></button>
+                          <button onClick={() => setComplaintToDelete(c._id)} className="shrink-0 w-7 h-7 rounded-lg border border-gray-100 text-gray-400 hover:border-red-200 hover:text-red-500 hover:bg-red-50 flex items-center justify-center transition" title="Delete complaint"><FaTrash className="text-[11px]" /></button>
                         </div>
                         <div className="flex items-center gap-2 mb-2">
                           <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wide">Order</span>
@@ -868,6 +878,20 @@ export default function Profile() {
               </div>
             )}
           </div>
+          {complaintToDelete && (
+            <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center" role="alertdialog" aria-modal="true">
+              <div className="absolute inset-0 bg-black/45" onClick={() => setComplaintToDelete(null)} />
+              <div className="relative w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl px-6 pt-6 text-center" style={{ paddingBottom: "max(20px, env(safe-area-inset-bottom))" }}>
+                <div className="mx-auto w-14 h-14 rounded-full bg-red-100 text-red-600 flex items-center justify-center"><FaTrash className="text-[18px]" /></div>
+                <h3 className="mt-4 text-[18px] font-bold text-[#17181A]">Delete this complaint?</h3>
+                <p className="mt-1.5 text-[14px] text-[#5E605F]">It will be removed from your list.</p>
+                <div className="mt-6 flex gap-3">
+                  <button type="button" onClick={() => setComplaintToDelete(null)} className="flex-1 h-12 rounded-xl border border-gray-300 font-bold text-[#17181A]">Cancel</button>
+                  <button type="button" onClick={() => deleteComplaint(complaintToDelete)} className="flex-1 h-12 rounded-xl bg-red-600 text-white font-bold">Delete</button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </>

@@ -1424,6 +1424,27 @@ const ProductDetails = () => {
       });
   };
 
+  /* Restore "Subscribed" after a refresh: load this user's active alerts for the product */
+  const [mySubscribedSkus, setMySubscribedSkus] = useState(() => new Set());
+  useEffect(() => {
+    const token = localStorage.getItem("userToken");
+    if (!token || !selectedProduct?._id) { setMySubscribedSkus(new Set()); return undefined; }
+    let alive = true;
+    axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/alerts/my`, {
+      params: { productId: selectedProduct._id },
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(({ data }) => {
+        if (!alive || !Array.isArray(data)) return;
+        setMySubscribedSkus(new Set(data.filter((a) => a.type === "back_in_stock").map((a) => String(a.sku || "").trim().toLowerCase())));
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [selectedProduct?._id, user?._id]);
+  useEffect(() => {
+    setIsNotifySubscribed(!!selectedVariantSku && mySubscribedSkus.has(String(selectedVariantSku).trim().toLowerCase()));
+  }, [selectedVariantSku, mySubscribedSkus]);
+
   const handleNotifyMe = async () => {
     if (!selectedProduct?._id) return;
     if (!isOutOfStock) {
@@ -1440,27 +1461,32 @@ const ProductDetails = () => {
         .trim()
         .toLowerCase();
 
-    let email = normalizedUserEmail;
-    if (!email) {
-      const input = window.prompt("Enter your email to get notified when this item is back in stock:");
-      email = String(input || "").trim().toLowerCase();
-    }
+    // WhatsApp first (login mobile); real email as a fallback channel
+    const mobile = String(user?.mobile || JSON.parse(localStorage.getItem("userInfo") || "{}")?.mobile || "").replace(/\D/g, "").slice(-10);
+    const email = /@(phone\.raphaaa|otp\.raphaaa\.com)$/i.test(normalizedUserEmail) ? "" : normalizedUserEmail;
 
-    if (!/.+@.+\..+/.test(email)) {
-      toast.error("Please enter a valid email address.");
+    if (mobile.length !== 10 && !/.+@.+\..+/.test(email)) {
+      toast.info("Please log in to get a WhatsApp alert when this is back in stock.");
+      navigate(`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       return;
     }
 
     try {
       setIsNotifySubmitting(true);
-      await axios.post(`${import.meta.env.VITE_BACKEND_URL}/api/alerts/subscribe`, {
+      const token = localStorage.getItem("userToken");
+      const { data } = await axios.post(`${import.meta.env.VITE_BACKEND_URL}/api/alerts/subscribe`, {
         type: "back_in_stock",
         productId: selectedProduct._id,
         sku: selectedVariantSku,
-        email,
-      });
+        ...(mobile.length === 10 ? { phone: mobile } : {}),
+        ...(email ? { email } : {}),
+        name: user?.name || "",
+      }, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
       setIsNotifySubscribed(true);
-      toast.success("You'll get an email when this item is back in stock.");
+      setMySubscribedSkus((prev) => new Set(prev).add(String(selectedVariantSku).trim().toLowerCase()));
+      toast.success(mobile.length === 10
+        ? (data?.whatsapp ? "Done! We've sent you a WhatsApp — we'll message you when it's back." : "Done! We'll WhatsApp you when it's back in stock.")
+        : "You'll get an email when this item is back in stock.");
     } catch (err) {
       console.error("Notify subscription failed:", err);
       toast.error(err?.response?.data?.message || "Failed to subscribe for restock alert.");
