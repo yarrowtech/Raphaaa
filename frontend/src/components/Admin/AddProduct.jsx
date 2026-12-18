@@ -45,6 +45,23 @@ const normalizeGenderLabel = (value) => {
   return gender;
 };
 
+/* Size charts that fit the product's gender (charts for Unisex always fit) */
+const chartGenderKey = (value) => {
+  const g = normalizeGenderLabel(value).toLowerCase();
+  if (g === "men") return "men";
+  if (g === "women") return "women";
+  if (g === "kids" || g === "boys" || g === "girls") return "kids";
+  return g;
+};
+const chartsForGender = (charts, gender, keepId = "") => {
+  const want = chartGenderKey(gender);
+  if (!want) return charts;
+  return charts.filter((c) => {
+    const k = chartGenderKey(c.audience);
+    return c._id === keepId || k === want || k === "unisex" || k === "";
+  });
+};
+
 const selectPortalTarget = typeof document !== "undefined" ? document.body : null;
 const selectMenuStyles = {
   menuPortal: (base) => ({ ...base, zIndex: 9999 }),
@@ -160,7 +177,13 @@ const hasDraftContent = (productData, colorVariants) => {
     productData?.sizeChart?.title,
   ];
 
-  if (flatValues.some((v) => String(v || "").trim() !== "")) return true;
+  const defaults = getInitialProductData();
+  const defaultFlat = [
+    "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+    defaults.countryOfOrigin, "", "", defaults.netQuantity, "",
+    "", "", defaults.sizeChart.title,
+  ];
+  if (flatValues.some((v, i) => String(v || "").trim() !== String(defaultFlat[i] || "").trim())) return true;
 
   return Array.isArray(colorVariants) && colorVariants.some((cv) =>
     String(cv?.color || "").trim() !== "" ||
@@ -183,6 +206,7 @@ const AddProduct = () => {
   const autosaveTimerRef = useRef(null);
   const isHydratingDraftRef = useRef(true);
   const isSubmittingRef = useRef(false);
+  const draftGenRef = useRef(0);
 
   const [colorVariants, setColorVariants] = useState([emptyColorVariant(0)]);
   const [draggedImage, setDraggedImage] = useState(null);
@@ -447,7 +471,9 @@ const AddProduct = () => {
 
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
     setDraftStatus("saving");
+    const gen = draftGenRef.current;
     autosaveTimerRef.current = setTimeout(async () => {
+      if (gen !== draftGenRef.current || isSubmittingRef.current) return;
       const payload = buildDraftSavePayload(productData, colorVariants);
       const headers = { Authorization: `Bearer ${localStorage.getItem("userToken")}` };
 
@@ -456,6 +482,11 @@ const AddProduct = () => {
           await axios.put(`${API_BASE}/api/products/${draftId}`, payload, { headers });
         } else {
           const { data } = await axios.post(`${API_BASE}/api/products`, payload, { headers });
+          if (data?._id && (gen !== draftGenRef.current || isSubmittingRef.current)) {
+            // Product was submitted while this draft was being created: discard the orphan draft
+            axios.delete(`${API_BASE}/api/products/${data._id}`, { headers }).catch(() => {});
+            return;
+          }
           if (data?._id) {
             setDraftId(data._id);
             localStorage.setItem(DRAFT_STORAGE_KEY, data._id);
@@ -473,6 +504,16 @@ const AddProduct = () => {
     };
   }, [productData, colorVariants, draftId, isHydratingDraft]);
 
+  // Gender changed → drop a selected size chart that belongs to another gender
+  useEffect(() => {
+    if (!selectedSizeChartId || !productData.gender || !sizeCharts.length) return;
+    const chart = sizeCharts.find((c) => c._id === selectedSizeChartId);
+    if (chart && !chartsForGender([chart], productData.gender).length) {
+      setSelectedSizeChartId("");
+      setProductData((p) => ({ ...p, sizeChart: { ...p.sizeChart, templateId: "", imageUrl: "", measureImageUrl: "" } }));
+    }
+  }, [productData.gender, sizeCharts]);
+
   // ─── Product field handlers ───────────────────────────────────────────────
   const handleProductChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -484,23 +525,22 @@ const AddProduct = () => {
     } else {
       setProductData((p) => {
         const updated = { ...p, [name]: value };
-        if (name === "offerPercentage") {
-          const price = parseFloat(updated.price);
-          const offer = parseFloat(value);
-          if (!isNaN(price) && !isNaN(offer))
-            updated.discountPrice = Math.round(price - (price * offer) / 100);
-        }
-        if (name === "price") {
-          const price = parseFloat(value);
+        /* Price trio: any two of MRP / Offer % / Selling price fill in the third */
+        if (["price", "offerPercentage", "discountPrice"].includes(name)) {
+          const mrp = parseFloat(updated.price);
+          const off = parseFloat(updated.offerPercentage);
           const sp = parseFloat(updated.discountPrice);
-          updated.offerPercentage = !isNaN(price) && price > 0 && sp > 0 && sp < price ? Math.round(((price - sp) / price) * 100) : "";
-        }
-        if (name === "discountPrice") {
-          const price = parseFloat(updated.price);
-          const sp = parseFloat(value);
-          updated.offerPercentage = !isNaN(price) && price > 0 && !isNaN(sp) && sp > 0 && sp < price
-            ? Math.round(((price - sp) / price) * 100)
-            : 0;
+          const ok = (n) => !isNaN(n) && n > 0;
+          if (name === "price") {
+            // MRP edited: keep selling price, re-derive offer %
+            updated.offerPercentage = ok(mrp) && ok(sp) && sp < mrp ? Math.round(((mrp - sp) / mrp) * 100) : "";
+          } else if (name === "offerPercentage") {
+            if (ok(sp) && ok(off) && off < 100) updated.price = Math.round(sp / (1 - off / 100));      // SP + offer → MRP
+            else if (ok(mrp) && !isNaN(off)) updated.discountPrice = Math.round(mrp - (mrp * off) / 100); // MRP + offer → SP
+          } else {
+            if (ok(off) && off < 100 && ok(sp)) updated.price = Math.round(sp / (1 - off / 100));       // SP + offer → MRP
+            else updated.offerPercentage = ok(mrp) && ok(sp) && sp < mrp ? Math.round(((mrp - sp) / mrp) * 100) : ""; // MRP + SP → offer
+          }
         }
         return updated;
       });
@@ -616,6 +656,7 @@ const AddProduct = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     isSubmittingRef.current = true;
+    draftGenRef.current += 1;
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
 
     const published = buildPublishPayload(productData, colorVariants);
@@ -653,6 +694,8 @@ const AddProduct = () => {
     setProductData(getInitialProductData());
     setColorVariants([emptyColorVariant(0)]);
     setSelectedSizeChartId("");
+    setDraftStatus("idle");
+    draftGenRef.current += 1;
     isSubmittingRef.current = false;
   };
 
@@ -897,8 +940,10 @@ const AddProduct = () => {
                 }}
                 className={inputCls}
               >
-                <option value="">Select from library…</option>
-                {sizeCharts.map((s) => (
+                <option value="">
+                  {productData.gender ? `Select ${productData.gender} size chart…` : "Select gender first to filter charts…"}
+                </option>
+                {chartsForGender(sizeCharts, productData.gender, selectedSizeChartId).map((s) => (
                   <option key={s._id} value={s._id}>
                     {s.name} ({s.audience})
                   </option>

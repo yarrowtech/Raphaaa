@@ -46,6 +46,23 @@ const normalizeGenderLabel = (value) => {
   return gender;
 };
 
+/* Size charts that fit the product's gender (charts for Unisex always fit) */
+const chartGenderKey = (value) => {
+  const g = normalizeGenderLabel(value).toLowerCase();
+  if (g === "men") return "men";
+  if (g === "women") return "women";
+  if (g === "kids" || g === "boys" || g === "girls") return "kids";
+  return g;
+};
+const chartsForGender = (charts, gender, keepId = "") => {
+  const want = chartGenderKey(gender);
+  if (!want) return charts;
+  return charts.filter((c) => {
+    const k = chartGenderKey(c.audience);
+    return c._id === keepId || k === want || k === "unisex" || k === "";
+  });
+};
+
 const selectPortalTarget = typeof document !== "undefined" ? document.body : null;
 const selectMenuStyles = {
   menuPortal: (base) => ({ ...base, zIndex: 9999 }),
@@ -270,24 +287,22 @@ const EditProductPage = () => {
     }
     setProductData((p) => {
       const u = { ...p, [name]: value };
-      if (name === "offerPercentage") {
-        const price = parseFloat(u.price);
-        const offer = parseFloat(value);
-        if (!isNaN(price) && !isNaN(offer))
-          u.discountPrice = Math.round(price - (price * offer) / 100);
-      }
-      if (name === "price") {
-        // Keep the selling price; re-derive the offer % from it
-        const price = parseFloat(value);
-        const sp = parseFloat(u.discountPrice);
-        u.offerPercentage = !isNaN(price) && price > 0 && sp > 0 && sp < price ? Math.round(((price - sp) / price) * 100) : 0;
-      }
-        if (name === "discountPrice") {
-          const price = parseFloat(u.price);
-          const sp = parseFloat(value);
-          u.offerPercentage = !isNaN(price) && price > 0 && !isNaN(sp) && sp > 0 && sp < price
-            ? Math.round(((price - sp) / price) * 100)
-            : 0;
+        /* Price trio: any two of MRP / Offer % / Selling price fill in the third */
+        if (["price", "offerPercentage", "discountPrice"].includes(name)) {
+          const mrp = parseFloat(u.price);
+          const off = parseFloat(u.offerPercentage);
+          const sp = parseFloat(u.discountPrice);
+          const ok = (n) => !isNaN(n) && n > 0;
+          if (name === "price") {
+            // MRP edited: keep selling price, re-derive offer %
+            u.offerPercentage = ok(mrp) && ok(sp) && sp < mrp ? Math.round(((mrp - sp) / mrp) * 100) : 0;
+          } else if (name === "offerPercentage") {
+            if (ok(sp) && ok(off) && off < 100) u.price = Math.round(sp / (1 - off / 100));      // SP + offer → MRP
+            else if (ok(mrp) && !isNaN(off)) u.discountPrice = Math.round(mrp - (mrp * off) / 100); // MRP + offer → SP
+          } else {
+            if (ok(off) && off < 100 && ok(sp)) u.price = Math.round(sp / (1 - off / 100));       // SP + offer → MRP
+            else u.offerPercentage = ok(mrp) && ok(sp) && sp < mrp ? Math.round(((mrp - sp) / mrp) * 100) : 0; // MRP + SP → offer
+          }
         }
       return u;
     });
@@ -714,8 +729,10 @@ const EditProductPage = () => {
                 }}
                 className={inputCls}
               >
-                <option value="">Select from library…</option>
-                {sizeCharts.map((s) => (
+                <option value="">
+                  {productData.gender ? `Select ${productData.gender} size chart…` : "Select gender first to filter charts…"}
+                </option>
+                {chartsForGender(sizeCharts, productData.gender, selectedSizeChartId).map((s) => (
                   <option key={s._id} value={s._id}>
                     {s.name} ({s.audience})
                   </option>

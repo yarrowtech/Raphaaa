@@ -160,6 +160,26 @@ router.get("/admin/products", protect, adminOrMerchantise, async (req, res) => {
   }
 });
 
+// GET /api/prebookings/admin/bookings — every active prebooking (booked / ready) across products
+router.get("/admin/bookings", protect, adminOrMerchantise, async (req, res) => {
+  try {
+    const statuses = req.query.status === "all"
+      ? ["booked", "ready", "fulfilled", "cancelled"]
+      : ["booked", "ready"];
+    const bookings = await Prebooking.find({ status: { $in: statuses } })
+      .populate("user", "name email mobile phone")
+      .populate("product", "name images price discountPrice prebooking")
+      .sort({ createdAt: -1 })
+      .limit(1000);
+    // Only the current round of a product that still has prebooking enabled counts as active
+    const list = bookings.filter((b) => b.product && (req.query.status === "all" ||
+      ((b.product.prebooking?.enabled) && (b.round || 1) === (b.product.prebooking?.round || 1))));
+    res.json(list);
+  } catch (err) {
+    res.status(500).json({ message: "Failed to load prebookings" });
+  }
+});
+
 // GET /api/prebookings/admin/products/:productId/bookings — who booked a given product
 router.get("/admin/products/:productId/bookings", protect, adminOrMerchantise, async (req, res) => {
   try {

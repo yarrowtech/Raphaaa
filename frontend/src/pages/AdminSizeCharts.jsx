@@ -20,6 +20,10 @@ const AdminSizeCharts = () => {
   const [uploading, setUploading] = useState(false);
   const [genderOptions, setGenderOptions] = useState([]);
   const [uploadField, setUploadField] = useState("");
+  const [listQuery, setListQuery] = useState("");
+  const [listGender, setListGender] = useState("All");
+  const [preview, setPreview] = useState(null); // { url, title }
+  const [toDelete, setToDelete] = useState(null);
 
   const token = localStorage.getItem("userToken");
 
@@ -135,6 +139,7 @@ const AdminSizeCharts = () => {
   };
 
   const archiveChart = async (id) => {
+    setToDelete(null);
     try {
       await axios.delete(`${API_BASE}/api/size-charts/${id}`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -250,47 +255,140 @@ const AdminSizeCharts = () => {
         </div>
       </form>
 
-      <div className="bg-white border border-gray-200 rounded-2xl p-5">
-        <h2 className="text-lg font-bold text-gray-900 mb-4">Available Size Charts</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {charts.map((c) => (
-            <div key={c._id} className="border border-gray-200 rounded-xl p-3 space-y-2">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-1">Chart</p>
-                  <img src={c.chartImageUrl} alt={c.name} className="w-full h-28 object-cover rounded-lg border border-gray-200" />
-                </div>
-                <div>
-                  <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wide mb-1">Measure</p>
-                  <img
-                    src={c.measureImageUrl || c.chartImageUrl}
-                    alt={`${c.name} measure`}
-                    className="w-full h-28 object-cover rounded-lg border border-gray-200"
-                  />
-                </div>
-              </div>
-              <p className="font-semibold text-gray-900">{c.name}</p>
-              <p className="text-xs text-gray-500">{c.audience} • {c.unit}</p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => startEdit(c)}
-                  className="text-xs font-semibold text-blue-700 border border-blue-200 rounded-lg px-3 py-1.5 hover:bg-blue-50"
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => archiveChart(c._id)}
-                  className="text-xs font-semibold text-red-600 border border-red-200 rounded-lg px-3 py-1.5 hover:bg-red-50"
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          ))}
+      <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
+        <div className="flex flex-wrap items-center gap-3 p-4 border-b border-gray-100">
+          <div className="mr-auto">
+            <h2 className="text-lg font-bold text-gray-900">Available Size Charts</h2>
+            <p className="text-xs text-gray-500">{charts.length} chart{charts.length === 1 ? "" : "s"} in library</p>
+          </div>
+          <input
+            value={listQuery}
+            onChange={(e) => setListQuery(e.target.value)}
+            placeholder="Search chart name…"
+            className="w-full sm:w-56 px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-200"
+          />
         </div>
+        <div className="flex flex-wrap gap-2 px-4 py-3 border-b border-gray-100">
+          {["All", ...new Set(charts.map((c) => c.audience || "Unisex"))].map((g) => {
+            const count = g === "All" ? charts.length : charts.filter((c) => (c.audience || "Unisex") === g).length;
+            return (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setListGender(g)}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                  listGender === g ? "bg-linear-to-r from-[#0284C7] to-[#4F46E5] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                }`}
+              >
+                {g} ({count})
+              </button>
+            );
+          })}
+        </div>
+
+        {(() => {
+          const q = listQuery.trim().toLowerCase();
+          const rows = charts.filter((c) =>
+            (listGender === "All" || (c.audience || "Unisex") === listGender) &&
+            (!q || String(c.name || "").toLowerCase().includes(q))
+          );
+          if (!rows.length) return <p className="p-6 text-sm text-gray-400">No size charts found.</p>;
+          return (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50">
+                  <tr className="text-left text-[11px] text-gray-500 uppercase tracking-wider">
+                    <th className="px-4 py-3">#</th>
+                    <th className="px-4 py-3">Chart</th>
+                    <th className="px-4 py-3">How to measure</th>
+                    <th className="px-4 py-3">Name</th>
+                    <th className="px-4 py-3">Gender</th>
+                    <th className="px-4 py-3">Unit</th>
+                    <th className="px-4 py-3">Updated</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((c, i) => (
+                    <tr key={c._id} className={`border-t border-gray-100 ${editingId === c._id ? "bg-sky-50" : "hover:bg-gray-50"}`}>
+                      <td className="px-4 py-3 text-gray-400">{i + 1}</td>
+                      <td className="px-4 py-3">
+                        <button type="button" onClick={() => setPreview({ url: c.chartImageUrl, title: c.name })}>
+                          <img src={c.chartImageUrl} alt={c.name} className="w-16 h-12 object-cover rounded-lg border border-gray-200 hover:ring-2 hover:ring-sky-300" />
+                        </button>
+                      </td>
+                      <td className="px-4 py-3">
+                        {c.measureImageUrl ? (
+                          <button type="button" onClick={() => setPreview({ url: c.measureImageUrl, title: `${c.name} – how to measure` })}>
+                            <img src={c.measureImageUrl} alt="" className="w-16 h-12 object-cover rounded-lg border border-gray-200 hover:ring-2 hover:ring-sky-300" />
+                          </button>
+                        ) : (
+                          <span className="text-xs text-gray-400">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-gray-900">{c.name}</td>
+                      <td className="px-4 py-3">
+                        <span className="inline-block px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                          {c.audience || "Unisex"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 uppercase text-gray-600">{c.unit}</td>
+                      <td className="px-4 py-3 text-gray-500 whitespace-nowrap">
+                        {c.updatedAt ? new Date(c.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => startEdit(c)}
+                            className="text-xs font-semibold text-sky-700 border border-sky-200 rounded-lg px-3 py-1.5 hover:bg-sky-50"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setToDelete(c)}
+                            className="text-xs font-semibold text-red-600 border border-red-200 rounded-lg px-3 py-1.5 hover:bg-red-50"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
       </div>
+
+      {preview && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4" onClick={() => setPreview(null)}>
+          <div className="max-w-3xl w-full rounded-2xl bg-white p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-3">
+              <p className="font-bold text-gray-900">{preview.title}</p>
+              <button type="button" onClick={() => setPreview(null)} className="text-gray-400 hover:text-gray-700 text-xl leading-none">×</button>
+            </div>
+            <img src={preview.url} alt={preview.title} className="w-full max-h-[75vh] object-contain rounded-lg" />
+          </div>
+        </div>
+      )}
+
+      {toDelete && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 p-4" onClick={() => setToDelete(null)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold text-gray-900">Delete size chart?</h3>
+            <p className="mt-2 text-sm text-gray-500">
+              <span className="font-semibold text-gray-800">{toDelete.name}</span> will be removed from the library. Products already using it keep their chart.
+            </p>
+            <div className="mt-5 flex gap-3">
+              <button type="button" onClick={() => setToDelete(null)} className="flex-1 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-700">Cancel</button>
+              <button type="button" onClick={() => archiveChart(toDelete._id)} className="flex-1 py-2.5 rounded-xl bg-red-600 text-white text-sm font-semibold">Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
