@@ -270,12 +270,25 @@ const EditProductPage = () => {
     }
     setProductData((p) => {
       const u = { ...p, [name]: value };
-      if (name === "offerPercentage" || name === "price") {
-        const price = parseFloat(name === "price" ? value : u.price);
-        const offer = parseFloat(name === "offerPercentage" ? value : u.offerPercentage);
+      if (name === "offerPercentage") {
+        const price = parseFloat(u.price);
+        const offer = parseFloat(value);
         if (!isNaN(price) && !isNaN(offer))
           u.discountPrice = Math.round(price - (price * offer) / 100);
       }
+      if (name === "price") {
+        // Keep the selling price; re-derive the offer % from it
+        const price = parseFloat(value);
+        const sp = parseFloat(u.discountPrice);
+        u.offerPercentage = !isNaN(price) && price > 0 && sp > 0 && sp < price ? Math.round(((price - sp) / price) * 100) : 0;
+      }
+        if (name === "discountPrice") {
+          const price = parseFloat(u.price);
+          const sp = parseFloat(value);
+          u.offerPercentage = !isNaN(price) && price > 0 && !isNaN(sp) && sp > 0 && sp < price
+            ? Math.round(((price - sp) / price) * 100)
+            : 0;
+        }
       return u;
     });
   };
@@ -594,15 +607,39 @@ const EditProductPage = () => {
               <input type="number" name="offerPercentage" value={productData.offerPercentage}
                 onChange={handleChange} min="0" step="0.1" className={inputCls} />
             </Field>
-            <Field label="Selling Price (auto)">
+            <Field label="Selling Price (₹)">
               <input type="number" name="discountPrice" value={productData.discountPrice}
-                readOnly className={`${inputCls} bg-gray-100 cursor-not-allowed text-gray-500`} />
+                onChange={handleChange} min="0" step="1" placeholder="e.g. 399" className={inputCls} />
             </Field>
             <Field label="Total Stock (auto)">
               <input type="number" value={productData.countInStock}
                 readOnly className={`${inputCls} bg-gray-100 cursor-not-allowed text-gray-500`} />
             </Field>
           </div>
+          {/* Live preview — how the price shows on the store */}
+          {Number(productData.price) > 0 && (() => {
+            const mrp = Number(productData.price);
+            const sp = Number(productData.discountPrice) > 0 ? Number(productData.discountPrice) : mrp;
+            const off = sp < mrp ? Math.round(((mrp - sp) / mrp) * 100) : 0;
+            return (
+              <div className="mt-4 rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-sky-700 mb-1">Store preview</p>
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                  <span className="text-2xl font-extrabold text-gray-900">₹{sp.toLocaleString("en-IN")}</span>
+                  {off > 0 && (
+                    <>
+                      <span className="text-sm text-gray-400 line-through">MRP ₹{mrp.toLocaleString("en-IN")}</span>
+                      <span className="text-xs font-bold text-white bg-rose-500 rounded px-1.5 py-0.5">{off}% OFF</span>
+                      <span className="text-xs font-semibold text-emerald-700">You save ₹{(mrp - sp).toLocaleString("en-IN")}</span>
+                    </>
+                  )}
+                </div>
+                {Number(productData.discountPrice) > mrp && (
+                  <p className="mt-1 text-xs font-semibold text-red-600">Selling price can't be more than MRP.</p>
+                )}
+              </div>
+            );
+          })()}
         </SectionCard>
 
         {/* ── Classification ── */}
