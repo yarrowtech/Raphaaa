@@ -537,7 +537,9 @@ router.get("/", async (req, res) => {
     }
 
     // Fetch products
-    const projection = shouldSortByTextScore ? { score: { $meta: "textScore" } } : undefined;
+    // Listing never needs the long text / admin-only fields — keeps the payload small
+    const LIST_EXCLUDE = { description: 0, draftState: 0, washCare: 0, manufacturerInfo: 0, materialComposition: 0, metaDescription: 0 };
+    const projection = shouldSortByTextScore ? { score: { $meta: "textScore" } } : (String(includeUnpublished) === "true" ? undefined : LIST_EXCLUDE);
     const DEFAULT_LIMIT = 24;
     const safeLimit = Math.max(1, Math.min(1000, Number(limit) || DEFAULT_LIMIT));
     let products = isPopularitySort

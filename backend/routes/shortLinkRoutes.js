@@ -32,7 +32,7 @@ const frontendBase = () =>
   String(process.env.FRONTEND_URL || "https://www.raphaaa.com").split(",")[0].trim().replace(/\/$/, "");
 
 const shortBase = (req) =>
-  String(process.env.SHORT_LINK_BASE || `${req.protocol}://${req.get("host")}`).replace(/\/$/, "");
+  String(process.env.SHORT_LINK_BASE || frontendBase()) // share links live on the storefront domain.replace(/\/$/, "");
 
 const slugify = (name) =>
   String(name || "product")
@@ -84,6 +84,16 @@ api.post("/product/:id", async (req, res) => {
     console.error("Share link error:", err.message);
     return res.status(500).json({ message: "Could not create a share link" });
   }
+});
+
+// Resolve a code to the product path — used by the storefront /s/:code page
+// when the short link is opened directly on the frontend domain.
+api.get("/resolve/:code", async (req, res) => {
+  const code = String(req.params.code || "").trim();
+  if (!/^[A-Za-z0-9]{4,12}$/.test(code)) return res.status(404).json({ message: "Link not found" });
+  const product = await Product.findOne({ shortCode: code }).select("name").lean().catch(() => null);
+  if (!product) return res.status(404).json({ message: "Link not found" });
+  res.json({ path: `/product/${slugify(product.name)}/p/${product._id}` });
 });
 
 // Public short link.

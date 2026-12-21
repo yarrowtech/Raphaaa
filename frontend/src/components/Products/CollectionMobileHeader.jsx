@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { useSelector } from "react-redux";
 import axios from "axios";
 import SearchBar from "../Common/SearchBar";
+import useWishlistCount from "../../hooks/useWishlistCount";
 
 /**
  * Mobile / tablet (< 1024px) header for collection pages:
@@ -35,6 +36,7 @@ const CollectionMobileHeader = ({ title, compact = false, onBack, showAccount = 
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useSelector((s) => s.auth);
   const { cart } = useSelector((s) => s.cart);
+  const wishlistCount = useWishlistCount();
   const cartCount = cart?.products?.reduce((n, p) => n + Number(p.quantity || 0), 0) || 0;
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -90,8 +92,13 @@ const CollectionMobileHeader = ({ title, compact = false, onBack, showAccount = 
               <Icon d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
             </Link>
           ) : (
-          <Link to="/wishlist" aria-label="Wishlist" className="w-10 h-10 flex items-center justify-center text-[#111111] rounded-full active:bg-gray-100">
+          <Link to="/wishlist" aria-label={`Wishlist, ${wishlistCount} items`} className="relative w-10 h-10 flex items-center justify-center text-[#111111] rounded-full active:bg-gray-100">
             <Icon d="M12 20.5s-7.5-4.6-9.4-9.1C1.2 7.9 3.4 4.5 6.9 4.5c2 0 3.5 1.1 5.1 3 1.6-1.9 3.1-3 5.1-3 3.5 0 5.7 3.4 4.3 6.9-1.9 4.5-9.4 9.1-9.4 9.1z" />
+            {wishlistCount > 0 && (
+              <span className="absolute top-1 right-0.5 min-w-4 h-4 px-1 rounded-full bg-[#E11B22] text-white text-[9px] font-bold leading-4 text-center">
+                {wishlistCount > 99 ? "99+" : wishlistCount}
+              </span>
+            )}
           </Link>
           )}
           <Link to="/cart" aria-label={`Cart, ${cartCount} items`} className="relative w-10 h-10 flex items-center justify-center text-[#111111] rounded-full active:bg-gray-100">

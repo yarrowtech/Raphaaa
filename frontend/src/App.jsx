@@ -13,6 +13,7 @@ const Settings = lazy(() => import("./pages/Settings"));
 const MyActivity = lazy(() => import("./pages/MyActivity"));
 const ExclusiveDrop = lazy(() => import("./pages/ExclusiveDrop"));
 const DropDetail = lazy(() => import("./pages/DropDetail"));
+const ShortLinkRedirect = lazy(() => import("./pages/ShortLinkRedirect"));
 const CollectionPage = lazy(() => import("./pages/CollectionPage"));
 const StudioPage = lazy(() => import("./pages/StudioPage"));
 const ProductDetails = lazy(() => import("./components/Products/ProductDetails"));
@@ -116,6 +117,7 @@ const App = () => {
         <SiteTracker />
         <Suspense fallback={null}>
         <Routes>
+          <Route path="/s/:code" element={<ShortLinkRedirect />} />
           <Route path="/" element={<UserLayout />}>
             <Route path="/404" element={<NotFound />} />
             <Route path="*" element={<NotFound />} />

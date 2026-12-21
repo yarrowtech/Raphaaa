@@ -219,6 +219,7 @@ const MobileCart = () => {
     await Promise.all(items.map((p) => remove(p)));
     setBusy(false);
     setConfirmRm(null);
+    window.dispatchEvent(new Event("wishlist-updated"));
     toast.success("Moved to wishlist");
   };
   const moveSelectedToWishlist = () => moveToWishlist(selected);

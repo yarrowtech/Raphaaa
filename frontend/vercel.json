@@ -3,6 +3,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/s/:code",
+      "destination": "https://api.raphaaa.com/s/:code"
+    },
+    {
       "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }

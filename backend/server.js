@@ -121,6 +121,7 @@ const corsConfig = {
 };
 
 const app = express();
+app.use(require("compression")()); // gzip API responses (product lists are large)
 // Keep the raw request bytes around (via `verify`) so webhook signature checks
 // (Razorpay signs the raw body, not a re-serialized JSON.stringify) can use
 // the exact bytes the sender signed instead of a potentially-different

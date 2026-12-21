@@ -1,10 +1,45 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
 
+/* Product-list cache (stale-while-revalidate): a list seen before renders
+   instantly from memory/localStorage while the fresh copy loads. */
+const LIST_CACHE_PREFIX = "raphaaa:plist:";
+const listMemCache = new Map();
+const listKey = (arg = {}) =>
+  Object.keys(arg).filter((k) => arg[k] !== undefined && arg[k] !== "" && arg[k] !== null).sort()
+    .map((k) => `${k}=${arg[k]}`).join("&");
+const readListCache = (key) => {
+  if (listMemCache.has(key)) return listMemCache.get(key);
+  try {
+    const raw = localStorage.getItem(LIST_CACHE_PREFIX + key);
+    if (!raw) return null;
+    const list = JSON.parse(raw);
+    if (Array.isArray(list)) { listMemCache.set(key, list); return list; }
+  } catch { /* ignore */ }
+  return null;
+};
+const writeListCache = (key, list) => {
+  listMemCache.set(key, list);
+  try {
+    // Keep only a few lists on disk so localStorage never fills up
+    const keys = Object.keys(localStorage).filter((k) => k.startsWith(LIST_CACHE_PREFIX) && k !== LIST_CACHE_PREFIX + key);
+    keys.slice(0, Math.max(0, keys.length - 4)).forEach((k) => localStorage.removeItem(k));
+    localStorage.setItem(LIST_CACHE_PREFIX + key, JSON.stringify(list));
+  } catch { /* quota exceeded — memory cache still works */ }
+};
+
 // Async Thunk to fetch products by collections and optional filters
 export const fetchProductsByFilters = createAsyncThunk(
   "products/fetchByFilters",
-  async ({
+  async (arg, { signal }) => {
+    const data = await fetchProductList(arg, signal);
+    if (Array.isArray(data)) writeListCache(listKey(arg), data);
+    return data;
+  },
+  { getPendingMeta: ({ arg }) => ({ cached: readListCache(listKey(arg)) }) }
+);
+
+const fetchProductList = async ({
     collection,
     size,
     color,
@@ -19,7 +54,7 @@ export const fetchProductsByFilters = createAsyncThunk(
     colorFamily,
     minDiscount,
     limit,
-  }, { signal }) => {
+  }, signal) => {
     const query = new URLSearchParams();
     if (collection) query.append("collection", collection);
     if (size) query.append("size", size);
@@ -41,8 +76,7 @@ export const fetchProductsByFilters = createAsyncThunk(
       { signal }
     );
     return response.data;
-  }
-);
+};
 
 // Async thunk to fetch a single product by ID
 export const fetchProductDetails = createAsyncThunk(
@@ -162,7 +196,13 @@ const productSlice = createSlice({
         // handle fetching products by filters
         .addCase(fetchProductsByFilters.pending, (state, action) => {
             state.productsRequestId = action.meta.requestId;
-            state.loading = true;
+            if (action.meta.cached) {
+                // Show the cached list immediately; the fresh one replaces it silently
+                state.products = action.meta.cached;
+                state.loading = false;
+            } else {
+                state.loading = true;
+            }
             state.error = null;
         })
         .addCase(fetchProductsByFilters.fulfilled, (state, action) => {
@@ -173,7 +213,7 @@ const productSlice = createSlice({
         .addCase(fetchProductsByFilters.rejected, (state, action) => {
             if (state.productsRequestId !== action.meta.requestId) return;
             state.loading = false;
-            state.error = action.payload || action.error.message;
+            if (!state.products?.length) state.error = action.payload || action.error.message; // keep cached list on failure
         })
 
         // Handle fetching single product details

@@ -347,17 +347,19 @@ const Navbar = () => {
             style={{ border: 0, background: "transparent" }}
             title="Wishlist"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111111" strokeWidth="1.8" strokeLinejoin="round">
-              <path d="M12 20.5s-7.5-4.6-9.4-9.1C1.2 7.9 3.4 4.5 6.9 4.5c2 0 3.5 1.1 5.1 3 1.6-1.9 3.1-3 5.1-3 3.5 0 5.7 3.4 4.3 6.9-1.9 4.5-9.4 9.1-9.4 9.1z" />
-            </svg>
-            {wishlistCount > 0 && (
-              <span
-                className="absolute flex items-center justify-center font-bold text-white"
-                style={{ top: "6px", right: "4px", minWidth: "18px", height: "18px", padding: "0 5px", borderRadius: "9999px", fontSize: "10px", fontWeight: 700, background: "#FF3D3D" }}
-              >
-                {wishlistCount}
-              </span>
-            )}
+            <span className="relative inline-flex">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111111" strokeWidth="1.8" strokeLinejoin="round">
+                <path d="M12 20.5s-7.5-4.6-9.4-9.1C1.2 7.9 3.4 4.5 6.9 4.5c2 0 3.5 1.1 5.1 3 1.6-1.9 3.1-3 5.1-3 3.5 0 5.7 3.4 4.3 6.9-1.9 4.5-9.4 9.1-9.4 9.1z" />
+              </svg>
+              {wishlistCount > 0 && (
+                <span
+                  className="absolute flex items-center justify-center font-bold text-white"
+                  style={{ top: "-8px", right: "-8px", minWidth: "16px", height: "16px", padding: "0 4px", borderRadius: "9999px", fontSize: "10px", background: "#FF0000" }}
+                >
+                  {wishlistCount > 99 ? "99+" : wishlistCount}
+                </span>
+              )}
+            </span>
           </button>
 
           {/* 3. Bag */}

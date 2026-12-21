@@ -851,6 +851,7 @@ const ProductDetails = () => {
       );
       toast.success("Removed from wishlist");
       setWishlistItems((prev) => prev.filter((item) => item._id !== productId));
+      window.dispatchEvent(new Event("wishlist-updated"));
     } catch (err) {
       console.error("Failed to remove from wishlist:", err);
       toast.error("Failed to remove from wishlist");
@@ -872,6 +873,7 @@ const ProductDetails = () => {
       );
       toast.success(`${product.name} added to wishlist`);
       setWishlistItems((prev) => [...prev, product]);
+      window.dispatchEvent(new Event("wishlist-updated"));
     } catch (error) {
       console.error("Failed to add to wishlist:", error);
       toast.error("Failed to add to wishlist");

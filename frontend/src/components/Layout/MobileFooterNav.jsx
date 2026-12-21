@@ -3,6 +3,7 @@ import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { FaStore, FaHeart, FaShoppingBag, FaUser } from "react-icons/fa";
 import { useSelector } from "react-redux";
 import { BiSolidHome } from "react-icons/bi";
+import useWishlistCount from "../../hooks/useWishlistCount";
 
 const MobileFooterNav = () => {
   const { cart } = useSelector((state) => state.cart);
@@ -13,6 +14,7 @@ const MobileFooterNav = () => {
     cart?.products?.reduce((total, p) => total + Number(p.quantity || 0), 0) || 0;
 
   const isWishlistActive = location.pathname === "/wishlist";
+  const wishlistCount = useWishlistCount();
 
   const itemCls = (active) =>
     `flex flex-col items-center justify-center gap-0.5 w-full pt-2 pb-1.5 transition-all duration-200 ${
@@ -70,8 +72,13 @@ const MobileFooterNav = () => {
             onClick={() => navigate("/wishlist")}
             className={itemCls(isWishlistActive)}
           >
-            <span className={bubbleCls(isWishlistActive)}>
+            <span className={`${bubbleCls(isWishlistActive)} relative`}>
               <FaHeart className={`transition-all duration-200 ${isWishlistActive ? "text-[23px]" : "text-[21px]"}`} />
+              {wishlistCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-sky-500 text-white text-[9px] font-bold leading-4 text-center">
+                  {wishlistCount > 99 ? "99+" : wishlistCount}
+                </span>
+              )}
             </span>
             <span className={labelCls(isWishlistActive)}>Wishlist</span>
           </button>
