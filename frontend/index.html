@@ -11,6 +11,28 @@
   <link rel="icon" type="image/png" sizes="512x512" href="/favicon-512x512.png" />
   <link rel="apple-touch-icon" sizes="192x192" href="/favicon-192x192.png" />
 
+  <link rel="preconnect" href="https://api.raphaaa.com" crossorigin />
+  <link rel="preconnect" href="https://res.cloudinary.com" />
+  <!-- Preload the cached home banner before the JS bundle runs (mirrors HomeBanner.jsx) -->
+  <script>
+    (function () {
+      try {
+        if (location.pathname !== "/") return;
+        var s = JSON.parse(localStorage.getItem("raphaaa:hero-slide") || "null");
+        if (!s || !s.image) return;
+        var src = s.image, l = document.createElement("link");
+        l.rel = "preload"; l.as = "image"; l.setAttribute("fetchpriority", "high");
+        var ok = /res\.cloudinary\.com\/.+\/image\/upload\//.test(src) && !/\/upload\/[^/]*(w_|q_auto|f_auto)/.test(src);
+        var opt = function (w) { return ok ? src.replace("/image/upload/", "/image/upload/f_auto,q_auto,w_" + w + "/") : src; };
+        l.href = opt(1600);
+        if (ok) {
+          l.setAttribute("imagesrcset", [640, 960, 1600, 2400].map(function (w) { return opt(w) + " " + w + "w"; }).join(", "));
+          l.setAttribute("imagesizes", "100vw");
+        }
+        document.head.appendChild(l);
+      } catch (e) {}
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link

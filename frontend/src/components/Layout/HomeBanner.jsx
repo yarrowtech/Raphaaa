@@ -1,34 +1,69 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 
+const CACHE_KEY = "raphaaa:hero-slide";
+
+/* Cloudinary images: request a right-sized, auto-format (webp/avif) version */
+const optimizeBannerUrl = (url, width) => {
+  if (!url || !/res\.cloudinary\.com\/.+\/image\/upload\//.test(url)) return url;
+  if (/\/upload\/[^/]*(w_|q_auto|f_auto)/.test(url)) return url;
+  return url.replace("/image/upload/", `/image/upload/f_auto,q_auto,w_${width}/`);
+};
+
+const readCache = () => {
+  try {
+    return JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+  } catch {
+    return null;
+  }
+};
+
 /**
- * HomeBanner — full-width responsive hero banner. Only shows the
- * admin-managed banner image when one is configured.
+ * HomeBanner — full-width responsive hero banner.
+ * The last banner is cached so repeat visits render instantly (index.html also
+ * preloads it before the JS bundle runs); the API refreshes it in the background.
  */
 const HomeBanner = () => {
-  const [customHeroSlide, setCustomHeroSlide] = useState(null);
+  const [slide, setSlide] = useState(() => readCache());
 
   useEffect(() => {
     axios
       .get(`${import.meta.env.VITE_BACKEND_URL}/api/hero-slides`)
       .then(({ data }) => {
-        const firstVisibleSlide = Array.isArray(data) ? data[0] : null;
-        if (firstVisibleSlide?.image) setCustomHeroSlide(firstVisibleSlide);
+        const first = Array.isArray(data) ? data[0] : null;
+        if (first?.image) {
+          const next = { image: first.image, title: first.title || "" };
+          localStorage.setItem(CACHE_KEY, JSON.stringify(next));
+          setSlide((prev) => (prev?.image === next.image ? prev : next));
+        } else {
+          localStorage.removeItem(CACHE_KEY);
+          setSlide(null);
+        }
       })
-      .catch(() => setCustomHeroSlide(null));
+      .catch(() => {});
   }, []);
 
-  if (!customHeroSlide?.image) return null;
+  if (!slide?.image) {
+    // Reserve the banner's space on phones while the first fetch is in flight (no layout jump)
+    return <section className="home-banner w-full h-[62vw] min-h-[240px] max-h-[480px] bg-gray-100 animate-pulse sm:hidden" />;
+  }
 
+  const src = slide.image;
+  const resizable = optimizeBannerUrl(src, 800) !== src;
   return (
-    // Phones: a taller, centre-cropped banner so it isn't a thin strip.
-    // sm and up: height follows the image's own proportions (nothing cropped).
-    <section className="home-banner relative w-full bg-[#111827]">
+    <section className="home-banner relative w-full bg-gray-100">
       <img
-        src={customHeroSlide.image}
-        alt={customHeroSlide?.title || "Raphaaa"}
-        className="block w-full h-[62vw] min-h-[240px] max-h-[480px] object-cover object-center sm:h-auto sm:min-h-0 sm:max-h-none sm:object-contain"
+        src={optimizeBannerUrl(src, 1600)}
+        srcSet={
+          resizable
+            ? [640, 960, 1600, 2400].map((w) => `${optimizeBannerUrl(src, w)} ${w}w`).join(", ")
+            : undefined
+        }
+        sizes="100vw"
+        alt={slide.title || "Raphaaa"}
+        loading="eager"
         fetchPriority="high"
+        className="block w-full h-[62vw] min-h-[240px] max-h-[480px] object-cover object-center sm:h-auto sm:min-h-0 sm:max-h-none sm:object-contain"
       />
     </section>
   );

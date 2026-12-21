@@ -172,6 +172,11 @@ const orderSchema = new mongoose.Schema(
       url: { type: String },
       publicId: { type: String },
     },
+    // WhatsApp status messages already sent (each goes out once per order)
+    whatsappStatusSent: {
+      shipped: { type: Boolean, default: false },
+      delivered: { type: Boolean, default: false },
+    },
     guestCheckoutKey: { type: String, unique: true, sparse: true },
     idempotencyKey: {
       type: String,
@@ -200,6 +205,19 @@ orderSchema.pre("validate", async function (next) {
 
   next();
 });
+// Shipped / Delivered WhatsApp — fires whichever route changes the status
+// (admin panel, Shiprocket tracking sync, order routes). Only on a status change.
+orderSchema.pre("save", function (next) {
+  this.$locals.statusChanged = !this.isNew && this.isModified("status");
+  next();
+});
+orderSchema.post("save", function (doc) {
+  if (!doc.$locals?.statusChanged) return;
+  // Lazy require avoids a circular import (the util requires models)
+  const { notifyOrderStatusWhatsApp } = require("../utils/sendOrderStatusWhatsApp");
+  notifyOrderStatusWhatsApp(doc).catch(() => {});
+});
+
 module.exports = mongoose.model("Order", orderSchema);
 
 

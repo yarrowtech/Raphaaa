@@ -153,3 +153,5 @@ const sendOrderWhatsApp = async (order, customerName) => {
 };
 
 module.exports = sendOrderWhatsApp;
+// Shared with sendOrderStatusWhatsApp.js
+module.exports.helpers = { clean, formatDate, getEstimatedDelivery };
