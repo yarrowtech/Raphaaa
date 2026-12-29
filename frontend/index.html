@@ -1,214 +1,324 @@
 <!doctype html>
 <html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Favicons -->
+    <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="192x192"
+      href="/favicon-192x192.png"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="512x512"
+      href="/favicon-512x512.png"
+    />
+    <link rel="apple-touch-icon" sizes="192x192" href="/favicon-192x192.png" />
 
-<head>
-  <meta charset="UTF-8" />
-  <!-- Favicons -->
-  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
-  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png" />
-  <link rel="icon" type="image/png" sizes="512x512" href="/favicon-512x512.png" />
-  <link rel="apple-touch-icon" sizes="192x192" href="/favicon-192x192.png" />
+    <link rel="preconnect" href="https://api.raphaaa.com" crossorigin />
+    <link rel="preconnect" href="https://res.cloudinary.com" />
+    <!-- Preload the cached home banner before the JS bundle runs (mirrors HomeBanner.jsx) -->
+    <script>
+      (function () {
+        try {
+          if (location.pathname !== "/") return;
+          var s = JSON.parse(
+            localStorage.getItem("raphaaa:hero-slide") || "null",
+          );
+          if (!s || !s.image) return;
+          var src = s.image,
+            l = document.createElement("link");
+          l.rel = "preload";
+          l.as = "image";
+          l.setAttribute("fetchpriority", "high");
+          var ok =
+            /res\.cloudinary\.com\/.+\/image\/upload\//.test(src) &&
+            !/\/upload\/[^/]*(w_|q_auto|f_auto)/.test(src);
+          var opt = function (w) {
+            return ok
+              ? src.replace(
+                  "/image/upload/",
+                  "/image/upload/f_auto,q_auto,w_" + w + "/",
+                )
+              : src;
+          };
+          l.href = opt(1600);
+          if (ok) {
+            l.setAttribute(
+              "imagesrcset",
+              [640, 960, 1600, 2400]
+                .map(function (w) {
+                  return opt(w) + " " + w + "w";
+                })
+                .join(", "),
+            );
+            l.setAttribute("imagesizes", "100vw");
+          }
+          document.head.appendChild(l);
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@600;700&family=Yatra+One&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Homemade+Apple&display=swap"
+      rel="stylesheet"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- ✅ Keywords — helps Bing/Yahoo; Google ignores but harmless -->
+    <meta
+      name="keywords"
+      content="Raphaaa, raphaaa clothing, raphaaa tshirt, raphaaa shirt, buy shirt online India, premium streetwear India, oversized t-shirt men, oversized shirt, casual shirt online, kurti for women, fashion brand Kolkata, exclusive drops, streetwear brand India, buy clothes online India, Raphaaa by Citimart, premium fashion India, t-shirt under 500, kurta online, men shirt online, women top online"
+    />
 
-  <link rel="preconnect" href="https://api.raphaaa.com" crossorigin />
-  <link rel="preconnect" href="https://res.cloudinary.com" />
-  <!-- Preload the cached home banner before the JS bundle runs (mirrors HomeBanner.jsx) -->
-  <script>
-    (function () {
-      try {
-        if (location.pathname !== "/") return;
-        var s = JSON.parse(localStorage.getItem("raphaaa:hero-slide") || "null");
-        if (!s || !s.image) return;
-        var src = s.image, l = document.createElement("link");
-        l.rel = "preload"; l.as = "image"; l.setAttribute("fetchpriority", "high");
-        var ok = /res\.cloudinary\.com\/.+\/image\/upload\//.test(src) && !/\/upload\/[^/]*(w_|q_auto|f_auto)/.test(src);
-        var opt = function (w) { return ok ? src.replace("/image/upload/", "/image/upload/f_auto,q_auto,w_" + w + "/") : src; };
-        l.href = opt(1600);
-        if (ok) {
-          l.setAttribute("imagesrcset", [640, 960, 1600, 2400].map(function (w) { return opt(w) + " " + w + "w"; }).join(", "));
-          l.setAttribute("imagesizes", "100vw");
+    <!-- ✅ Author -->
+    <meta name="author" content="Raphaaa by Citimart Group" />
+
+    <!-- ✅ Open Graph (Facebook, Instagram) -->
+    <meta property="og:title" content="Raphaaa by Citimart Group" />
+    <meta
+      property="og:description"
+      content="Shop premium shirts, T-shirts, oversized fits & kurtas at Raphaaa. Exclusive fashion drops for Men & Women. Free delivery above ₹999."
+    />
+    <meta
+      property="og:image"
+      content="https://www.raphaaa.com/favicon-512x512.png"
+    />
+    <meta property="og:url" content="https://www.raphaaa.com" />
+    <meta property="og:type" content="website" />
+    <meta
+      name="google-site-verification"
+      content="5i6bJBaz-Yc9J0_wN3cvIkGuNQu7GQ4WVZbzgW5BXqE"
+    />
+    <meta
+      name="description"
+      content="Shop premium shirts, T-shirts, oversized fits & kurtas at Raphaaa. Exclusive fashion drops for Men & Women. Free delivery above ₹999. Order online in India."
+    />
+
+    <!-- ✅ Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Raphaaa by Citimart Group" />
+    <meta
+      name="twitter:description"
+      content="Shop premium shirts, T-shirts, oversized fits & kurtas at Raphaaa. Free delivery above ₹999. Exclusive drops for Men & Women."
+    />
+    <meta
+      name="twitter:image"
+      content="https://www.raphaaa.com/favicon-512x512.png"
+    />
+    <meta
+      name="facebook-domain-verification"
+      content="41ol4rw5ngc5vx7zbue21l8f7ak9cv"
+    />
+
+    <!-- ✅ Robots -->
+    <meta name="robots" content="index, follow" />
+    <!-- Organization schema -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "name": "Raphaaa",
+        "alternateName": "Raphaaa by Citimart",
+        "url": "https://www.raphaaa.com",
+        "logo": "https://www.raphaaa.com/favicon-512x512.png",
+        "sameAs": [
+          "https://www.instagram.com/raphaaaofficial",
+          "https://www.facebook.com/RaphaaaStore"
+        ],
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "contactType": "customer support",
+          "url": "https://www.raphaaa.com/contact-us"
         }
-        document.head.appendChild(l);
-      } catch (e) {}
-    })();
-  </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap"
-    rel="stylesheet" />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap"
-    rel="stylesheet" />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@600;700&family=Yatra+One&display=swap"
-    rel="stylesheet" />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap"
-    rel="stylesheet" />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap"
-    rel="stylesheet" />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Homemade+Apple&display=swap"
-    rel="stylesheet" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <!-- ✅ Keywords — helps Bing/Yahoo; Google ignores but harmless -->
-  <meta name="keywords"
-    content="Raphaaa, raphaaa clothing, raphaaa tshirt, raphaaa shirt, buy shirt online India, premium streetwear India, oversized t-shirt men, oversized shirt, casual shirt online, kurti for women, fashion brand Kolkata, exclusive drops, streetwear brand India, buy clothes online India, Raphaaa by Citimart, premium fashion India, t-shirt under 500, kurta online, men shirt online, women top online" />
-
-  <!-- ✅ Author -->
-  <meta name="author" content="Raphaaa by Citimart Group" />
-
-  <!-- ✅ Open Graph (Facebook, Instagram) -->
-  <meta property="og:title" content="Raphaaa by Citimart Group" />
-  <meta property="og:description"
-    content="Shop premium shirts, T-shirts, oversized fits & kurtas at Raphaaa. Exclusive fashion drops for Men & Women. Free delivery above ₹999." />
-  <meta property="og:image" content="https://www.raphaaa.com/favicon-512x512.png" />
-  <meta property="og:url" content="https://www.raphaaa.com" />
-  <meta property="og:type" content="website" />
-  <meta name="google-site-verification" content="5i6bJBaz-Yc9J0_wN3cvIkGuNQu7GQ4WVZbzgW5BXqE" />
-  <meta name="description"
-    content="Shop premium shirts, T-shirts, oversized fits & kurtas at Raphaaa. Exclusive fashion drops for Men & Women. Free delivery above ₹999. Order online in India." />
-
-  <!-- ✅ Twitter Card -->
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Raphaaa by Citimart Group" />
-  <meta name="twitter:description"
-    content="Shop premium shirts, T-shirts, oversized fits & kurtas at Raphaaa. Free delivery above ₹999. Exclusive drops for Men & Women." />
-  <meta name="twitter:image" content="https://www.raphaaa.com/favicon-512x512.png" />
-  <meta name="facebook-domain-verification" content="41ol4rw5ngc5vx7zbue21l8f7ak9cv" />
-
-  <!-- ✅ Robots -->
-  <meta name="robots" content="index, follow" />
-  <!-- Organization schema -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    "name": "Raphaaa",
-    "alternateName": "Raphaaa by Citimart",
-    "url": "https://www.raphaaa.com",
-    "logo": "https://www.raphaaa.com/favicon-512x512.png",
-    "sameAs": [
-      "https://www.instagram.com/raphaaaofficial",
-      "https://www.facebook.com/RaphaaaStore"
-    ],
-    "contactPoint": {
-      "@type": "ContactPoint",
-      "contactType": "customer support",
-      "url": "https://www.raphaaa.com/contact-us"
-    }
-  }
-  </script>
-
-  <!-- WebSite schema — enables Google Search sitelinks search box -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    "name": "Raphaaa",
-    "url": "https://www.raphaaa.com",
-    "potentialAction": {
-      "@type": "SearchAction",
-      "target": {
-        "@type": "EntryPoint",
-        "urlTemplate": "https://www.raphaaa.com/collections/all?search={search_term_string}"
-      },
-      "query-input": "required name=search_term_string"
-    }
-  }
-  </script>
-
-  <!-- SiteNavigationElement — signals key links to Google for sitelinks -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    "name": "Raphaaa Navigation",
-    "itemListElement": [
-      {
-        "@type": "SiteLinksSearchBox",
-        "url": "https://www.raphaaa.com"
-      },
-      {
-        "@type": "ListItem",
-        "position": 1,
-        "name": "Collections",
-        "description": "Browse all premium streetwear, shirts, t-shirts and exclusive drops",
-        "url": "https://www.raphaaa.com/collections/all"
-      },
-      {
-        "@type": "ListItem",
-        "position": 2,
-        "name": "About Us",
-        "description": "Learn about Raphaaa — premium streetwear by Citimart Group",
-        "url": "https://www.raphaaa.com/about"
-      },
-      {
-        "@type": "ListItem",
-        "position": 3,
-        "name": "Contact Us",
-        "description": "Get in touch with the Raphaaa support team",
-        "url": "https://www.raphaaa.com/contact-us"
-      },
-      {
-        "@type": "ListItem",
-        "position": 4,
-        "name": "Privacy & Policy",
-        "description": "Read our privacy policy and data protection terms",
-        "url": "https://www.raphaaa.com/privacy-policy"
-      },
-      {
-        "@type": "ListItem",
-        "position": 5,
-        "name": "Offers",
-        "description": "Limited time deals and flash sales on premium clothing",
-        "url": "https://www.raphaaa.com/offers"
       }
-    ]
-  }
-  </script>
+    </script>
 
-  <!-- BreadcrumbList for homepage -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    "itemListElement": [
-      { "@type": "ListItem", "position": 1, "name": "Home",             "item": "https://www.raphaaa.com/" },
-      { "@type": "ListItem", "position": 2, "name": "Collections",     "item": "https://www.raphaaa.com/collections/all" },
-      { "@type": "ListItem", "position": 3, "name": "About Us",        "item": "https://www.raphaaa.com/about" },
-      { "@type": "ListItem", "position": 4, "name": "Contact Us",      "item": "https://www.raphaaa.com/contact-us" },
-      { "@type": "ListItem", "position": 5, "name": "Privacy & Policy","item": "https://www.raphaaa.com/privacy-policy" },
-      { "@type": "ListItem", "position": 6, "name": "Offers",          "item": "https://www.raphaaa.com/offers" }
-    ]
-  }
-  </script>
+    <!-- WebSite schema — enables Google Search sitelinks search box -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Raphaaa",
+        "url": "https://www.raphaaa.com",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": {
+            "@type": "EntryPoint",
+            "urlTemplate": "https://www.raphaaa.com/collections/all?search={search_term_string}"
+          },
+          "query-input": "required name=search_term_string"
+        }
+      }
+    </script>
 
-  <!-- Microsoft Clarity analytics (heatmaps and session recordings) -->
-  <script type="text/javascript">
-    (function(c,l,a,r,i,t,y){
-        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-    })(window, document, "clarity", "script", "zqvbwzkp3r");
-  </script>
-  <!-- Website tracking -->
-<script>
-window.AisensyConfig = { baseUrl: 'https://backend.aisensy.com' };
-!function(a,i,s,e){a.Aisensy=a.Aisensy||{q:[],init:function(){this.q.push(['init'].concat([].slice.call(arguments)))},track:function(){this.q.push(['track'].concat([].slice.call(arguments)))}};
-var d=i.createElement(s);d.async=1;d.src=e;var f=i.getElementsByTagName(s)[0];f.parentNode.insertBefore(d,f);
-}(window,document,'script','https://d1fviw7lxswn81.cloudfront.net/system/aisensy.min.js');
-Aisensy.init('SIG-aUK2W3ygt0');
-</script>
-  <title>Raphaaa by Citimart Group | Premium Streetwear & Lifestyle</title>
-</head>
+    <!-- SiteNavigationElement — signals key links to Google for sitelinks -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "ItemList",
+        "name": "Raphaaa Navigation",
+        "itemListElement": [
+          {
+            "@type": "SiteLinksSearchBox",
+            "url": "https://www.raphaaa.com"
+          },
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Collections",
+            "description": "Browse all premium streetwear, shirts, t-shirts and exclusive drops",
+            "url": "https://www.raphaaa.com/collections/all"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "About Us",
+            "description": "Learn about Raphaaa — premium streetwear by Citimart Group",
+            "url": "https://www.raphaaa.com/about"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "Contact Us",
+            "description": "Get in touch with the Raphaaa support team",
+            "url": "https://www.raphaaa.com/contact-us"
+          },
+          {
+            "@type": "ListItem",
+            "position": 4,
+            "name": "Privacy & Policy",
+            "description": "Read our privacy policy and data protection terms",
+            "url": "https://www.raphaaa.com/privacy-policy"
+          },
+          {
+            "@type": "ListItem",
+            "position": 5,
+            "name": "Offers",
+            "description": "Limited time deals and flash sales on premium clothing",
+            "url": "https://www.raphaaa.com/offers"
+          }
+        ]
+      }
+    </script>
 
-<body class="bg-gradient-to-b from-sky-100 via-sky-200 to-sky-30">
-  <div id="root"></div>
-  <script type="module" src="/src/main.jsx"></script>
-</body>
+    <!-- BreadcrumbList for homepage -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://www.raphaaa.com/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Collections",
+            "item": "https://www.raphaaa.com/collections/all"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "About Us",
+            "item": "https://www.raphaaa.com/about"
+          },
+          {
+            "@type": "ListItem",
+            "position": 4,
+            "name": "Contact Us",
+            "item": "https://www.raphaaa.com/contact-us"
+          },
+          {
+            "@type": "ListItem",
+            "position": 5,
+            "name": "Privacy & Policy",
+            "item": "https://www.raphaaa.com/privacy-policy"
+          },
+          {
+            "@type": "ListItem",
+            "position": 6,
+            "name": "Offers",
+            "item": "https://www.raphaaa.com/offers"
+          }
+        ]
+      }
+    </script>
 
+    <!-- Microsoft Clarity analytics (heatmaps and session recordings) -->
+    <script type="text/javascript">
+      (function (c, l, a, r, i, t, y) {
+        c[a] =
+          c[a] ||
+          function () {
+            (c[a].q = c[a].q || []).push(arguments);
+          };
+        t = l.createElement(r);
+        t.async = 1;
+        t.src = "https://www.clarity.ms/tag/" + i;
+        y = l.getElementsByTagName(r)[0];
+        y.parentNode.insertBefore(t, y);
+      })(window, document, "clarity", "script", "zqvbwzkp3r");
+    </script>
+    <!-- Website tracking -->
+    <script>
+      window.AisensyConfig = { baseUrl: "https://backend.aisensy.com" };
+      !(function (a, i, s, e) {
+        a.Aisensy = a.Aisensy || {
+          q: [],
+          init: function () {
+            this.q.push(["init"].concat([].slice.call(arguments)));
+          },
+          track: function () {
+            this.q.push(["track"].concat([].slice.call(arguments)));
+          },
+        };
+        var d = i.createElement(s);
+        d.async = 1;
+        d.src = e;
+        var f = i.getElementsByTagName(s)[0];
+        f.parentNode.insertBefore(d, f);
+      })(
+        window,
+        document,
+        "script",
+        "https://d1fviw7lxswn81.cloudfront.net/system/aisensy.min.js",
+      );
+      Aisensy.init("SIG-aUK2W3ygt0");
+    </script>
+    <title>Raphaaa by Citimart Group | Premium Streetwear & Lifestyle</title>
+  </head>
+
+  <body class="bg-gradient-to-b from-sky-100 via-sky-200 to-sky-30">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
 </html>
