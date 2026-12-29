@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import axios from "axios";
 import { ChevronLeft, ChevronRight, Minus, Plus, Shirt, Camera, Upload, X, Check } from "lucide-react";
 import { addToCart } from "../redux/slices/cartSlice";
+import useCartDrawer from "../hooks/useCartDrawer";
 import HybridTryOnStage from "../components/VirtualTryOn/HybridTryOnStage";
 import "./VirtualTryOnPage.css";
 
@@ -23,6 +24,7 @@ export default function VirtualTryOnPage() {
   const [searchParams] = useSearchParams();
   const requestedProductId = searchParams.get("product");
   const dispatch = useDispatch();
+  const { openCart } = useCartDrawer();
   const { user, guestId } = useSelector((state) => state.auth);
   const pageRef = useRef(null);
   const stageRef = useRef(null);
@@ -325,8 +327,8 @@ export default function VirtualTryOnPage() {
         guestId,
       }));
       if (result.meta.requestStatus !== "fulfilled") throw new Error("Cart request failed");
-      toast.success(`${activeProduct.name} added to your bag`);
       if (buyNow) navigate(user ? "/checkout" : "/login?redirect=%2Fcheckout");
+      else openCart();
     } catch {
       toast.error("We couldn't add this product. Please try again.");
     } finally {

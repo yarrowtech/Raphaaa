@@ -85,10 +85,10 @@ const Login = () => {
       }
       if (cart?.products.length > 0 && guestId) {
         dispatch(mergecart({ guestId, user })).then(() => {
-          navigate(redirect);
+          navigate(redirect, { replace: true });
         });
       } else {
-        navigate(redirect);
+        navigate(redirect, { replace: true });
       }
     }
   }, [user, guestId, cart, navigate, redirect, dispatch]);
@@ -149,7 +149,7 @@ const Login = () => {
           saveOtpFlow(null);
       dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
           toast.success("Login successful!");
-          navigate(redirect);
+          navigate(redirect, { replace: true });
         }
       }, 1600);
     } catch (error) {
@@ -196,7 +196,7 @@ const Login = () => {
       saveOtpFlow(null);
       dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
       toast.success("Account created — you're logged in!");
-      navigate(redirect);
+      navigate(redirect, { replace: true });
     } catch (error) {
       toast.error(error.response?.data?.message || "Failed to create account");
     } finally {
@@ -540,7 +540,7 @@ const Login = () => {
 
                       saveOtpFlow(null);
       dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
-                      navigate(redirect);
+                      navigate(redirect, { replace: true });
                     } catch (error) {
                       console.error(error);
                       toast.error(error.response?.data?.message || "Login failed");

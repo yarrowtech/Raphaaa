@@ -134,7 +134,7 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
         .catch(() => null);
       setWishlistItems((items) => items.filter((it) => it._id !== item._id));
       window.dispatchEvent(new Event("wishlist-updated"));
-      toast.success("Moved to your bag");
+      openCart();
     } catch (error) {
       toast.error(error?.message || "Failed to add this item to your bag");
     } finally {

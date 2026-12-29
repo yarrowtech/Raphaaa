@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import RazorpayButton from "./RazorpayButton";
 import GuestCheckout from "./GuestCheckout";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import {
   handlePaymentFailure,
   clearCheckout,
 } from "../../redux/slices/checkoutSlice";
+import { logout } from "../../redux/slices/authSlice";
 import { clearCart, removeFromCart, updateCartItemQuantity } from "../../redux/slices/cartSlice";
 import axios from "axios";
 import { v4 as uuidv4 } from "uuid";
@@ -18,14 +19,16 @@ import { v4 as uuidv4 } from "uuid";
 import { buildOrderAttribution } from "../../utils/attribution";
 import AddressForm from "./AddressForm";
 import { HiX } from "react-icons/hi";
-import { getOrderGstSummary } from "../../utils/gst";
 import {
   getPendingCoupons,
   clearPendingCoupons,
+  addPendingCoupon,
   removePendingCoupon,
   onPendingCouponsChange,
 } from "../../utils/pendingCoupons";
-import { RC, CheckoutHeader } from "./checkoutShared";
+import { RC } from "./checkoutShared";
+import CheckoutModal from "./CheckoutModal";
+import useCheckoutQr from "../../hooks/useCheckoutQr";
 import { displayColorName } from "../../utils/colorCatalog";
 import { AddAddressPage, AddressTypeTag } from "../Common/DeliveryLocationSheet";
 
@@ -53,12 +56,9 @@ const Modal = ({ isOpen, onClose, children }) => {
   );
 };
 
-const Checkout = () => {
-  const formatColor = (value) => {
-    const c = String(value || "").trim();
-    if (!c) return "";
-    return /^#(?:[0-9a-fA-F]{3}){1,2}$/.test(c) ? "Selected Color" : c;
-  };
+/* `asModal`: tablet, laptop and desktop show this over the previous page (see
+   App.jsx). Phones get the full-page steps. */
+const Checkout = ({ asModal = false, onClose }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [guestMode] = useState(false);
   const navigate = useNavigate();
@@ -71,9 +71,6 @@ const Checkout = () => {
     loading: cartLoading,
     error: cartError,
   } = useSelector((state) => state.cart);
-  const {  similarProducts } = useSelector(
-    (state) => state.products
-  );
   const { user } = useSelector((state) => state.auth);
   const {
     
@@ -93,18 +90,11 @@ const Checkout = () => {
   const [orderInitiated, setOrderInitiated] = useState(false);
   const [selectedAddressIndex, setSelectedAddressIndex] = useState(null);
   const [fullUser, setFullUser] = useState(null);
-  const [displayCount, setDisplayCount] = useState(4);
-  const [addressesOpen, setAddressesOpen] = useState(false);
-  const [featuredCollab, setFeaturedCollab] = useState(null);
-  const [showPriceDetails, setShowPriceDetails] = useState(true);
   const [stockByItem, setStockByItem] = useState({});
-  const [qtyModeByItem, setQtyModeByItem] = useState({});
-  const [customQtyByItem, setCustomQtyByItem] = useState({});
   const [productMetaByItem, setProductMetaByItem] = useState({});
 
   // Phase 4: promos + wallet
 
-  const currentStep = 2;
 
   /* ── Mobile step flow (Step 2 = Address, Step 3 = Payment) ── */
   const [mStep, setMStep] = useState("address");
@@ -118,7 +108,7 @@ const Checkout = () => {
   const [notice, setNotice] = useState(null); // { title, message, tone: "error" | "warn" }
   const alert = (message, title = "Something went wrong", tone = "error") =>
     setNotice({ title, message: String(message || ""), tone });
-  useEffect(() => { window.scrollTo(0, 0); }, [mStep]);
+  useEffect(() => { if (!asModal) window.scrollTo(0, 0); }, [mStep, asModal]);
   useEffect(() => {
     const locked = mAddrSheet || mPriceSheet;
     if (!locked) return undefined;
@@ -139,14 +129,6 @@ const Checkout = () => {
     }, 0).toFixed(2)
   );
 
-  // Informational only — prices (and shipping/zone fees) are GST-inclusive,
-  // so this doesn't change the total. Freight is taxed at the goods' blended rate.
-  const gstSummary = getOrderGstSummary(
-    cart?.products || [],
-    (p) => resolveDisplayPrice(p, productMetaByItem[itemKey(p)] || {}),
-    0 // Assuming fees are added later or handled within quote
-  );
-
   const [couponCode, setCouponCode] = useState("");
   const [couponCodes, setCouponCodes] = useState(() => getPendingCoupons());
   // Coupons applied or removed in the cart drawer while it is open over checkout.
@@ -162,7 +144,7 @@ const Checkout = () => {
   }, []);
   const [couponError, setCouponError] = useState("");
   const [couponChecking, setCouponChecking] = useState(false);
-  const [walletRedeem, setWalletRedeem] = useState(0);
+  const [walletRedeem] = useState(0);
   const [orderNote, setOrderNote] = useState("");
   const [shippingAddress, setShippingAddress] = useState({
     firstName: "",
@@ -175,10 +157,42 @@ const Checkout = () => {
   });
   const [quote, setQuote] = useState(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState("");
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
   const quoteRequestIdRef = useRef(0);
   const [quotedInputs, setQuotedInputs] = useState("");
   const quoteInputs = JSON.stringify([cart?.products, paymentMethod, couponCodes, walletRedeem, shippingAddress]);
   const quoteIsCurrent = !!quote && quotedInputs === quoteInputs;
+
+  /* Modal: the total for both payment methods, for the prices in the payment list. */
+  const pricingKey = JSON.stringify([cart?.products, couponCodes, walletRedeem, shippingAddress]);
+  const [methodTotals, setMethodTotals] = useState({});
+  const saveTotal = (method, value) =>
+    setMethodTotals((prev) => ({ ...(prev.key === pricingKey ? prev : { key: pricingKey }), [method]: Number(value?.totalAfterWallet) }));
+  const requestQuote = (method) =>
+    axios.post(
+      `${import.meta.env.VITE_BACKEND_URL}/api/checkout/quote`,
+      {
+        checkoutItems: cart.products.map((p) => ({
+          productId: p.productId,
+          name: p.name,
+          image: p.image,
+          price: resolveDisplayPrice(p, productMetaByItem[itemKey(p)] || {}),
+          quantity: p.quantity,
+          size: p.size,
+          color: p.color,
+          sku: p.sku,
+        })),
+        paymentMethod: method === "cash_on_delivery" ? "cash_on_delivery" : "Razorpay",
+        couponCodes,
+        walletRedeem,
+        shippingAddress: shippingAddress.postalCode ? shippingAddress : undefined,
+      },
+      { headers: { Authorization: `Bearer ${localStorage.getItem("userToken")}` } }
+    );
+  // Shown while a newer quote loads, so the figures don't jump.
+  const lastQuote = useRef(null);
+  if (quote) lastQuote.current = quote;
 
   const displaySubtotal  = Number(quote?.subtotal    ?? computedSubtotal);
   const freeThreshold    = Number(quote?.freeShippingThreshold ?? 999);
@@ -187,27 +201,11 @@ const Checkout = () => {
   const netShipping      = Math.max(0, displayShipping - shippingDiscount);
 
   const displayTotal     = Number(quote?.totalAfterWallet ?? (computedSubtotal + netShipping));
-  const isFirstOrder     = quote?.isNewUser === true;
   const zoneCharge       = Number(quote?.zoneCharge ?? 0);
   const zoneName         = quote?.zoneName || null;
 
   // Mobile price breakdown helpers
-  const feesTotal      = netShipping;
   const discountsTotal = Number(quote?.itemDiscountTotal || 0) + Number(quote?.cartDiscount || 0);
-  const savingsTotal   = discountsTotal;
-
-  useEffect(() => {
-    const fetchCollab = async () => {
-      try {
-        const { data } = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs`);
-        if (Array.isArray(data) && data.length > 0) setFeaturedCollab(data[0]);
-      } catch (err) {
-        console.error("Failed to load feature collab", err);
-      }
-    };
-    fetchCollab();
-  }, []);
-
 
   useEffect(() => {
     // If user switches from online payment to COD after creating/canceling Razorpay flow,
@@ -227,39 +225,22 @@ const Checkout = () => {
 
     const requestId = ++quoteRequestIdRef.current;
     setQuote(null);
+    setQuoteError("");
     setQuoteLoading(true);
 
     const run = async () => {
       setQuoteLoading(true);
       try {
-        const pm = paymentMethod === "cash_on_delivery" ? "cash_on_delivery" : "Razorpay";
-        const { data } = await axios.post(
-          `${import.meta.env.VITE_BACKEND_URL}/api/checkout/quote`,
-          {
-            checkoutItems: cart.products.map((p) => ({
-              productId: p.productId,
-              name: p.name,
-              image: p.image,
-              price: resolveDisplayPrice(p, productMetaByItem[itemKey(p)] || {}),
-              quantity: p.quantity,
-              size: p.size,
-              color: p.color,
-              sku: p.sku,
-            })),
-            paymentMethod: pm,
-            couponCodes,
-            walletRedeem,
-            shippingAddress: shippingAddress.postalCode ? shippingAddress : undefined,
-          },
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
+        const { data } = await requestQuote(paymentMethod);
         // Discard this response if a newer quote request has since been fired.
         if (requestId !== quoteRequestIdRef.current) return;
         setQuote(data?.quote || null);
         setQuotedInputs(quoteInputs);
+        if (data?.quote) saveTotal(paymentMethod, data.quote);
       } catch (err) {
         if (requestId !== quoteRequestIdRef.current) return;
         console.error("Quote failed:", err);
+        setQuoteError(err?.response?.data?.message || "Couldn't load the latest price.");
         setQuote(null);
       } finally {
         if (requestId === quoteRequestIdRef.current) setQuoteLoading(false);
@@ -274,8 +255,20 @@ const Checkout = () => {
     couponCodes,
     walletRedeem,
     quoteInputs,
+    quoteAttempt,
     user?.token,
   ]);
+
+  const otherMethod = paymentMethod === "razorpay" ? "cash_on_delivery" : "razorpay";
+  const needsOtherTotal = asModal && quoteIsCurrent && !(methodTotals.key === pricingKey && otherMethod in methodTotals);
+  useEffect(() => {
+    if (!needsOtherTotal) return undefined;
+    let alive = true;
+    requestQuote(otherMethod)
+      .then(({ data }) => { if (alive && data?.quote) saveTotal(otherMethod, data.quote); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [needsOtherTotal, otherMethod, pricingKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
 
@@ -358,6 +351,7 @@ const Checkout = () => {
         setFullUser(data);
       } catch (error) {
         console.error("Failed to load user profile:", error.response?.data?.message || error.message);
+        setFullUser((prev) => prev || {});
       }
     };
     fetchUserProfile();
@@ -398,59 +392,6 @@ const Checkout = () => {
 
     run();
   }, [cart?.products]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const handleQtySelect = async (product, value) => {
-    const key = itemKey(product);
-    const maxStock = Number(stockByItem[key] ?? 0);
-    if (value === "more") {
-      setQtyModeByItem((prev) => ({ ...prev, [key]: "more" }));
-      setCustomQtyByItem((prev) => ({ ...prev, [key]: String(product.quantity || "") }));
-      return;
-    }
-
-    const nextQty = Number(value);
-    if (!Number.isFinite(nextQty) || nextQty < 1) return;
-    if (maxStock > 0 && nextQty > maxStock) {
-      toast.error(`Only ${maxStock} left in stock`);
-      return;
-    }
-
-    setQtyModeByItem((prev) => ({ ...prev, [key]: "preset" }));
-    await dispatch(
-      updateCartItemQuantity({
-        productId: product.productId,
-        quantity: nextQty,
-        userId: user?._id,
-        size: product.size,
-        color: product.color,
-      })
-    );
-  };
-
-  const applyCustomQty = async (product) => {
-    const key = itemKey(product);
-    const maxStock = Number(stockByItem[key] ?? 0);
-    const value = Number(customQtyByItem[key] || 0);
-    if (!Number.isFinite(value) || value < 1) {
-      toast.error("Enter a valid quantity");
-      return;
-    }
-    if (maxStock > 0 && value > maxStock) {
-      toast.error(`Only ${maxStock} available in stock`);
-      return;
-    }
-
-    await dispatch(
-      updateCartItemQuantity({
-        productId: product.productId,
-        quantity: value,
-        userId: user?._id,
-        size: product.size,
-        color: product.color,
-      })
-    );
-    setQtyModeByItem((prev) => ({ ...prev, [key]: "preset" }));
-  };
 
   const handleRemoveItem = async (product) => {
     await dispatch(
@@ -510,7 +451,9 @@ const Checkout = () => {
         { code: c },
         token ? { headers: { Authorization: `Bearer ${token}` } } : {}
       );
-      if (data?.valid) {
+      if (data?.valid && Number(data.minCartSubtotal || 0) > displaySubtotal) {
+        setCouponError(`Add ₹${Math.ceil(data.minCartSubtotal - displaySubtotal).toLocaleString("en-IN")} more to use this coupon`);
+      } else if (data?.valid) {
         setCouponCodes((prev) => [...prev, c].slice(0, 5));
         setCouponCode("");
         setCouponError("");
@@ -529,6 +472,52 @@ const Checkout = () => {
       setCouponChecking(false);
     }
   };
+
+  const getOrderDetails = () => ({
+    orderItems: cart.products.map((p) => ({
+      productId: p.productId,
+      name:      p.name,
+      image:     p.image,
+      price:     resolveDisplayPrice(p, productMetaByItem[itemKey(p)] || {}),
+      quantity:  p.quantity,
+      size:      p.size,
+      color:     p.color,
+      sku:       p.sku,
+    })),
+    shippingAddress: {
+      firstName:  shippingAddress.firstName,
+      lastName:   shippingAddress.lastName,
+      address:    shippingAddress.address,
+      city:       shippingAddress.city,
+      postalCode: shippingAddress.postalCode,
+      country:    shippingAddress.country,
+      phone:      shippingAddress.phone,
+    },
+    couponCodes,
+    walletRedeem,
+    orderNote: orderNote.trim() || undefined,
+    trackingInfo: buildOrderAttribution({
+      customerName: user?.name || fullUser?.name || "",
+      customerEmail: user?.email || fullUser?.email || "",
+      customerPhone: shippingAddress.phone || "",
+    }),
+  });
+
+  /* Modal: a QR that is ready as soon as the order can be paid. */
+  const canShowQr = asModal && !!user && !phoneError && !!shippingAddress.address && !!shippingAddress.city?.trim()
+    && /^\d{6}$/.test(String(shippingAddress.postalCode).trim())
+    && methodTotals.key === pricingKey && methodTotals.razorpay >= 1;
+  const qr = useCheckoutQr({
+    orderKey: canShowQr ? JSON.stringify([pricingKey, methodTotals.razorpay, orderNote.trim()]) : "",
+    getOrder: getOrderDetails,
+    onPaid: (paidOrderId) => {
+      dispatch(clearCart());
+      dispatch(clearCheckout());
+      clearPendingCoupons();
+      toast.success("Payment received. Order placed successfully!");
+      navigate(`/order/${paidOrderId}`);
+    },
+  });
 
   const handleCreateOrder = async (e) => {
     if (e?.preventDefault) e.preventDefault();
@@ -553,45 +542,18 @@ const Checkout = () => {
       setSubmitDisabled(true);
       setOrderInitiated(true);
 
-      const shipping = {
-        firstName:  shippingAddress.firstName,
-        lastName:   shippingAddress.lastName,
-        address:    shippingAddress.address,
-        city:       shippingAddress.city,
-        postalCode: shippingAddress.postalCode,
-        country:    shippingAddress.country,
-        phone:      shippingAddress.phone,
-      };
-
       const orderData = {
-        orderItems: cart.products.map((p) => ({
-          productId: p.productId,
-          name:      p.name,
-          image:     p.image,
-          price:     resolveDisplayPrice(p, productMetaByItem[itemKey(p)] || {}),
-          quantity:  p.quantity,
-          size:      p.size,
-          color:     p.color,
-          sku:       p.sku,
-        })),
-        shippingAddress: shipping,
+        ...getOrderDetails(),
         paymentMethod,
         totalPrice:    displayTotal,
-        couponCodes,
-        walletRedeem,
-        orderNote:     orderNote.trim() || undefined,
         idempotencyKey: uuidv4(),
-        trackingInfo: buildOrderAttribution({
-          customerName: user?.name || fullUser?.name || "",
-          customerEmail: user?.email || fullUser?.email || "",
-          customerPhone: shippingAddress.phone || "",
-        }),
       };
 
       try {
         if (paymentMethod === "cash_on_delivery") {
           const result = await dispatch(createCODOrder(orderData));
           if (result.type === "checkout/createCODOrder/fulfilled") {
+            qr.cancel();
             dispatch(clearCart());
             dispatch(clearCheckout());
             clearPendingCoupons();
@@ -645,6 +607,7 @@ const Checkout = () => {
         })
       );
       if (result.type === "checkout/verifyRazorpayPayment/fulfilled") {
+        qr.cancel();
         dispatch(clearCart());
         dispatch(clearCheckout());
         clearPendingCoupons();
@@ -725,7 +688,33 @@ const Checkout = () => {
     return () => { alive = false; };
   }, [shippingAddress.postalCode]);
 
-  if (loading) return (
+  /* Modal: a tap on a payment option pays with it as soon as its price is confirmed. */
+  const [pendingPay, setPendingPay] = useState(false);
+  const [confirmingExit, setConfirmingExit] = useState(false);
+  const [payKey, setPayKey] = useState("upi");
+  const startPay = (method, key) => {
+    if (!shippingAddress.address) {
+      toast.error("Please add a delivery address");
+      setIsModalOpen(true);
+      return;
+    }
+    if (!validatePhone(shippingAddress.phone)) {
+      toast.error("Please add a valid mobile number to this address");
+      return;
+    }
+    if (key) setPayKey(key);
+    setPaymentMethod(method);
+    setPendingPay(true);
+  };
+  useEffect(() => {
+    if (!pendingPay) return;
+    if (quoteError) { setPendingPay(false); return; }
+    if (cartLoading || quoteLoading || !quoteIsCurrent) return;
+    setPendingPay(false);
+    handleCreateOrder();
+  }, [pendingPay, quoteError, cartLoading, quoteLoading, quoteIsCurrent]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (loading && !asModal) return (
     <div className="min-h-screen flex items-center justify-center">
       <div className="flex flex-col items-center gap-3">
         <div className="w-10 h-10 border-4 border-sky-500 border-t-transparent rounded-full animate-spin" />
@@ -734,7 +723,7 @@ const Checkout = () => {
     </div>
   );
 
-  if (error) return (
+  if (error && !asModal) return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6">
       <div className="bg-white rounded-2xl border border-red-100 shadow-sm p-6 max-w-sm w-full text-center">
         <p className="text-red-600 font-semibold mb-4">Something went wrong: {error}</p>
@@ -745,7 +734,7 @@ const Checkout = () => {
     </div>
   );
 
-  if (!orderProcessing && (!cart || !cart.products || cart.products.length === 0)) return (
+  if (!asModal && !orderProcessing && (!cart || !cart.products || cart.products.length === 0)) return (
     <div className="min-h-screen flex flex-col items-center justify-center text-center p-6">
       <div className="text-5xl mb-4">
         <img src="https://cdni.iconscout.com/illustration/premium/thumb/empty-cart-illustration-svg-download-png-1800917.png" alt="empty cart" />
@@ -761,46 +750,15 @@ const Checkout = () => {
 
   if (!user && guestMode) return <GuestCheckout />;
 
-  if (!user) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-6 gap-6">
-        <div className="text-center">
-          <h2 className="text-2xl font-bold text-gray-800 mb-2">Ready to checkout?</h2>
-          <p className="text-gray-500 text-sm">Sign in for a faster experience, or continue as a guest.</p>
-        </div>
-        <div className="flex flex-col sm:flex-row gap-4 w-full max-w-sm">
-          <button
-            onClick={() => navigate("/login?redirect=%2Fcheckout")}
-            className="flex-1 px-6 py-3 bg-sky-600 text-white font-semibold rounded-xl hover:bg-sky-700 transition shadow-sm"
-          >
-            Sign In
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (!user) return <Navigate to="/login?redirect=%2Fcheckout" replace />;
 
   const deliveryDate = new Date();
   deliveryDate.setDate(deliveryDate.getDate() + (paymentMethod === "cash_on_delivery" ? 5 : 4));
-  const deliveryStr = deliveryDate.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 
   const isContinueDisabled =
     loading || orderProcessing || !!phoneError || submitDisabled || orderInitiated || quoteLoading || !quoteIsCurrent;
 
   const hasAddress = !!shippingAddress.address;
-  const addressCount = fullUser?.addresses?.length || 0;
-
-  const dotStyle = (on) => ({
-    width: 20, height: 20, borderRadius: 10,
-    border: `2px solid ${on ? RC.navy : "#A9AEBF"}`,
-    boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
-  });
-  const innerDotStyle = (on) => ({ width: 10, height: 10, borderRadius: 5, background: on ? RC.navy : "transparent" });
-
-  const paymentOptions = [
-    { value: "razorpay", label: "Pay online", sub: "UPI, cards, net banking or wallets", tag: "RECOMMENDED" },
-    { value: "cash_on_delivery", label: "Cash on delivery", sub: "Pay when your order arrives", tag: "" },
-  ];
 
   /* ───────── Mobile (Myntra-style) checkout ───────── */
   const selAddr = (fullUser?.addresses || [])[selectedAddressIndex] || null;
@@ -869,7 +827,7 @@ const Checkout = () => {
   const pickOnline = (k) => { setMOnlineKey((prev) => (prev === k && paymentMethod === "razorpay" ? null : k)); setPaymentMethod("razorpay"); };
 
   const mobileView = (
-    <div className="lg:hidden min-h-screen bg-[#F1F2F4] text-[#17181A]" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
+    <div className="min-h-screen bg-[#F1F2F4] text-[#17181A]" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
       {mStep === "address" ? (
         <>
           <MHeader title="ADDRESS" step={2} onBack={backToCart} />
@@ -1112,9 +1070,105 @@ const Checkout = () => {
     );
   };
 
-  return (
+  const shown = quote || lastQuote.current;
+  const totals = methodTotals.key === pricingKey ? methodTotals : {};
+  const processing = pendingPay || orderProcessing || submitDisabled || orderInitiated || checkoutLoading;
+  const closeModal = () => {
+    if (notice) setNotice(null);
+    else if (isModalOpen) setIsModalOpen(false);
+    else if (confirmingExit) setConfirmingExit(false);
+    else if (processing) return;
+    else if (cart?.products?.length) setConfirmingExit(true);
+    else onClose();
+  };
+  // Phone sign-ups have no email; older ones carry a made-up one (…@phone.raphaaa, …@otp.raphaaa.com).
+  const email = [user?.email, fullUser?.email].find((e) => e && !/@(phone|otp)\.raphaaa(\.com)?$/i.test(e)) || "";
+  const modalProps = () => {
+    const coupon = Number(shown?.itemDiscountTotal || 0) + Number(shown?.cartDiscount || 0);
+    const shipping = Math.max(0, Number(shown?.shipping || 0) - Number(shown?.shippingDiscount || 0));
+    const zone = Number(shown?.zoneCharge || 0);
+    const cod = paymentMethod === "cash_on_delivery" ? Number(shown?.codCharge || 0) : 0;
+    return {
+      items: cart?.products || [],
+      user: { ...user, email, mobile: user?.mobile || fullUser?.mobile },
+      busy: processing,
+      loading: cartLoading,
+      error: quoteError || (cart?.products?.length ? "" : cartError),
+      onRetry: quoteError ? () => setQuoteAttempt((n) => n + 1) : undefined,
+      trapFocus: !razorpayOrderId,
+      onClose: closeModal,
+      confirmingExit,
+      onStay: () => setConfirmingExit(false),
+      onExit: onClose,
+      onLogout: () => {
+        localStorage.removeItem("userInfo");
+        dispatch(logout());
+        toast.success("Logged out");
+      },
+      summary: {
+        itemKey,
+        priceOf: (p) => resolveDisplayPrice(p, productMetaByItem[itemKey(p)] || {}),
+        stockOf: (p) => stockByItem[itemKey(p)],
+        quantity: computedQuantity,
+        total: totals[paymentMethod] ?? shown?.totalAfterWallet ?? computedSubtotal,
+        rows: [
+          ["Total MRP", mrpTotal],
+          mrpTotal > computedSubtotal && ["Discount on MRP", computedSubtotal - mrpTotal, true],
+          coupon > 0 && ["Coupon discount", -coupon, true],
+          shown && ["Shipping", shipping > 0 ? shipping : "Free", shipping === 0],
+          zone > 0 && [zoneName ? `${zoneName} surcharge` : "Delivery surcharge", zone],
+          cod > 0 && ["COD charges", cod],
+          shown?.wallet?.applied > 0 && ["Wallet", -shown.wallet.applied, true],
+        ].filter(Boolean),
+        onStep: stepQty,
+        onRemove: handleRemoveItem,
+      },
+      delivery: {
+        loading: !fullUser,
+        address: shippingAddress,
+        meta: selAddr,
+        addresses: fullUser?.addresses || [],
+        selectedIndex: selectedAddressIndex,
+        fallbackName: user?.name || fullUser?.name || "",
+        email,
+        phoneError,
+        onSelect: handleAddressSelect,
+        onAdd: () => setIsModalOpen(true),
+        eta: mEta?.deliveryDate ? etaText : "",
+        shippingFee: shown ? shipping + zone : null,
+        note: orderNote,
+        onNote: setOrderNote,
+      },
+      offers: {
+        subtotal: displaySubtotal,
+        applied: couponCodes,
+        discount: coupon,
+        code: couponCode,
+        onCode: (value) => { setCouponCode(value); setCouponError(""); },
+        error: couponError,
+        checking: couponChecking,
+        onSubmit: applyCoupon,
+        onApply: (code) => {
+          if (couponCodes.length >= 5) toast.error("You can apply up to 5 coupons.");
+          else addPendingCoupon(code);
+        },
+        onRemove: (code) => { removePendingCoupon(code); setCouponCodes((prev) => prev.filter((c) => c !== code)); },
+      },
+      payments: {
+        qr: canShowQr || !shippingAddress.address ? qr : { status: "loading" },
+        method: paymentMethod,
+        onlineKey: payKey,
+        totals,
+        disabled: processing || cartLoading || !!quoteError,
+        onOnline: (key) => startPay("razorpay", key),
+        onCod: () => setPaymentMethod((m) => (m === "cash_on_delivery" ? "razorpay" : "cash_on_delivery")),
+        onPlaceCod: () => startPay("cash_on_delivery"),
+      },
+    };
+  };
+
+  const dialogs = (
     <>
-      {mobileView}
       {notice && (
         <div className="fixed inset-0 z-[300] flex items-end sm:items-center justify-center" role="alertdialog" aria-modal="true" aria-labelledby="notice-title">
           <div className="absolute inset-0 bg-black/45" onClick={() => setNotice(null)} />
@@ -1134,417 +1188,27 @@ const Checkout = () => {
           </div>
         </div>
       )}
-      <div className="hidden lg:block min-h-screen bg-[#E8ECF8] text-[#111111]" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
-
-        <CheckoutHeader currentStep={currentStep} navigate={navigate} onBack={backToCart} />
-
-        <div className="max-w-[1240px] mx-auto px-4 lg:px-7 pb-28 lg:pb-16 pt-1 lg:pt-2 flex flex-col gap-10 lg:gap-12">
-          <div className="flex flex-wrap gap-4 lg:gap-6 items-start">
-
-            {/* MAIN */}
-            <main className="flex-[999_1_600px] min-w-0 bg-white rounded-[22px] lg:rounded-[24px] px-4 lg:px-9 pt-1 lg:pt-3 pb-2 lg:pb-7 box-border">
-
-              {/* Contact */}
-              <section className="flex flex-wrap gap-4 lg:gap-8 py-5 lg:py-[26px]">
-                <div className="flex-[1_1_190px] max-w-[230px] flex flex-col gap-1.5">
-                  <span className="text-[11px] lg:text-[12px] font-bold tracking-[0.08em] text-[#5D6275]">STEP 01</span>
-                  <h2 className="m-0 text-[18px] lg:text-[21px] font-semibold" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>Contact</h2>
-                  <p className="m-0 text-[13px] leading-relaxed text-[#5D6275]">Order updates go to this email.</p>
-                </div>
-                <div className="flex-[999_1_340px] min-w-0 flex flex-col gap-2">
-                  <label htmlFor="email" className="text-[13px] font-semibold text-[#3C4157]">Email</label>
-                  <div className="flex items-center gap-2.5 h-[50px] lg:h-[52px] border border-[#D9DCE6] rounded-[14px] px-4 bg-[#F7F8FB]">
-                    <input id="email" readOnly value={user?.email || ""} className="flex-1 border-none bg-transparent text-[15px] text-[#111] outline-none min-w-0" />
-                    <span className="flex items-center gap-1 text-[12px] font-semibold text-[#0B5E2F] bg-[#E3F3E9] px-2.5 py-1 rounded-full shrink-0">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0B5E2F" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5L20 7" /></svg>
-                      Verified
-                    </span>
-                  </div>
-                </div>
-              </section>
-
-              {/* Delivery */}
-              <section className="flex flex-wrap gap-4 lg:gap-8 py-5 lg:py-[26px] border-t border-[#E8EAF1]">
-                <div className="flex-[1_1_190px] max-w-[230px] flex flex-col gap-1.5">
-                  <span className="text-[11px] lg:text-[12px] font-bold tracking-[0.08em] text-[#5D6275]">STEP 02</span>
-                  <h2 className="m-0 text-[18px] lg:text-[21px] font-semibold" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>Delivery</h2>
-                  <p className="m-0 text-[13px] leading-relaxed text-[#5D6275]">Free shipping on this order.</p>
-                </div>
-                <div className="flex-[999_1_340px] min-w-0 flex flex-col gap-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (addressCount > 1) setAddressesOpen((v) => !v);
-                        else if (!hasAddress) setIsModalOpen(true);
-                      }}
-                      aria-pressed={hasAddress}
-                      className="flex items-start gap-3 w-full p-4 rounded-2xl box-border text-left transition"
-                      style={{ background: hasAddress ? "#F3F5FF" : "#FFFFFF", border: `1.5px solid ${hasAddress ? RC.navy : RC.border}` }}
-                    >
-                      <span style={dotStyle(hasAddress)} className="mt-0.5"><span style={innerDotStyle(hasAddress)} /></span>
-                      {hasAddress ? (
-                        <span className="flex flex-col gap-1 text-left text-[14px] leading-relaxed text-[#3C4157]">
-                          <span className="flex items-center gap-2 font-semibold text-[#111]">
-                            {`${shippingAddress.firstName} ${shippingAddress.lastName}`.trim() || fullUser?.name || "—"}
-                            <span className="text-[11px] font-bold bg-[#EEF0F6] text-[#3C4157] px-2 py-0.5 rounded-full">HOME</span>
-                          </span>
-                          <span>{shippingAddress.address}, {shippingAddress.city}, {shippingAddress.country} – {shippingAddress.postalCode}</span>
-                          <span>{shippingAddress.phone}</span>
-                        </span>
-                      ) : (
-                        <span className="text-[14px] font-semibold text-[#5D6275]">No address selected yet</span>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsModalOpen(true)}
-                      className="flex flex-col items-center justify-center gap-2 w-full min-h-[110px] p-4 rounded-2xl box-border bg-white"
-                      style={{ border: `1.5px dashed ${RC.border}` }}
-                    >
-                      <span className="w-9 h-9 rounded-full bg-[#EEF0F6] flex items-center justify-center">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#101736" strokeWidth="2.2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-                      </span>
-                      <span className="text-[14px] font-semibold text-[#111]">New address</span>
-                    </button>
-                  </div>
-
-                  {addressesOpen && addressCount > 1 && (
-                    <div className="border border-[#E8EAF1] rounded-2xl overflow-hidden">
-                      {fullUser.addresses.map((addr, index) => (
-                        <div
-                          key={index}
-                          onClick={() => { handleAddressSelect(addr, index); setAddressesOpen(false); }}
-                          className={`px-4 py-3 border-t first:border-t-0 border-[#E8EAF1] cursor-pointer text-sm ${
-                            selectedAddressIndex === index ? "bg-[#F3F5FF]" : "hover:bg-[#FBFBFD]"
-                          }`}
-                        >
-                          <p className="font-semibold text-[#111]">{[addr.firstName, addr.lastName].filter(Boolean).join(" ") || fullUser?.name}</p>
-                          <p className="text-[#5D6275] text-xs mt-0.5">{addr.address}, {addr.city} {addr.postalCode}</p>
-                        </div>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => { setAddressesOpen(false); setIsModalOpen(true); }}
-                        className="w-full px-4 py-3 border-t border-[#E8EAF1] text-sm font-semibold text-[#101736]"
-                      >
-                        + Add new address
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="flex items-center gap-2.5 text-[14px] text-[#0B5E2F]">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B5E2F" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M3 7h11v9H3zM14 10h4l3 3v3h-7" /><circle cx="7" cy="18" r="1.6" /><circle cx="17" cy="18" r="1.6" />
-                    </svg>
-                    <span>Arrives <b>{deliveryStr}</b></span>
-                  </div>
-                </div>
-              </section>
-
-              {/* Payment */}
-              <section className="flex flex-wrap gap-4 lg:gap-8 py-5 lg:py-[26px] border-t border-[#E8EAF1]">
-                <div className="flex-[1_1_190px] max-w-[230px] flex flex-col gap-1.5">
-                  <span className="text-[11px] lg:text-[12px] font-bold tracking-[0.08em] text-[#5D6275]">STEP 03</span>
-                  <h2 className="m-0 text-[18px] lg:text-[21px] font-semibold" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>Payment</h2>
-                  <p className="m-0 text-[13px] leading-relaxed text-[#5D6275]">Choose how you'd like to pay.</p>
-                </div>
-                <div className="flex-[999_1_340px] min-w-0 grid grid-cols-2 gap-3">
-                  {paymentOptions.map((opt) => {
-                    const on = paymentMethod === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => setPaymentMethod(opt.value)}
-                        aria-pressed={on}
-                        className="flex flex-col items-start gap-2 w-full min-h-[112px] lg:min-h-[120px] p-3.5 lg:p-4 rounded-2xl box-border text-left"
-                        style={{ background: on ? "#F3F5FF" : "#FFFFFF", border: `1.5px solid ${on ? RC.navy : RC.border}` }}
-                      >
-                        <span className="flex items-center justify-between w-full">
-                          <span style={dotStyle(on)}><span style={innerDotStyle(on)} /></span>
-                          {opt.tag && <span className="text-[11px] font-bold tracking-wide text-[#0B5E2F]">{opt.tag}</span>}
-                        </span>
-                        <span className="text-[15px] lg:text-[16px] font-semibold text-[#111]">{opt.label}</span>
-                        <span className="text-[12px] lg:text-[13px] leading-relaxed text-[#5D6275]">{opt.sub}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-
-              {/* Order note */}
-              <section className="py-5 lg:py-[26px] border-t border-[#E8EAF1]">
-                <h2 className="m-0 mb-2 text-[16px] font-semibold" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
-                  Order note <span className="text-[#5D6275] font-normal text-xs">(optional)</span>
-                </h2>
-                <textarea
-                  rows={2}
-                  placeholder="E.g. Please leave at the door, gift wrap requested…"
-                  value={orderNote}
-                  onChange={(e) => setOrderNote(e.target.value)}
-                  maxLength={300}
-                  className="w-full px-3.5 py-2.5 text-sm border border-[#D9DCE6] bg-[#F7F8FB] focus:bg-white rounded-xl focus:outline-none resize-none transition"
-                />
-                <p className="text-[10px] text-[#5D6275] mt-1 text-right">{orderNote.length}/300</p>
-              </section>
-
-              {orderProcessing && (
-                <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-xl">
-                  <p className="text-xs text-amber-700 font-semibold flex items-center gap-1.5">
-                    <span className="w-3 h-3 border-2 border-amber-400 border-t-amber-600 rounded-full animate-spin shrink-0" />
-                    Processing your order… please wait.
-                  </p>
-                </div>
-              )}
-              {error && (
-                <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl">
-                  <p className="text-xs text-red-700 font-semibold">⚠ {error}</p>
-                </div>
-              )}
-            </main>
-
-            {/* SIDEBAR */}
-            <aside className="flex-[1_1_360px] max-w-full lg:max-w-[420px] w-full min-w-0 bg-[#FBFBFD] text-[#111111] border border-[#DFE3EE] rounded-[22px] lg:rounded-[24px] p-5 lg:p-7 flex flex-col gap-4 lg:gap-5 box-border">
-              <div className="flex justify-between items-baseline">
-                <h2 className="m-0 text-[18px] lg:text-[21px] font-semibold" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>Your order</h2>
-                <span className="text-[13px] text-[#5D6275]">{computedQuantity} item{computedQuantity !== 1 ? "s" : ""}</span>
-              </div>
-
-              <div className="flex flex-col gap-3 max-h-[340px] overflow-y-auto pr-1">
-                {cart?.products?.map((product, index) => {
-                  const key = itemKey(product);
-                  const maxStock = Number(stockByItem[key] ?? 0);
-                  const qty = Number(product.quantity || 1);
-                  const price = resolveDisplayPrice(product, productMetaByItem[key] || {});
-                  return (
-                    <div key={index} className="flex gap-3.5 bg-white border border-[#E8EAF1] rounded-2xl p-3 relative">
-                      <img src={product.image} alt={product.name} className="w-[76px] lg:w-[88px] h-[96px] lg:h-[110px] object-cover rounded-[10px] shrink-0 bg-[#EEF0F6]" />
-                      <div className="flex-1 flex flex-col gap-1 min-w-0">
-                        <span className="text-[14px] lg:text-[15px] font-semibold leading-tight line-clamp-2">{product.name}</span>
-                        <span className="text-[12px] lg:text-[13px] text-[#5D6275]">
-                          {product.color && formatColor(product.color)}
-                          {product.color && product.size && " · "}
-                          {product.size && `Size ${product.size}`}
-                        </span>
-                        {maxStock > 0 && maxStock <= 3 && (
-                          <span className="text-[11px] lg:text-[12px] font-semibold text-[#A34700]">Only {maxStock} left</span>
-                        )}
-                        <div className="flex items-center justify-between mt-auto pt-1">
-                          <div className="flex items-center border border-[#D9DCE6] rounded-full h-[32px] lg:h-[34px]">
-                            <button type="button" aria-label="Decrease quantity" onClick={() => stepQty(product, -1)} className="w-8 h-8 border-none bg-transparent text-[#111] text-[16px]">−</button>
-                            <span className="w-6 text-center text-[13px] lg:text-[14px] font-semibold">{qty}</span>
-                            <button type="button" aria-label="Increase quantity" onClick={() => stepQty(product, 1)} className="w-8 h-8 border-none bg-transparent text-[#111] text-[16px]">+</button>
-                          </div>
-                          <span className="text-[15px] lg:text-[17px] font-semibold" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
-                            ₹{Math.round(price * qty).toLocaleString("en-IN")}
-                          </span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveItem(product)}
-                        aria-label="Remove item"
-                        className="absolute top-2 right-2 w-6 h-6 flex items-center justify-center rounded-full text-[#A9AEBF] hover:text-red-500 hover:bg-red-50 transition"
-                      >
-                        <HiX className="text-xs" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Coupon */}
-              <div className="flex gap-2">
-                <label htmlFor="coupon" className="sr-only">Coupon code</label>
-                <input
-                  id="coupon"
-                  value={couponCode}
-                  onChange={(e) => { setCouponCode(e.target.value); setCouponError(""); }}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCoupon(); } }}
-                  placeholder="Coupon code"
-                  className="flex-1 min-w-0 h-[44px] lg:h-[46px] box-border border border-[#D9DCE6] rounded-xl px-3.5 text-sm bg-white uppercase placeholder:normal-case focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={applyCoupon}
-                  disabled={couponChecking}
-                  className="h-[44px] lg:h-[46px] px-4 lg:px-[18px] rounded-xl border-none text-white text-sm font-semibold disabled:opacity-50"
-                  style={{ background: RC.navy }}
-                >
-                  {couponChecking ? "…" : "Apply"}
-                </button>
-              </div>
-              {couponError && <p className="text-xs font-medium text-red-500">{couponError}</p>}
-              {couponCodes.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {couponCodes.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => { removePendingCoupon(c); setCouponCodes((prev) => prev.filter((x) => x !== c)); }}
-                      className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#F3F5FF] border border-[#D9DCE6] text-[#101736]"
-                    >
-                      {c} ×
-                    </button>
-                  ))}
-                </div>
-              )}
-              {Array.isArray(quote?.appliedOffers) && quote.appliedOffers.length > 0 && (
-                <div className="text-xs text-[#0B5E2F] bg-[#E3F3E9] border border-[#BFE3CC] rounded-xl p-3">
-                  <div className="font-bold uppercase tracking-wide mb-1">Applied offers</div>
-                  <div className="flex flex-wrap gap-2">
-                    {quote.appliedOffers.map((o) => (
-                      <span key={o.offerId} className="px-2 py-0.5 rounded-full bg-white/70 border border-[#BFE3CC]">{o.title}</span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Totals */}
-              <div className="flex flex-col gap-2.5 text-[14px] text-[#5D6275] border-t border-[#E8EAF1] pt-4">
-                <div className="flex justify-between"><span>Subtotal</span><span className="text-[#111]">₹{displaySubtotal.toLocaleString("en-IN")}</span></div>
-                <div className="flex justify-between">
-                  <span>Shipping</span>
-                  {netShipping === 0 ? (
-                    <span className="text-[#0F7A3D] font-semibold">Free</span>
-                  ) : (
-                    <span className="text-[#111]">₹{netShipping.toLocaleString("en-IN")}</span>
-                  )}
-                </div>
-                {zoneCharge > 0 && (
-                  <div className="flex justify-between">
-                    <span>{zoneName ? `${zoneName} surcharge (included)` : "Delivery surcharge"}</span>
-                    <span className="text-[#111]">₹{zoneCharge.toLocaleString("en-IN")}</span>
-                  </div>
-                )}
-                {paymentMethod === "cash_on_delivery" && (
-                  <div className="flex justify-between"><span>COD charges (included)</span><span className="text-[#111]">₹{Number(quote?.codCharge || 0)}</span></div>
-                )}
-                <div className="flex justify-between"><span>GST (included)</span><span className="text-[#111]">₹{gstSummary.gstAmount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span></div>
-                {discountsTotal > 0 && (
-                  <div className="flex justify-between"><span>Discounts</span><span className="text-[#0F7A3D] font-semibold">−₹{discountsTotal.toLocaleString("en-IN")}</span></div>
-                )}
-                {quote?.wallet?.applied > 0 && (
-                  <div className="flex justify-between"><span>Wallet</span><span className="text-[#0F7A3D] font-semibold">−₹{Number(quote.wallet.applied).toLocaleString("en-IN")}</span></div>
-                )}
-                <div className="flex justify-between items-baseline text-[#111] mt-1">
-                  <span className="font-semibold text-[15px]">Total</span>
-                  <span className="text-[28px] lg:text-[32px] font-bold" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
-                    ₹{displayTotal.toLocaleString("en-IN")}
-                  </span>
-                </div>
-                {netShipping > 0 && displaySubtotal < 999 && (
-                  <p className="text-[11px] text-center text-[#A34700] bg-[#FBEFE4] border border-[#F0DCC2] rounded-lg px-3 py-2">
-                    Add ₹{(999 - displaySubtotal).toLocaleString("en-IN")} more for <strong>FREE shipping</strong>
-                  </p>
-                )}
-              </div>
-
-              {error && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-xl">
-                  <p className="text-xs text-red-700 font-semibold">⚠ {error}</p>
-                </div>
-              )}
-
-              {!razorpayOrderId ? (
-                <button
-                  type="button"
-                  onClick={handleCreateOrder}
-                  disabled={isContinueDisabled}
-                  className="h-[54px] lg:h-[58px] border-none rounded-2xl text-white text-[16px] lg:text-[17px] font-semibold flex items-center justify-center gap-2.5 disabled:opacity-50"
-                  style={{ background: isContinueDisabled ? "#A9AEBF" : RC.accent }}
-                >
-                  {loading || orderProcessing ? (
-                    <><span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" /> Processing…</>
-                  ) : paymentMethod === "cash_on_delivery" ? "Place order" : `Pay ₹${displayTotal.toLocaleString("en-IN")}`}
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-                </button>
-              ) : (
-                <div className="bg-white rounded-2xl border border-[#D9DCE6] p-4">
-                  <h3 className="text-sm font-bold mb-3 uppercase tracking-wide text-[#101736]">Complete Payment</h3>
-                  <RazorpayButton
-                    amount={amount} currency={currency}
-                    name={`${shippingAddress.firstName} ${shippingAddress.lastName}`}
-                    email={user?.email} contact={shippingAddress.phone}
-                    orderId={razorpayOrderId || orderId} keyId={razorpayKeyId}
-                    onSuccess={handleRazorpaySuccess} onError={handleRazorpayError}
-                    autoOpen
-                  />
-                </div>
-              )}
-            </aside>
-          </div>
-
-          {/* Complete the look */}
-          {similarProducts.length > 0 && (
-            <section className="flex flex-col gap-4 lg:gap-[18px]">
-              <div className="flex justify-between items-baseline">
-                <h2 className="m-0 text-[20px] lg:text-[24px] font-semibold text-[#101736]" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>Complete the look</h2>
-                <a href="/collections/all" className="text-[13px] lg:text-[14px] font-semibold no-underline text-[#101736]">View all</a>
-              </div>
-              <div className="grid grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3.5 lg:gap-5">
-                {similarProducts.slice(0, displayCount).map((product) => (
-                  <div key={product._id} className="bg-white rounded-[16px] lg:rounded-[18px] p-2.5 flex flex-col gap-2.5 lg:gap-3">
-                    <img
-                      src={product.images?.[0]?.url || "/no-image.png"}
-                      alt={product.name}
-                      onClick={() => navigate(`/product/${product.name.toLowerCase().replace(/\s+/g, "-")}`)}
-                      className="w-full aspect-[4/5] object-cover rounded-xl bg-[#EEF0F6] cursor-pointer"
-                    />
-                    <div className="flex items-center justify-between gap-2 px-1 pb-1">
-                      <div className="flex flex-col gap-0.5 min-w-0">
-                        <a href={`/product/${product.name.toLowerCase().replace(/\s+/g, "-")}`} className="text-[13px] lg:text-[14px] font-medium text-[#111] no-underline truncate">
-                          {product.name}
-                        </a>
-                        <span className="text-[14px] lg:text-[15px] font-bold">₹{Math.floor(product.discountPrice || product.price).toLocaleString("en-IN")}</span>
-                      </div>
-                      <button
-                        aria-label="Add to bag"
-                        onClick={() => navigate(`/product/${product.name.toLowerCase().replace(/\s+/g, "-")}`)}
-                        className="w-9 h-9 lg:w-10 lg:h-10 shrink-0 rounded-full border-[1.5px] border-[#101736] bg-white flex items-center justify-center"
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#101736" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {similarProducts.length > displayCount && (
-                <button onClick={() => setDisplayCount((p) => p + 4)} className="self-center mt-1 text-xs font-semibold text-[#101736] border border-[#D9DCE6] rounded-xl px-4 py-2">
-                  Load more
-                </button>
-              )}
-            </section>
-          )}
+      {razorpayOrderId && (
+        <div hidden>
+          <RazorpayButton
+            amount={amount} currency={currency}
+            name={`${shippingAddress.firstName} ${shippingAddress.lastName}`}
+            email={user?.email} contact={shippingAddress.phone}
+            orderId={razorpayOrderId} keyId={razorpayKeyId}
+            method={asModal ? payKey : undefined}
+            onSuccess={handleRazorpaySuccess} onError={handleRazorpayError}
+            autoOpen
+          />
         </div>
-
-        {/* Mobile fixed footer */}
-        {!razorpayOrderId && (
-          <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-[#DFE3EE] px-4 py-3 flex items-center gap-3.5 z-40" style={{ boxShadow: "0 -6px 20px rgba(16,23,54,0.06)" }}>
-            <div className="flex flex-col gap-0.5">
-              <span className="text-[20px] font-bold" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>₹{displayTotal.toLocaleString("en-IN")}</span>
-              <span className="text-[12px] text-[#5D6275]">Incl. GST</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleCreateOrder}
-              disabled={isContinueDisabled}
-              className="flex-1 h-[54px] border-none rounded-2xl text-white text-[16px] font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
-              style={{ background: isContinueDisabled ? "#A9AEBF" : RC.accent }}
-            >
-              {loading || orderProcessing ? "Processing…" : paymentMethod === "cash_on_delivery" ? "Place order" : `Pay ₹${displayTotal.toLocaleString("en-IN")}`}
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-            </button>
-          </div>
-        )}
-      </div>
+      )}
 
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)}>
         <AddressForm />
       </Modal>
     </>
   );
+
+  return asModal ? <CheckoutModal {...modalProps()}>{dialogs}</CheckoutModal> : <>{mobileView}{dialogs}</>;
 };
 
 export default Checkout;

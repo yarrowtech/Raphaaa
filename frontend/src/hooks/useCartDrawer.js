@@ -9,12 +9,16 @@ export default function useCartDrawer() {
   const isOpen = Boolean(location.state?.cartOpen);
 
   const openCart = useCallback(() => {
-    if (isOpen) return;
+    // Read the live entry: this is also called after an add-to-cart request
+    // finishes, by which time the shopper may have moved to another page.
+    const { pathname, search, hash } = window.location;
+    const state = window.history.state?.usr;
+    if (state?.cartOpen || pathname === "/checkout") return;
     navigate(
-      { pathname: location.pathname, search: location.search, hash: location.hash },
-      { state: { ...location.state, cartOpen: true, cartPushed: true }, preventScrollReset: true }
+      { pathname, search, hash },
+      { state: { ...state, cartOpen: true, cartPushed: true }, preventScrollReset: true }
     );
-  }, [isOpen, location, navigate]);
+  }, [navigate]);
 
   const closeCart = useCallback(() => {
     if (!isOpen) return;

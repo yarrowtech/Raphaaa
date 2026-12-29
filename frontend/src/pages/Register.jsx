@@ -42,10 +42,10 @@ const Register = () => {
     if (user) {
       if (cart?.products.length > 0 && guestId) {
         dispatch(mergecart({ guestId, user })).then(() => {
-          navigate(redirect);
+          navigate(redirect, { replace: true });
         });
       } else {
-        navigate(redirect);
+        navigate(redirect, { replace: true });
       }
     }
   }, [user, guestId, cart, navigate, redirect, dispatch]);
@@ -274,7 +274,7 @@ const Register = () => {
 
                     dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
                     toast.success("Login successful!");
-                    navigate(redirect);
+                    navigate(redirect, { replace: true });
                   } catch (error) {
                     console.error(error);
                     toast.error(error.response?.data?.message || "Login failed");

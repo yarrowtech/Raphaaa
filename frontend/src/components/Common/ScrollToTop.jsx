@@ -1,8 +1,6 @@
 import { useEffect } from "react";
-import { useLocation } from "react-router-dom";
 
-const ScrollToTop = () => {
-  const { pathname } = useLocation();
+const ScrollToTop = ({ pathname }) => {
 
   useEffect(() => {
     // Instant jump — smooth is wrong here because the new page hasn't

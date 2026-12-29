@@ -444,6 +444,111 @@ requiredEnvVars.forEach((varName) => {
   }
 });
 
+/* Shared by the Razorpay popup and the checkout QR. */
+async function priceCheckout({ orderItems, shippingAddress, couponCodes, walletRedeem, userId }) {
+  // Server-side pricing (promos + wallet). Unit prices are resolved from the
+  // DB inside priceQuote — the client-sent item.price is ignored.
+  const { priceQuote } = require("../services/pricingService");
+  const { getAvailableCredits } = require("../services/walletService");
+  const quote = await priceQuote({
+    items: orderItems,
+    userId: userId,
+    paymentMethod: "Razorpay",
+    couponCodes,
+    shippingAddress,
+  });
+  const walletBalance = await getAvailableCredits(userId);
+  const requested = Math.max(0, Number(walletRedeem || 0));
+  const walletApplied = Math.min(walletBalance, requested, quote.total);
+  const calculatedTotal = Math.max(0, Number(quote.total) - walletApplied);
+  return { quote, walletApplied, calculatedTotal };
+}
+
+async function buildOrder({
+  orderItems, shippingAddress, couponCodes, trackingInfo, orderNote, idempotencyKey,
+  user, quote, walletApplied, calculatedTotal, session,
+}) {
+  // Authoritative unit price per product, from the quote.
+  const unitPriceByProduct = Object.fromEntries(
+    (quote.items || []).map((it) => [String(it.productId), Number(it.unitPrice) || 0])
+  );
+
+  // Backfill SKU if frontend didn't send it
+  const idsNeedingSku = [
+    ...new Set(
+      (orderItems || [])
+        .filter((it) => !it.sku && it.productId)
+        .map((it) => String(it.productId))
+    ),
+  ];
+  let productById = {};
+  if (idsNeedingSku.length) {
+    const prods = await Product.find({ _id: { $in: idsNeedingSku } })
+      .select("_id sku variants")
+      .session(session);
+    productById = Object.fromEntries(
+      prods.map((p) => [String(p._id), p])
+    );
+  }
+  const resolveOrderItemSku = (item) => {
+    if (item?.sku) return item.sku;
+    const p = productById[String(item?.productId)];
+    if (!p) return "-";
+    const variant = (p.variants || []).find(
+      (v) =>
+        String(v?.color || "").trim().toLowerCase() ===
+          String(item?.color || "").trim().toLowerCase() &&
+        String(v?.size || "").trim().toLowerCase() ===
+          String(item?.size || "").trim().toLowerCase()
+    );
+    return variant?.sku || p.sku || "-";
+  };
+
+  // Create MongoDB Order
+  return new Order({
+    orderNote: String(orderNote || "").slice(0, 2000),
+    user: user._id,
+    attribution: buildAttribution(trackingInfo, {
+      customerName: user?.name || "",
+      customerEmail: user?.email || "",
+      customerPhone: shippingAddress?.phone || "",
+    }),
+    orderItems: orderItems.map((item) => ({
+      productId: item.productId,
+      name: item.name,
+      image: item.image,
+      price: unitPriceByProduct[String(item.productId)] ?? (Number(item.price) || 0),
+      quantity: item.quantity,
+      size: item.size || null,
+      color: item.color || null,
+      sku: resolveOrderItemSku(item),
+    })),
+    shippingAddress: {
+      address: String(shippingAddress.address || "").trim(),
+      city: shippingAddress.city,
+      postalCode: shippingAddress.postalCode,
+      country: shippingAddress.country,
+      phone: shippingAddress.phone,
+    },
+    paymentMethod: "RazorPay",
+    totalPrice: calculatedTotal,
+    walletApplied,
+    couponSnapshot: {
+      codes: Array.isArray(couponCodes) ? couponCodes : [],
+      appliedOffers: Array.isArray(quote?.appliedOffers)
+        ? quote.appliedOffers.map((o) => o.title).filter(Boolean)
+        : [],
+      personalCouponApplied: Boolean(quote?.personalCouponApplied),
+      personalCouponCode: String(quote?.personalCouponCode || ""),
+      totalDiscount: Number(quote?.totalDiscount || 0),
+    },
+    isPaid: false,
+    paymentStatus: "pending",
+    status: "Processing",
+    idempotencyKey: idempotencyKey || undefined,
+  });
+}
+
 // 🔹 1. Create Razorpay Order
 router.post("/create-order", protect, async (req, res) => {
   const session = await mongoose.startSession();
@@ -475,32 +580,15 @@ router.post("/create-order", protect, async (req, res) => {
         }
       }
 
-      // Server-side pricing (promos + wallet). Unit prices are resolved from the
-      // DB inside priceQuote — the client-sent item.price is ignored.
-      const { priceQuote } = require("../services/pricingService");
-      const { getAvailableCredits } = require("../services/walletService");
-      const quote = await priceQuote({
-        items: orderItems,
-        userId: req.user._id,
-        paymentMethod: "Razorpay",
-        couponCodes,
-        shippingAddress,
+      const { quote, walletApplied, calculatedTotal } = await priceCheckout({
+        orderItems, shippingAddress, couponCodes, walletRedeem, userId: req.user._id,
       });
-      const walletBalance = await getAvailableCredits(req.user._id);
-      const requested = Math.max(0, Number(walletRedeem || 0));
-      const walletApplied = Math.min(walletBalance, requested, quote.total);
-      const calculatedTotal = Math.max(0, Number(quote.total) - walletApplied);
 
       // The customer is always charged the server-computed total, never the
       // client-sent `amount` (which is only used for a sanity log).
       if (amount && Math.abs(Number(amount) - calculatedTotal) > 0.01) {
         console.warn("Amount mismatch - Frontend:", amount, "Server:", calculatedTotal);
       }
-
-      // Authoritative unit price per product, from the quote.
-      const unitPriceByProduct = Object.fromEntries(
-        (quote.items || []).map((it) => [String(it.productId), Number(it.unitPrice) || 0])
-      );
 
       // Check for existing pending order with idempotencyKey
       if (idempotencyKey) {
@@ -539,79 +627,9 @@ router.post("/create-order", protect, async (req, res) => {
         }
       }
 
-      // Backfill SKU if frontend didn't send it
-      const idsNeedingSku = [
-        ...new Set(
-          (orderItems || [])
-            .filter((it) => !it.sku && it.productId)
-            .map((it) => String(it.productId))
-        ),
-      ];
-      let productById = {};
-      if (idsNeedingSku.length) {
-        const prods = await Product.find({ _id: { $in: idsNeedingSku } })
-          .select("_id sku variants")
-          .session(session);
-        productById = Object.fromEntries(
-          prods.map((p) => [String(p._id), p])
-        );
-      }
-      const resolveOrderItemSku = (item) => {
-        if (item?.sku) return item.sku;
-        const p = productById[String(item?.productId)];
-        if (!p) return "-";
-        const variant = (p.variants || []).find(
-          (v) =>
-            String(v?.color || "").trim().toLowerCase() ===
-              String(item?.color || "").trim().toLowerCase() &&
-            String(v?.size || "").trim().toLowerCase() ===
-              String(item?.size || "").trim().toLowerCase()
-        );
-        return variant?.sku || p.sku || "-";
-      };
-
-      // Create MongoDB Order
-      const order = new Order({
-        orderNote: String(orderNote || "").slice(0, 2000),
-        user: req.user._id,
-        attribution: buildAttribution(trackingInfo, {
-          customerName: req.user?.name || "",
-          customerEmail: req.user?.email || "",
-          customerPhone: shippingAddress?.phone || "",
-        }),
-        orderItems: orderItems.map((item) => ({
-          productId: item.productId,
-          name: item.name,
-          image: item.image,
-          price: unitPriceByProduct[String(item.productId)] ?? (Number(item.price) || 0),
-          quantity: item.quantity,
-          size: item.size || null,
-          color: item.color || null,
-          sku: resolveOrderItemSku(item),
-        })),
-        shippingAddress: {
-          address: String(shippingAddress.address || "").trim(),
-          city: shippingAddress.city,
-          postalCode: shippingAddress.postalCode,
-          country: shippingAddress.country,
-          phone: shippingAddress.phone,
-        },
-        paymentMethod: "RazorPay",
-        totalPrice: calculatedTotal,
-        walletApplied,
-        couponSnapshot: {
-          codes: Array.isArray(couponCodes) ? couponCodes : [],
-          appliedOffers: Array.isArray(quote?.appliedOffers)
-            ? quote.appliedOffers.map((o) => o.title).filter(Boolean)
-            : [],
-          personalCouponApplied: Boolean(quote?.personalCouponApplied),
-          personalCouponCode: String(quote?.personalCouponCode || ""),
-          totalDiscount: Number(quote?.totalDiscount || 0),
-        },
-        isPaid: false,
-        paymentStatus: "pending",
-        status: "Processing",
-        idempotencyKey: idempotencyKey || undefined,
+      const order = await buildOrder({
+        orderItems, shippingAddress, couponCodes, trackingInfo, orderNote, idempotencyKey,
+        user: req.user, quote, walletApplied, calculatedTotal, session,
       });
 
       const createdOrder = await order.save({ session });
@@ -707,7 +725,7 @@ router.post("/create-order", protect, async (req, res) => {
 });
 
 // 🔹 2. Verify Payment After Checkout
-router.post("/verify-payment", protect, async (req, res) => {
+const verifyPayment = async (req, res) => {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
@@ -1023,7 +1041,36 @@ router.post("/verify-payment", protect, async (req, res) => {
   } finally {
     session.endSession();
   }
-});
+};
+router.post("/verify-payment", protect, verifyPayment);
+
+// 🔹 QR shown at checkout: create, check (polled by the page) and cancel
+const qrPayments = require("../services/qrPaymentService")({ priceCheckout, buildOrder, verifyPayment });
+const QrPayment = require("../models/QrPayment");
+const qrRoute = (action) => async (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    res.json(await action(req));
+  } catch (error) {
+    const status = error.status || 500;
+    if (status === 500) console.error("QR payment error:", error?.error?.description || error.message);
+    res.status(status).json({ message: status === 500 ? "Couldn't load the QR code." : error.message });
+  }
+};
+const findOwnQr = async (req) => {
+  const doc = mongoose.isValidObjectId(req.params.id) && (await QrPayment.findOne({ _id: req.params.id, user: req.user._id }));
+  if (!doc) throw Object.assign(new Error("QR code not found"), { status: 404 });
+  return doc;
+};
+router.post("/qr", protect, qrRoute((req) => qrPayments.create(req.user, req.body)));
+router.get("/qr/:id", protect, qrRoute(async (req) => {
+  const { id, status, orderId } = await qrPayments.present(await qrPayments.refresh(await findOwnQr(req)));
+  return { id, status, orderId };
+}));
+router.post("/qr/:id/close", protect, qrRoute(async (req) => {
+  const { id, status, orderId } = await qrPayments.present(await qrPayments.close(await findOwnQr(req)));
+  return { id, status, orderId };
+}));
 
 // 🔹 3. Get Order Status
 router.get("/order-status/:orderId", protect, async (req, res) => {
@@ -1390,6 +1437,7 @@ async function cleanupPendingOrders() {
 // Schedule cleanup job
 const cron = require("node-cron");
 cron.schedule("*/15 * * * *", cleanupPendingOrders); // Run every 15 minutes
+cron.schedule("* * * * *", () => qrPayments.reconcile().catch((err) => console.error("QR payment check failed:", err.message)), { noOverlap: true });
 
 // 🔹 Helper functions for webhook events
 async function handlePaymentCaptured(paymentEntity) {

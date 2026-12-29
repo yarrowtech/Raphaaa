@@ -5,13 +5,17 @@ import axios from "axios";
 import { toast } from "sonner";
 import { SiGooglepay, SiPaytm, SiPhonepe } from "react-icons/si";
 import { addToCart, fetchCart, removeFromCart, updateCartItemQuantity } from "../../redux/slices/cartSlice";
-import { addPendingCoupon, getPendingCoupons, onPendingCouponsChange, removePendingCoupon } from "../../utils/pendingCoupons";
+import { addPendingCoupon, getPendingCoupons, isCouponDismissed, onPendingCouponsChange, removePendingCoupon } from "../../utils/pendingCoupons";
 import { displayColorName } from "../../utils/colorCatalog";
 import useCartDrawer from "../../hooks/useCartDrawer";
+import useCartOffers, { offerSaving } from "../../hooks/useCartOffers";
 import useModalFocus from "../../hooks/useModalFocus";
+import ConfettiBurst from "../Common/ConfettiBurst";
 
 const API = import.meta.env.VITE_BACKEND_URL;
 const SFL_KEY = "saveForLater";
+const CELEBRATED_KEY = "celebratedCoupons";
+const SLIDE_MS = 420;
 const MAX_ITEMS = 10;
 const MAX_COUPONS = 5;
 
@@ -44,14 +48,6 @@ const sizeOptions = (meta, color) => {
       .map((v) => ({ size: v.size, stock: Number(v.countInStock || 0), sku: v.sku }));
   }
   return (meta?.sizes || []).map((s) => ({ size: s, stock: Number(meta?.countInStock || 0) }));
-};
-
-const offerSaving = (offer, subtotal) => {
-  if (!subtotal || offer.scope === "shipping") return 0;
-  if (offer.minCartSubtotal && subtotal < offer.minCartSubtotal) return 0;
-  let s = offer.benefitType === "flat" ? Number(offer.amount) || 0 : (subtotal * (Number(offer.percent) || 0)) / 100;
-  if (offer.maxDiscount != null) s = Math.min(s, Number(offer.maxDiscount));
-  return Math.max(0, Math.min(subtotal, s));
 };
 
 const Icon = ({ children, size = 20, className = "", width = 1.8 }) => (
@@ -124,6 +120,7 @@ const CartDrawer = () => {
 
   // Going back in history is async, so ignore a second tap while closing.
   const closing = useRef(false);
+  const openedAt = useRef(0);
   const close = () => {
     if (closing.current) return;
     closing.current = true;
@@ -134,6 +131,7 @@ const CartDrawer = () => {
   useEffect(() => {
     closing.current = false;
     if (!isOpen) return undefined;
+    openedAt.current = Date.now();
     const previous = document.body.style.paddingRight;
     const bar = window.innerWidth - document.documentElement.clientWidth;
     if (bar > 0) document.body.style.paddingRight = `${bar}px`;
@@ -147,15 +145,18 @@ const CartDrawer = () => {
     else if (guestId) dispatch(fetchCart({ guestId }));
   }, [dispatch, isOpen, userId, guestId]);
 
+  // Buy Now skips the drawer, so prices and coupons are also loaded at checkout.
+  const active = isOpen || location.pathname === "/checkout" || Boolean(location.state?.checkoutOpen);
+
   /* ── live price / sizes / stock ── */
   const [meta, setMeta] = useState({});
   const idsKey = [...new Set(products.map((p) => String(p.productId || "")))].filter(Boolean).sort().join(",");
   useEffect(() => {
-    if (!isOpen || !idsKey) return;
+    if (!active || !idsKey) return;
     idsKey.split(",").forEach((id) =>
       axios.get(`${API}/api/products/${id}`).then(({ data }) => setMeta((m) => ({ ...m, [id]: data }))).catch(() => {})
     );
-  }, [isOpen, idsKey]);
+  }, [active, idsKey]);
   const priceOf = (p) => {
     const m = meta[String(p.productId)] || {};
     const price = Number(m.displayPrice ?? m.discountPrice ?? p.discountPrice ?? p.price ?? 0) || Number(p.price || 0);
@@ -176,7 +177,7 @@ const CartDrawer = () => {
   const shippingFee = ship && !alwaysFree && subtotal < ship.free ? ship.base : 0;
 
   /* ── coupons ── */
-  const [coupons, setCoupons] = useState([]);
+  const coupons = useCartOffers(idsKey, active, userId);
   const [applied, setApplied] = useState(getPendingCoupons);
   const [codeOpen, setCodeOpen] = useState(false);
   const [offersOpen, setOffersOpen] = useState(false);
@@ -184,22 +185,6 @@ const CartDrawer = () => {
   const [codeError, setCodeError] = useState("");
   const [checking, setChecking] = useState(false);
   useEffect(() => onPendingCouponsChange(setApplied), []);
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    if (!idsKey) { setCoupons([]); return undefined; }
-    let alive = true;
-    Promise.all(
-      idsKey.split(",").map((id) =>
-        axios.get(`${API}/api/offers/for-product/${id}`, { headers: authHeaders() }).then((r) => r.data).catch(() => [])
-      )
-    ).then((lists) => {
-      if (!alive) return;
-      const byCode = new Map();
-      lists.flat().forEach((o) => { if (o?.couponCode && !byCode.has(o.couponCode)) byCode.set(o.couponCode, o); });
-      setCoupons([...byCode.values()]);
-    });
-    return () => { alive = false; };
-  }, [isOpen, idsKey, userId]);
   const rows = coupons.map((c) => ({
     ...c,
     saving: offerSaving(c, subtotal),
@@ -250,6 +235,38 @@ const CartDrawer = () => {
     addPendingCoupon(c);
     return true;
   };
+  /* Confetti once per applied coupon, not every time the cart is reopened. */
+  const [burst, setBurst] = useState(0);
+  const appliedKey = [...applied].sort().join(",");
+  const celebrateKey = isOpen && discount > 0 ? appliedKey : "";
+  useEffect(() => {
+    if (!appliedKey) sessionStorage.removeItem(CELEBRATED_KEY);
+  }, [appliedKey]);
+  useEffect(() => {
+    if (!celebrateKey || sessionStorage.getItem(CELEBRATED_KEY) === celebrateKey) return undefined;
+    // Let the drawer finish sliding in first.
+    const timer = setTimeout(() => {
+      sessionStorage.setItem(CELEBRATED_KEY, celebrateKey);
+      setBurst((n) => n + 1);
+    }, Math.max(0, openedAt.current + SLIDE_MS - Date.now()));
+    return () => clearTimeout(timer);
+  }, [celebrateKey]);
+
+  /* Apply the best coupon by itself once the cart qualifies, unless one is
+     already applied or the shopper removed it. */
+  const autoCode = (() => {
+    if (!active || applied.length) return "";
+    // Items in a timed sale can't be combined with coupons at checkout.
+    if (products.some((p) => Number(meta[String(p.productId)]?.activeSalePrice || 0) > 0 || meta[String(p.productId)]?.activeSaleOfferId)) return "";
+    const best = rows
+      .filter((c) => c.saving > 0 && !c.paymentMethods?.length && !(c.newUserOnly && !userId) && !isCouponDismissed(c.couponCode))
+      .sort((a, b) => b.saving - a.saving)[0];
+    return best?.couponCode || "";
+  })();
+  useEffect(() => {
+    if (autoCode) addPendingCoupon(autoCode);
+  }, [autoCode]);
+
   const applyOffer = (c) => {
     if (c.shortBy > 0) toast.error(`Add ${inr(c.shortBy)} more to use ${c.couponCode}`);
     else applyCode(c.couponCode);
@@ -317,6 +334,7 @@ const CartDrawer = () => {
 
   const checkout = () => {
     if (location.pathname === "/checkout") close();
+    else if (!user) navigate("/login?redirect=%2Fcheckout");
     else navigate("/checkout", { state: { fromCart: true } });
   };
 
@@ -341,9 +359,10 @@ const CartDrawer = () => {
         style={{
           transform: isOpen ? "translate3d(0,0,0)" : "translate3d(100%,0,0)",
           visibility: isOpen ? "visible" : "hidden",
-          transition: `transform 420ms cubic-bezier(0.32,0.72,0,1)${isOpen ? "" : ", visibility 0s linear 420ms"}`,
+          transition: `transform ${SLIDE_MS}ms cubic-bezier(0.32,0.72,0,1)${isOpen ? "" : ", visibility 0s linear ${SLIDE_MS}ms"}`,
         }}
       >
+        <ConfettiBurst burst={burst} />
         <div className="shrink-0 bg-white" style={{ paddingTop: "env(safe-area-inset-top)" }}>
           <div className="flex items-center justify-between h-12 pl-3 pr-1.5">
             <h2 className="text-[16px] font-medium">Your Cart ({totalQty} {totalQty === 1 ? "item" : "items"})</h2>

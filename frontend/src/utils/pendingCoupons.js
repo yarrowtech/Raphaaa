@@ -16,6 +16,25 @@ export const getPendingCoupons = () => {
   }
 };
 
+// Coupons the shopper removed this session, so auto-apply doesn't put them back.
+const DISMISSED_KEY = "dismissedCoupons";
+const getDismissed = () => {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(DISMISSED_KEY) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+};
+const setDismissed = (list) => {
+  try {
+    sessionStorage.setItem(DISMISSED_KEY, JSON.stringify(list));
+  } catch {
+    // ignore quota / private-mode errors
+  }
+};
+export const isCouponDismissed = (code) => getDismissed().includes(normalize(code));
+
 const persist = (list) => {
   try {
     localStorage.setItem(KEY, JSON.stringify(list));
@@ -28,6 +47,7 @@ const persist = (list) => {
 export const addPendingCoupon = (code) => {
   const c = normalize(code);
   if (!c) return getPendingCoupons();
+  setDismissed(getDismissed().filter((x) => x !== c));
   const next = [...new Set([...getPendingCoupons(), c])].slice(0, 5);
   persist(next);
   return next;
@@ -35,12 +55,16 @@ export const addPendingCoupon = (code) => {
 
 export const removePendingCoupon = (code) => {
   const c = normalize(code);
+  setDismissed([...new Set([...getDismissed(), c])]);
   const next = getPendingCoupons().filter((x) => x !== c);
   persist(next);
   return next;
 };
 
-export const clearPendingCoupons = () => persist([]);
+export const clearPendingCoupons = () => {
+  setDismissed([]);
+  persist([]);
+};
 
 export const onPendingCouponsChange = (handler) => {
   const wrapped = () => handler(getPendingCoupons());

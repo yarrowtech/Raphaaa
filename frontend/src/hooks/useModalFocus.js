@@ -8,7 +8,7 @@ export default function useModalFocus(open, onClose) {
     if (!open || !ref.current) return;
     const previous = document.activeElement;
     const modal = ref.current;
-    const focusable = () => [...modal.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select, textarea, [tabindex="0"]')].filter((el) => el.getClientRects().length);
+    const focusable = () => [...modal.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select, textarea, [tabindex="0"]')].filter((el) => el.getClientRects().length && !el.closest('[inert]'));
     const focus = () => (focusable()[0] || modal).focus();
     const onFocus = (e) => { if (!modal.contains(e.target)) focus(); };
     const onKey = (e) => {

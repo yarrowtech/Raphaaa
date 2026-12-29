@@ -1,5 +1,6 @@
 import { useEffect, lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
+import useCheckoutModal from "./hooks/useCheckoutModal";
 import UserLayout from "./components/Layout/UserLayout";
 import { CurveTransitionProvider } from "./components/Common/CurveTransition";
 const Home = lazy(() => import("./pages/Home"));
@@ -95,6 +96,24 @@ import {
 } from "./utils/attribution";
 // const AdminAboutSettings = lazy(() => import("./pages/AdminAboutSettings"));
 
+/* Routes, plus the checkout as a modal over the current page on tablet and larger. */
+const SiteRoutes = ({ children }) => {
+  const { location, isModal, close } = useCheckoutModal();
+  return (
+    <>
+      <ScrollToTop pathname={location.pathname} />
+      <Suspense fallback={null}>
+        <Routes location={location}>{children}</Routes>
+      </Suspense>
+      {isModal && (
+        <Suspense fallback={<div className="fixed inset-0 z-[1000] bg-black/55" />}>
+          <Checkout asModal onClose={close} />
+        </Suspense>
+      )}
+    </>
+  );
+};
+
 const App = () => {
   useEffect(() => {
     captureAttribution();
@@ -112,10 +131,8 @@ const App = () => {
       <BrowserRouter>
         <CurveTransitionProvider>
         <AutoLogout />
-        <ScrollToTop />
         <SiteTracker />
-        <Suspense fallback={null}>
-        <Routes>
+        <SiteRoutes>
           <Route path="/s/:code" element={<ShortLinkRedirect />} />
           <Route path="/" element={<UserLayout />}>
             <Route path="/404" element={<NotFound />} />
@@ -555,8 +572,7 @@ const App = () => {
               }
             />
           </Route>
-        </Routes>
-        </Suspense>
+        </SiteRoutes>
         </CurveTransitionProvider>
       </BrowserRouter>
     </Provider>

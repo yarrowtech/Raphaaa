@@ -1418,8 +1418,10 @@ const ProductDetails = () => {
         userId: user?._id,
       })
     )
-      .then(() => {
-        toast.success("Product added to cart!!", { duration: 2000 });
+      .unwrap()
+      .then(goToCart)
+      .catch((err) => {
+        toast.error(err?.message || "Failed to add to cart. Please try again.", { duration: 2000 });
       })
       .finally(() => {
         setIsButtonDisabled(false);
