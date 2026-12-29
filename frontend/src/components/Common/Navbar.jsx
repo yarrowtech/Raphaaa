@@ -116,7 +116,8 @@ const Navbar = () => {
 
   useEffect(() => {
     const handleScroll = () => {
-      setIsNavbarFixed(window.scrollY > 10);
+      // Only once the bar above the navbar has scrolled away.
+      setIsNavbarFixed(window.scrollY > Math.max(10, document.getElementById("theme-bar")?.offsetHeight || 0));
     };
 
     handleScroll();

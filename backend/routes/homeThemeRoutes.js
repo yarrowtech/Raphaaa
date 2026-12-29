@@ -3,13 +3,38 @@ const multer = require("multer");
 const fs = require("fs");
 const cloudinary = require("../config/cloudinary");
 const HomeTheme = require("../models/HomeTheme");
+const Offer = require("../models/offer");
 const { protect, roleCheck } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 const SECTION = "community";
 const COLORS = { textColor: "#111111", buttonColor: "#38b6f1", buttonTextColor: "#111111" }; // name: default
-const view = (theme) => ({
+const TEXTS = {
+  barTitle: "Welcome Offer",
+  barOffer: "Flat 10% OFF on your first order",
+  barCode: "WELCOME10",
+  barShipping: "Free Shipping on all orders",
+  barPayment: "100% Secure Payment",
+};
+const MAX_TEXT = 60;
+
+// Is this coupon usable today? The bar hides an offer whose code has ended.
+const isLive = async (code) => {
+  if (!code) return true;
+  const now = new Date();
+  return Boolean(await Offer.exists({
+    couponCode: { $regex: `^${code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
+    isActive: { $ne: false },
+    startDate: { $lte: now },
+    endDate: { $gte: now },
+  }));
+};
+
+const view = async (theme) => ({
   image: theme?.image || "",
+  barEnabled: theme?.barEnabled !== false,
+  ...Object.fromEntries(Object.entries(TEXTS).map(([name, fallback]) => [name, theme?.[name] ?? fallback])),
+  barCodeLive: await isLive(theme?.barCode ?? TEXTS.barCode),
   ...Object.fromEntries(Object.entries(COLORS).map(([name, fallback]) => [name, theme?.[name] || fallback])),
 });
 
@@ -30,11 +55,11 @@ const uploadImage = (req, res, next) =>
   });
 
 // @route GET /api/home-theme/community
-// @desc Look of the "Join the Raphaaa Community" section
+// @desc Look of the bar above the navbar and of "Join the Raphaaa Community"
 // @access Public
 router.get("/community", async (req, res) => {
   try {
-    res.json(view(await HomeTheme.findOne({ section: SECTION }).lean()));
+    res.json(await view(await HomeTheme.findOne({ section: SECTION }).lean()));
   } catch (err) {
     console.error("home theme read error:", err);
     res.status(500).json({ message: "Failed to load the theme" });
@@ -42,7 +67,7 @@ router.get("/community", async (req, res) => {
 });
 
 // @route PUT /api/home-theme/community
-// @desc Save it: `image` (file), `removeImage` ("true"), `textColor`, `buttonColor`, `buttonTextColor` (#rrggbb)
+// @desc Save it: `image` (file), `removeImage` ("true"), `textColor`, `buttonColor`, `buttonTextColor` (#rrggbb), `barEnabled`, bar texts
 // @access Admin
 router.put("/community", protect, roleCheck("admin", "merchantise"), uploadImage, async (req, res) => {
   try {
@@ -53,6 +78,13 @@ router.put("/community", protect, roleCheck("admin", "merchantise"), uploadImage
       if (!/^#[0-9a-f]{6}$/i.test(body[name])) return res.status(400).json({ message: "Colors must look like #111111" });
       changes[name] = body[name].toLowerCase();
     }
+    for (const name of Object.keys(TEXTS)) {
+      if (body[name] === undefined) continue;
+      const text = String(body[name]).trim();
+      if (text.length > MAX_TEXT) return res.status(400).json({ message: `Texts can have up to ${MAX_TEXT} letters` });
+      changes[name] = name === "barCode" ? text.toUpperCase() : text;
+    }
+    if (body.barEnabled !== undefined) changes.barEnabled = body.barEnabled === "true";
     if (req.file) {
       const result = await cloudinary.uploader.upload(req.file.path, { folder: "raphaaa/theme", resource_type: "image" });
       changes.image = result.secure_url;
@@ -60,7 +92,7 @@ router.put("/community", protect, roleCheck("admin", "merchantise"), uploadImage
       changes.image = "";
     }
     const theme = await HomeTheme.findOneAndUpdate({ section: SECTION }, { $set: changes }, { upsert: true, new: true, setDefaultsOnInsert: true });
-    res.json(view(theme));
+    res.json(await view(theme));
   } catch (err) {
     console.error("home theme save error:", err);
     res.status(500).json({ message: "Failed to save the theme" });

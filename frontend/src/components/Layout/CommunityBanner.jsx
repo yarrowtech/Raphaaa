@@ -1,12 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
+import useHomeTheme, { toWide } from "../../hooks/useHomeTheme";
 
 const API = import.meta.env.VITE_BACKEND_URL;
 export const DEFAULT_THEME = { image: "", textColor: "#111111", buttonColor: "#38b6f1", buttonTextColor: "#111111" };
-
-const toWide = (url) =>
-  /res\.cloudinary\.com\/.+\/upload\//.test(url) ? url.replace("/upload/", "/upload/f_auto,q_auto,c_limit,w_1920/") : url;
 
 /* How the section looks. Sizes follow the width of the section itself, so the admin preview can show the phone version too. */
 export const CommunityBannerView = ({ theme, email = "", onEmail, onSubmit, busy = false, preview = false }) => (
@@ -32,18 +30,9 @@ export const CommunityBannerView = ({ theme, email = "", onEmail, onSubmit, busy
 
 /* Newsletter sign-up on the home page. Its background and colors are set in Admin → Website Settings → Add Theme. */
 const CommunityBanner = () => {
-  const [theme, setTheme] = useState(DEFAULT_THEME);
+  const theme = useHomeTheme() || DEFAULT_THEME;
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    axios
-      .get(`${API}/api/home-theme/community`)
-      .then(({ data }) => { if (alive && data?.textColor) setTheme({ ...DEFAULT_THEME, ...data }); })
-      .catch(() => {});
-    return () => { alive = false; };
-  }, []);
 
   const subscribe = async (e) => {
     e.preventDefault();

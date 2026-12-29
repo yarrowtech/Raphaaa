@@ -3,16 +3,25 @@ import axios from "axios";
 import { toast } from "sonner";
 import { FaDesktop, FaImage, FaMobileAlt } from "react-icons/fa";
 import { CommunityBannerView, DEFAULT_THEME } from "../components/Layout/CommunityBanner";
+import { ThemeBarView } from "../components/Layout/ThemeBar";
 
 const URL_PATH = `${import.meta.env.VITE_BACKEND_URL}/api/home-theme/community`;
 const authH = () => ({ Authorization: `Bearer ${localStorage.getItem("userToken")}` });
 const MAX_SIZE = 10 * 1024 * 1024;
 const SWATCHES = ["#111111", "#ffffff", "#38b6f1", "#7a0c14", "#0b2e59", "#f5c542"];
 const COLORS = [
-  { name: "textColor", label: "Text color", hint: "Heading and the line below it" },
-  { name: "buttonColor", label: "Subscribe button color", hint: "Background of the button" },
-  { name: "buttonTextColor", label: "Subscribe button text color", hint: "“Subscribe →” on the button" },
+  { name: "textColor", label: "Text color", hint: "Top bar and community section" },
+  { name: "buttonColor", label: "Button color", hint: "Subscribe button and coupon code" },
+  { name: "buttonTextColor", label: "Button text color", hint: "Text on the button and the code" },
 ];
+const TEXTS = [
+  { name: "barTitle", label: "Title", hint: "e.g. New Year Special" },
+  { name: "barOffer", label: "Offer text", hint: "e.g. Flat 10% OFF on your first order" },
+  { name: "barCode", label: "Coupon code", hint: "e.g. WELCOME10" },
+  { name: "barShipping", label: "Right side: shipping", hint: "e.g. Free Shipping on all orders" },
+  { name: "barPayment", label: "Right side: payment", hint: "e.g. 100% Secure Payment" },
+];
+const barOf = (theme) => ({ barEnabled: theme.barEnabled, ...Object.fromEntries(TEXTS.map(({ name }) => [name, theme[name]])) });
 const colorsOf = (theme) => Object.fromEntries(COLORS.map(({ name }) => [name, theme[name] || DEFAULT_THEME[name]]));
 const isColor = (value) => /^#[0-9a-f]{6}$/i.test(value);
 const card = "rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5";
@@ -32,13 +41,15 @@ const ColorField = ({ label, hint, value, fallback, onChange }) => (
   </div>
 );
 
-/* Admin → Website Settings → Add Theme: the look of "Join the Raphaaa Community" on the home page. */
+/* Admin → Website Settings → Add Theme: the bar above the navbar and "Join the Raphaaa Community" on the home page. */
 export default function AdminTheme() {
   const [saved, setSaved] = useState(null); // null while loading
   const [failed, setFailed] = useState(false);
   const [image, setImage] = useState(""); // what the preview shows
   const [file, setFile] = useState(null);
   const [colors, setColors] = useState(colorsOf(DEFAULT_THEME));
+  const [bar, setBar] = useState({});
+  const [codeLive, setCodeLive] = useState(true);
   const [phone, setPhone] = useState(false);
   const [saving, setSaving] = useState(false);
   const fileRef = useRef(null);
@@ -47,12 +58,26 @@ export default function AdminTheme() {
     setSaved(theme);
     setImage(theme.image);
     setColors(colorsOf(theme));
+    setBar(barOf(theme));
     setFile(null);
   };
 
   useEffect(() => {
     axios.get(URL_PATH).then(({ data }) => show(data)).catch(() => setFailed(true));
   }, []);
+  // Is the typed coupon code usable today?
+  const code = (bar.barCode || "").trim();
+  useEffect(() => {
+    if (!code) { setCodeLive(true); return; }
+    let alive = true;
+    const timer = setTimeout(() => {
+      axios
+        .post(`${import.meta.env.VITE_BACKEND_URL}/api/offers/validate`, { code })
+        .then(({ data }) => { if (alive) setCodeLive(Boolean(data.valid)); })
+        .catch((err) => { if (alive && err.response?.status === 404) setCodeLive(false); });
+    }, 400);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [code]);
   // Free the picture chosen from the computer once it is no longer shown.
   useEffect(() => () => { if (image.startsWith("blob:")) URL.revokeObjectURL(image); }, [image]);
 
@@ -68,18 +93,19 @@ export default function AdminTheme() {
   const removeImage = () => { setFile(null); setImage(""); };
 
   const validColors = COLORS.every(({ name }) => isColor(colors[name]));
-  const changed = saved && (image !== saved.image || COLORS.some(({ name }) => colors[name].toLowerCase() !== colorsOf(saved)[name]));
+  const changed = saved && (image !== saved.image || JSON.stringify(bar) !== JSON.stringify(barOf(saved)) || COLORS.some(({ name }) => colors[name].toLowerCase() !== colorsOf(saved)[name]));
 
   const save = async () => {
     setSaving(true);
     try {
       const body = new FormData();
       COLORS.forEach(({ name }) => body.append(name, colors[name]));
+      Object.entries(bar).forEach(([name, value]) => body.append(name, value));
       if (file) body.append("image", file);
       else if (!image) body.append("removeImage", "true");
       const { data } = await axios.put(URL_PATH, body, { headers: authH() });
       show(data);
-      toast.success("Theme saved. It is live on the home page.");
+      toast.success("Theme saved. It is live on the website.");
     } catch (err) {
       toast.error(err.response?.data?.message || "Theme could not be saved");
     } finally {
@@ -90,11 +116,13 @@ export default function AdminTheme() {
   if (failed) return <p role="alert" className="p-8 text-center text-sm text-gray-600">The theme could not be loaded. Please refresh the page.</p>;
   if (!saved) return <p role="status" className="p-8 text-center text-sm text-gray-500">Loading…</p>;
 
+  const preview = { image, ...bar, barCode: code.toUpperCase(), barCodeLive: codeLive, ...Object.fromEntries(COLORS.map(({ name }) => [name, isColor(colors[name]) ? colors[name] : colorsOf(saved)[name]])) };
+
   return (
     <div className="mx-auto max-w-5xl space-y-5 px-4 py-8">
       <div>
         <h1 className="text-xl font-extrabold text-gray-800">Add Theme</h1>
-        <p className="mt-1 text-xs text-gray-500">Background and colors of the “Join the Raphaaa Community” section on the home page</p>
+        <p className="mt-1 text-xs text-gray-500">The bar above the navbar and the “Join the Raphaaa Community” section share the same background and colors</p>
       </div>
 
       <section className={card}>
@@ -110,9 +138,32 @@ export default function AdminTheme() {
         </div>
         <div className="overflow-x-auto">
           <div className={phone ? "mx-auto w-[360px] max-w-full" : "min-w-[720px]"}>
-            <CommunityBannerView preview theme={{ image, ...Object.fromEntries(COLORS.map(({ name }) => [name, isColor(colors[name]) ? colors[name] : colorsOf(saved)[name]])) }} />
+            <p className="mb-1.5 text-xs font-semibold text-gray-500">Bar above the navbar{!bar.barEnabled && " (hidden)"}</p>
+            {bar.barEnabled && <ThemeBarView preview theme={preview} />}
+            <p className="mb-1.5 mt-4 text-xs font-semibold text-gray-500">Community section</p>
+            <CommunityBannerView preview theme={preview} />
           </div>
         </div>
+      </section>
+
+      <section className={card}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-extrabold text-gray-800">Top bar text</h2>
+            <p className="mt-1 text-xs text-gray-500">Leave a box empty to hide that part. Phones show only the offer and the code.</p>
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-gray-700">
+            <input type="checkbox" checked={Boolean(bar.barEnabled)} onChange={(e) => setBar((b) => ({ ...b, barEnabled: e.target.checked }))} className="h-4 w-4 accent-sky-600" /> Show the top bar
+          </label>
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {TEXTS.map(({ name, label, hint }) => (
+            <label key={name} className="block text-[13px] font-bold text-gray-800">{label}
+              <input type="text" value={bar[name]} maxLength={60} placeholder={hint} onChange={(e) => setBar((b) => ({ ...b, [name]: e.target.value }))} className={`mt-1.5 h-10 w-full rounded-lg border border-gray-300 px-3 text-sm font-normal outline-none placeholder:text-gray-400 focus:border-sky-500 ${name === "barCode" ? "uppercase placeholder:normal-case" : ""}`} />
+            </label>
+          ))}
+        </div>
+        {!codeLive && <p role="alert" className="mt-3 text-xs font-semibold text-red-600">The code {code.toUpperCase()} is not active, so the offer text and the code are hidden from customers. Create or activate it under Coupons first.</p>}
       </section>
 
       <div className="grid items-start gap-5 lg:grid-cols-2">

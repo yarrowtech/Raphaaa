@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 
-// How a home page section looks. One document per section.
+// The site theme: the bar above the navbar and "Join the Raphaaa Community" share it.
 const homeThemeSchema = new mongoose.Schema(
   {
     section: { type: String, required: true, unique: true },
@@ -8,6 +8,13 @@ const homeThemeSchema = new mongoose.Schema(
     textColor: { type: String, default: "#111111" },
     buttonColor: { type: String, default: "#38b6f1" },
     buttonTextColor: { type: String, default: "#111111" },
+    // Bar above the navbar. Defaults are in homeThemeRoutes.js.
+    barEnabled: { type: Boolean, default: true },
+    barTitle: String,
+    barOffer: String,
+    barCode: String,
+    barShipping: String,
+    barPayment: String,
   },
   { timestamps: true }
 );
