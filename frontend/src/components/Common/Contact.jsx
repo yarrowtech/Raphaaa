@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { toast } from "sonner";
 import { gsap } from "gsap";
+import { cachedGet } from "../../utils/httpCache";
 
 const Contact = () => {
   const [formData, setFormData] = useState({
@@ -62,10 +63,8 @@ const Contact = () => {
   useEffect(() => {
     const fetchContactInfo = async () => {
       try {
-        const res = await axios.get(
-          `${import.meta.env.VITE_BACKEND_URL}/api/settings/contact`
-        );
-        setContactInfo(res.data);
+        const data = await cachedGet("contact-settings", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/settings/contact`), 5 * 60_000);
+        setContactInfo(data);
       } catch (err) {
         console.error("Failed to load contact settings", err);
       }

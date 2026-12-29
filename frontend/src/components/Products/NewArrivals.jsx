@@ -3,6 +3,7 @@ import { MdKeyboardArrowLeft, MdKeyboardArrowRight } from "react-icons/md";
 import { HiSparkles } from "react-icons/hi2";
 import { Link } from "react-router-dom";
 import axios from "axios";
+import { cachedGet } from "../../utils/httpCache";
 import useSmartLoader from "../../hooks/useSmartLoader";
 
 const NewArrivals = () => {
@@ -78,9 +79,8 @@ const NewArrivals = () => {
   const [collabActive, setCollabActive] = useState(false);
 
   useEffect(() => {
-    axios
-      .get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`)
-      .then((res) => setCollabActive(res.data.isActive))
+    cachedGet("collabs:active", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`), 2 * 60 * 1000)
+      .then((data) => setCollabActive(data.isActive))
       .catch(() => setCollabActive(false));
   }, []);
 

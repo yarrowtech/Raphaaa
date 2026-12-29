@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
+import { cachedGet } from "../utils/httpCache";
 import { Helmet } from "react-helmet-async";
 import FitFinder from "../components/Products/FitFinder";
 import HomeBanner from "../components/Layout/HomeBanner";
@@ -48,9 +49,8 @@ const Home = () => {
 
   /* ── Collab gate (existing site behaviour) ── */
   useEffect(() => {
-    axios
-      .get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`)
-      .then((res) => setCollabActive(res.data.isActive))
+    cachedGet("collabs:active", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`), 2 * 60 * 1000)
+      .then((data) => setCollabActive(data.isActive))
       .catch(() => setCollabActive(false));
   }, []);
 

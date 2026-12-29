@@ -5,11 +5,11 @@ import { registerUser, googleLoginSuccess } from "../redux/slices/authSlice";
 import { useDispatch, useSelector } from "react-redux";
 import { mergecart } from "../redux/slices/cartSlice";
 import { toast } from "sonner";
-import { GoogleLogin } from "@react-oauth/google";
+import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import axios from "axios";
 import { FaEye, FaEyeSlash } from "react-icons/fa"; // 👁️ icons added
 
-const Register = () => {
+const RegisterPage = () => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -347,5 +347,13 @@ const Register = () => {
     </>
   );
 };
+
+// The Google Identity script is only loaded once Register actually mounts,
+// instead of sitewide on every page (see main.jsx).
+const Register = () => (
+  <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
+    <RegisterPage />
+  </GoogleOAuthProvider>
+);
 
 export default Register;

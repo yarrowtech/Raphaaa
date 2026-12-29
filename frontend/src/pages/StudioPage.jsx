@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, Fragment } from "react";
+import { useEffect, useLayoutEffect, useRef, Fragment } from "react";
 import { Link } from "react-router-dom";
 import { useCurveTransition } from "../components/Common/CurveTransition";
 import { HiOutlinePhotograph } from "react-icons/hi";
@@ -17,6 +17,16 @@ import howItWorksFlower from "../../../Reference/Work of art/image-from-rawpixel
 import "./StudioPage.css";
 
 gsap.registerPlugin(ScrollTrigger);
+
+// Loaded here instead of sitewide in index.html — this is the only page that uses it.
+const loadHomemadeAppleFont = () => {
+  if (document.getElementById("font-homemade-apple")) return;
+  const link = document.createElement("link");
+  link.id = "font-homemade-apple";
+  link.rel = "stylesheet";
+  link.href = "https://fonts.googleapis.com/css2?family=Homemade+Apple&display=swap";
+  document.head.appendChild(link);
+};
 
 const Letters = ({ text }) =>
   text.split("").map((char, index) => (
@@ -60,6 +70,10 @@ const StudioPage = () => {
   const galleryRef = useRef(null);
   const introRef = useRef(null);
   const processRef = useRef(null);
+
+  useEffect(() => {
+    loadHomemadeAppleFont();
+  }, []);
 
   useLayoutEffect(() => {
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

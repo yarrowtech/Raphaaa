@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import ReelViewer from "./ReelViewer";
+import { cachedGet } from "../../utils/httpCache";
 
 const API = import.meta.env.VITE_BACKEND_URL;
 const heading = "text-xl font-extrabold tracking-tight text-[#111111] sm:text-2xl";
@@ -25,9 +26,8 @@ const Reels = () => {
       .get(`${API}/api/instagram/reels`)
       .then(({ data }) => { if (alive) setReels(Array.isArray(data) ? data.slice(0, 4) : []); })
       .catch(() => { if (alive) setReels([]); });
-    axios
-      .get(`${API}/api/settings/contact`)
-      .then(({ data }) => { if (alive && data?.showInstagram && /^https:\/\//.test(data.instagramUrl || "")) setInstagram(data.instagramUrl); })
+    cachedGet("contact-settings", () => axios.get(`${API}/api/settings/contact`), 5 * 60_000)
+      .then((data) => { if (alive && data?.showInstagram && /^https:\/\//.test(data.instagramUrl || "")) setInstagram(data.instagramUrl); })
       .catch(() => {});
     return () => { alive = false; };
   }, []);

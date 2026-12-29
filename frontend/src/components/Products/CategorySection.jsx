@@ -6,6 +6,7 @@ import casual  from "../../assets/casual.webp";
 import classic from "../../assets/classic.webp";
 import jeans   from "../../assets/jeans.png";
 import axios from "axios";
+import { cachedGet } from "../../utils/httpCache";
 
 const CATEGORIES = [
   {
@@ -95,8 +96,8 @@ const CategorySection = () => {
   const visibleCategories = showAll ? CATEGORIES : CATEGORIES.slice(0, INITIAL_VISIBLE);
 
   useEffect(() => {
-    axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`)
-      .then(r => setCollabActive(r.data.isActive))
+    cachedGet("collabs:active", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`), 2 * 60 * 1000)
+      .then(data => setCollabActive(data.isActive))
       .catch(() => setCollabActive(false))
       .finally(() => setTimeout(() => setReady(true), 280));
   }, []);

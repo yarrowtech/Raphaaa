@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
+import { cachedGet } from "../../utils/httpCache";
 
 const STORAGE_KEY = "exitIntentFirstOrderCouponSeen";
 
@@ -11,9 +12,8 @@ const ExitIntentPopup = () => {
 
   // Fetch config from admin settings
   useEffect(() => {
-    axios
-      .get(`${import.meta.env.VITE_BACKEND_URL}/api/settings/contact`)
-      .then(({ data }) => {
+    cachedGet("contact-settings", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/settings/contact`), 5 * 60_000)
+      .then((data) => {
         if (data?.exitIntentEnabled === false) return; // admin disabled it
         if (data?.exitIntentCoupon) setCouponCode(data.exitIntentCoupon);
         if (data?.exitIntentDiscount) setDiscount(data.exitIntentDiscount);

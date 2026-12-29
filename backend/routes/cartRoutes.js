@@ -586,7 +586,8 @@ router.get("/", async(req, res) => {
             const timedOffers = await getTimedOffersForDisplay();
             res.json(await normalizeCartProducts(cart, timedOffers));
         } else {
-            res.status(404).json({ message: "cart not found" });
+            // No cart yet is the normal state for a brand-new guest/user — not an error.
+            res.status(200).json({ products: [], totalPrice: 0 });
         }
     } catch (error) {
         console.error(error);

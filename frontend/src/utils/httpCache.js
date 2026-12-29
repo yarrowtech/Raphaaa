@@ -37,14 +37,29 @@ const writeCacheEntry = (key, value, ttlMs) => {
   }
 };
 
+// In-flight requests keyed by cache key, so concurrent callers (e.g. several
+// components mounting at once on a cold cache) share one network request
+// instead of each firing their own.
+const pendingRequests = new Map();
+
 export const cachedGet = async (key, fetcher, ttlMs = 60_000) => {
   const cachedValue = readCacheEntry(key);
   if (cachedValue !== null) return cachedValue;
 
-  const response = await fetcher();
-  const value = response?.data ?? response;
+  if (pendingRequests.has(key)) return pendingRequests.get(key);
 
-  writeCacheEntry(key, value, ttlMs);
-  return value;
+  const promise = (async () => {
+    try {
+      const response = await fetcher();
+      const value = response?.data ?? response;
+      writeCacheEntry(key, value, ttlMs);
+      return value;
+    } finally {
+      pendingRequests.delete(key);
+    }
+  })();
+
+  pendingRequests.set(key, promise);
+  return promise;
 };
 

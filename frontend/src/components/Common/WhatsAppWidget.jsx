@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import axios from "axios";
 import { FaWhatsapp } from "react-icons/fa";
 import { HiX } from "react-icons/hi";
+import { cachedGet } from "../../utils/httpCache";
 
 const DEFAULT_MESSAGE = "Hi! I need help with my order on Raphaaa.";
 
@@ -10,9 +11,8 @@ const WhatsAppWidget = () => {
   const [number, setNumber] = useState("");
 
   useEffect(() => {
-    axios
-      .get(`${import.meta.env.VITE_BACKEND_URL}/api/settings/contact`)
-      .then(({ data }) => {
+    cachedGet("contact-settings", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/settings/contact`), 5 * 60_000)
+      .then((data) => {
         if (data?.whatsappNumber) setNumber(String(data.whatsappNumber).replace(/\D/g, ""));
       })
       .catch(() => {});

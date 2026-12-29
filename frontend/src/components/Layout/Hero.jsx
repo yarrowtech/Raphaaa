@@ -6,6 +6,7 @@ import "swiper/css";
 import "swiper/css/pagination";
 import "swiper/css/navigation";
 import axios from "axios";
+import { cachedGet } from "../../utils/httpCache";
 
 import heroImg   from "../../assets/heroimg.webp";
 import heroImg2  from "../../assets/hero_img.webp";
@@ -124,8 +125,8 @@ const Hero = () => {
   const [offerSlides, setOfferSlides] = useState([]);
 
   useEffect(() => {
-    axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`)
-      .then((r) => setCollabActive(r.data.isActive))
+    cachedGet("collabs:active", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`), 2 * 60 * 1000)
+      .then((data) => setCollabActive(data.isActive))
       .catch(() => {});
 
     // Fetch admin-managed slides from the new multi-slide API

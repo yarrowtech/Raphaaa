@@ -3,6 +3,7 @@ import { RiCustomerServiceFill } from "react-icons/ri";
 import axios from "axios";
 import useSmartLoader from "../../hooks/useSmartLoader";
 import { getActiveSocialLinks } from "../../utils/socialLinks";
+import { cachedGet } from "../../utils/httpCache";
 
 const Topbar = () => {
   // const [loading, setLoading] = useState(true);
@@ -13,10 +14,9 @@ const Topbar = () => {
   //   return () => clearTimeout(timer);
   // }, []);
 
-  const { loading, data: contactInfo } = useSmartLoader(async () => {
-    const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/settings/contact`);
-    return res.data;
-  })
+  const { loading, data: contactInfo } = useSmartLoader(() =>
+    cachedGet("contact-settings", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/settings/contact`), 5 * 60_000)
+  )
   const socialLinks = getActiveSocialLinks(contactInfo);
 
   // useEffect(() => {

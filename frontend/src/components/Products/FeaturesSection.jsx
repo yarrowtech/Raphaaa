@@ -2,14 +2,14 @@ import React, { useEffect, useState } from "react";
 import { HiOutlineCreditCard, HiShoppingBag } from "react-icons/hi";
 import { HiArrowPathRoundedSquare } from "react-icons/hi2";
 import axios from "axios";
+import { cachedGet } from "../../utils/httpCache";
 
 const FeaturesSection = () => {
   const [collabActive, setCollabActive] = useState(false);
   
     useEffect(() => {
-      axios
-        .get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`)
-        .then((res) => setCollabActive(res.data.isActive))
+      cachedGet("collabs:active", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`), 2 * 60 * 1000)
+        .then((data) => setCollabActive(data.isActive))
         .catch(() => setCollabActive(false));
     }, []);
   

@@ -5,7 +5,7 @@ import { googleLoginSuccess } from "../redux/slices/authSlice";
 import { useDispatch, useSelector } from "react-redux";
 import { mergecart } from "../redux/slices/cartSlice";
 import { toast } from "sonner";
-import { GoogleLogin } from "@react-oauth/google";
+import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import axios from "axios";
 import { FaWhatsapp } from "react-icons/fa";
 import OtpInput from "../components/Common/OtpInput";
@@ -38,7 +38,7 @@ const saveOtpFlow = (f) => {
 const CONSENT_KEY = "loginConsent";
 
 /* Login, shown over the page the visitor was on (see App.jsx). */
-const Login = ({ page, onClose }) => {
+const LoginModal = ({ page, onClose }) => {
   const [otpMobileTouched, setOtpMobileTouched] = useState(false);
   // Ticked unless this visitor unticked it before.
   const [agreed, setAgreed] = useState(() => {
@@ -372,5 +372,13 @@ const Login = ({ page, onClose }) => {
     </div>
   );
 };
+
+// The Google Identity script is only loaded once Login actually mounts,
+// instead of sitewide on every page (see main.jsx).
+const Login = (props) => (
+  <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
+    <LoginModal {...props} />
+  </GoogleOAuthProvider>
+);
 
 export default Login;

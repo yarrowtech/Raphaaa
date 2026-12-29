@@ -6,6 +6,7 @@ import product1 from "../../assets/product1.webp";
 import product2 from "../../assets/product2.webp";
 import useSmartLoader from "../../hooks/useSmartLoader";
 import axios from "axios";
+import { cachedGet } from "../../utils/httpCache";
 
 /* ── individual card ─────────────────────────────────────────────── */
 const GenderCard = ({ image, alt, badge, badgeDot, title, sub, href, size = "large" }) => (
@@ -92,8 +93,8 @@ const GenderCollectionSection = () => {
   const [collabActive, setCollabActive] = useState(false);
 
   useEffect(() => {
-    axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`)
-      .then(r => setCollabActive(r.data.isActive))
+    cachedGet("collabs:active", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`), 2 * 60 * 1000)
+      .then(data => setCollabActive(data.isActive))
       .catch(() => setCollabActive(false));
   }, []);
 

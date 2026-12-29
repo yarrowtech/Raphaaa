@@ -148,7 +148,7 @@ const CollectionPage = () => {
   }, [activeOffer, selectedPct, products]);
 
   useEffect(() => {
-    axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`).catch(() => {});
+    cachedGet("collabs:active", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`), 2 * 60 * 1000).catch(() => {});
   }, []);
 
   useEffect(() => {

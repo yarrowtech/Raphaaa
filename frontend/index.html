@@ -65,30 +65,13 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- All actively-used families combined into a single request (was 6 separate stylesheet requests). -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Space+Grotesk:wght@500;600;700&family=Instrument+Serif:ital@0;1&display=swap"
       rel="stylesheet"
     />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap"
-      rel="stylesheet"
-    />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@600;700&family=Yatra+One&display=swap"
-      rel="stylesheet"
-    />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap"
-      rel="stylesheet"
-    />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Homemade+Apple&display=swap"
-      rel="stylesheet"
-    />
+    <!-- Homemade Apple is only used on /studio — loaded on demand from StudioPage.jsx instead of here. -->
+    <!-- Hind Siliguri and Yatra One were loaded sitewide but used nowhere in the app — removed. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- ✅ Keywords — helps Bing/Yahoo; Google ignores but harmless -->
     <meta
@@ -273,22 +256,30 @@
       }
     </script>
 
-    <!-- Microsoft Clarity analytics (heatmaps and session recordings) -->
+    <!-- Microsoft Clarity analytics (heatmaps and session recordings).
+         The queue stub is set up immediately so any clarity(...) calls made
+         before load still queue; the actual tag script is deferred until
+         after window load so it doesn't compete with critical page
+         resources (fonts/JS bundles) during initial render. -->
     <script type="text/javascript">
-      (function (c, l, a, r, i, t, y) {
+      (function (c, l, a, r, i) {
         c[a] =
           c[a] ||
           function () {
             (c[a].q = c[a].q || []).push(arguments);
           };
-        t = l.createElement(r);
-        t.async = 1;
-        t.src = "https://www.clarity.ms/tag/" + i;
-        y = l.getElementsByTagName(r)[0];
-        y.parentNode.insertBefore(t, y);
+        var load = function () {
+          var t = l.createElement(r);
+          t.async = 1;
+          t.src = "https://www.clarity.ms/tag/" + i;
+          var y = l.getElementsByTagName(r)[0];
+          y.parentNode.insertBefore(t, y);
+        };
+        if (document.readyState === "complete") load();
+        else window.addEventListener("load", load);
       })(window, document, "clarity", "script", "zqvbwzkp3r");
     </script>
-    <!-- Website tracking -->
+    <!-- Website tracking — same deferred-load approach as above. -->
     <script>
       window.AisensyConfig = { baseUrl: "https://backend.aisensy.com" };
       !(function (a, i, s, e) {
@@ -301,11 +292,15 @@
             this.q.push(["track"].concat([].slice.call(arguments)));
           },
         };
-        var d = i.createElement(s);
-        d.async = 1;
-        d.src = e;
-        var f = i.getElementsByTagName(s)[0];
-        f.parentNode.insertBefore(d, f);
+        var load = function () {
+          var d = i.createElement(s);
+          d.async = 1;
+          d.src = e;
+          var f = i.getElementsByTagName(s)[0];
+          f.parentNode.insertBefore(d, f);
+        };
+        if (document.readyState === "complete") load();
+        else a.addEventListener("load", load);
       })(
         window,
         document,

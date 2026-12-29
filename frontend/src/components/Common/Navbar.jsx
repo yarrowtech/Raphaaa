@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import Logo from "../../assets/logo1.png";
 import useAvailableGenders from "../../hooks/useAvailableGenders";
 import useCartDrawer from "../../hooks/useCartDrawer";
+import { cachedGet } from "../../utils/httpCache";
 
 // Desktop header action: an icon with its name below.
 const ActionLabel = ({ children }) => <span className="text-[11px] font-semibold leading-none text-[#111111] whitespace-nowrap">{children}</span>;
@@ -127,8 +128,8 @@ const Navbar = () => {
 
 
   useEffect(() => {
-    axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`)
-      .then(res => setCollabActive(res.data.isActive))
+    cachedGet("collabs:active", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/collabs/active`), 2 * 60 * 1000)
+      .then(data => setCollabActive(data.isActive))
       .catch(() => setCollabActive(false));
   }, []);
 
@@ -144,10 +145,9 @@ const Navbar = () => {
   }, [user, wishlistDrawerOpen]);
 
 
-  const { data: contactInfo } = useSmartLoader(async () => {
-    const res = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/settings/contact`);
-    return res.data;
-  });
+  const { data: contactInfo } = useSmartLoader(() =>
+    cachedGet("contact-settings", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/settings/contact`), 5 * 60_000)
+  );
 
   useEffect(() => {
     const handleClickOutside = (e) => {
