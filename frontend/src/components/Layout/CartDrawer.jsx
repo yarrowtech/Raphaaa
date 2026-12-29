@@ -66,7 +66,7 @@ const TagIcon = () => (
   </span>
 );
 
-const CouponRow = ({ coupon, applied, onToggle }) => (
+const CouponRow = ({ coupon, onApply }) => (
   <div className="flex items-center gap-3 p-2.5">
     <TagIcon />
     <div className="flex-1 min-w-0">
@@ -74,7 +74,9 @@ const CouponRow = ({ coupon, applied, onToggle }) => (
       <p className="text-[11.5px] font-semibold text-emerald-600 truncate" title={coupon.title}>
         {coupon.title || `Use coupon ${coupon.couponCode}`}
       </p>
-      {(coupon.minCartSubtotal > 0 || coupon.newUserOnly) && (
+      {coupon.shortBy > 0 ? (
+        <p className="text-[11px] font-semibold text-amber-700">Add {inr(coupon.shortBy)} more to use this coupon</p>
+      ) : (coupon.minCartSubtotal > 0 || coupon.newUserOnly) && (
         <p className="text-[11px] text-gray-500 truncate">
           {[coupon.minCartSubtotal > 0 && `On orders above ${inr(coupon.minCartSubtotal)}`, coupon.newUserOnly && "First order only"].filter(Boolean).join(" · ")}
         </p>
@@ -82,11 +84,29 @@ const CouponRow = ({ coupon, applied, onToggle }) => (
     </div>
     <button
       type="button"
-      onClick={onToggle}
-      aria-label={`${applied ? "Remove" : "Apply"} coupon ${coupon.couponCode}`}
-      className={`shrink-0 h-[34px] px-4 rounded-lg text-[13px] font-bold transition-colors ${applied ? "bg-emerald-50 text-emerald-700 border border-emerald-300" : "bg-[#38B6F1] text-black hover:bg-[#25a8e6]"}`}
+      onClick={onApply}
+      aria-label={`Apply coupon ${coupon.couponCode}`}
+      className={`shrink-0 h-[34px] px-4 rounded-lg text-[13px] font-bold transition-colors bg-[#38B6F1] text-black hover:bg-[#25a8e6] ${coupon.shortBy > 0 ? "opacity-50" : ""}`}
     >
-      {applied ? "Remove" : "Apply"}
+      Apply
+    </button>
+  </div>
+);
+
+const AppliedCoupon = ({ code, saved, shortBy, onRemove }) => (
+  <div className="flex items-center gap-2 h-9 pl-2.5 pr-1 rounded-lg bg-[#F3F4F8]">
+    <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" className="shrink-0">
+      <path fill="#14B8A0" d="M12 0l3 2.6 3.9-.6 1.1 3.8 3.6 1.7-1.1 3.8 1.5 3.7-3.4 2-.8 3.9-4 .1L13 24l-3.2-2.3-3.9.9-1.4-3.700L.7 17.500l.8-3.900L0 10l3.2-2.300L3.7 3.700l4 .1z" />
+      <path d="M8 16l8-8M8.5 8.500h.01M15.5 15.500h.01" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
+    </svg>
+    <p className="min-w-0 truncate text-[13.5px]"><span className="font-semibold">{code}</span> applied</p>
+    {saved > 0 ? (
+      <span className="shrink-0 rounded bg-[#D5EFE8] px-2 py-0.5 text-[11px] font-bold text-[#0F9F8A]">Saved {inr(saved)}</span>
+    ) : shortBy > 0 ? (
+      <span className="min-w-0 truncate text-[11px] font-semibold text-amber-700">Add {inr(shortBy)} more</span>
+    ) : null}
+    <button type="button" onClick={onRemove} aria-label={`Remove coupon ${code}`} className="ml-auto shrink-0 w-8 h-8 flex items-center justify-center rounded-md hover:bg-gray-200">
+      <Icon size={15} width={2.6}><path d="M5 5l14 14M19 5L5 19" /></Icon>
     </button>
   </div>
 );
@@ -180,13 +200,47 @@ const CartDrawer = () => {
     });
     return () => { alive = false; };
   }, [isOpen, idsKey, userId]);
-  const rows = coupons.map((c) => ({ ...c, saving: offerSaving(c, subtotal) }));
+  const rows = coupons.map((c) => ({
+    ...c,
+    saving: offerSaving(c, subtotal),
+    shortBy: Math.max(0, Number(c.minCartSubtotal || 0) - subtotal),
+  }));
   const featured = rows.reduce((best, c) => (!best || c.saving > best.saving ? c : best), null);
-  // Once the top coupon is applied, don't repeat it in the list below.
-  const listed = rows.filter((c) => !(c === featured && applied.includes(c.couponCode)));
+  // Applied coupons get their own row, so don't repeat them in the list below.
+  const listed = rows.filter((c) => !applied.includes(c.couponCode));
   const otherCodes = applied.filter((c) => !rows.some((r) => r.couponCode === c));
-  const couponSaving = rows.filter((c) => applied.includes(c.couponCode)).reduce((m, c) => Math.max(m, c.saving), 0);
-  const total = Math.max(0, subtotal - couponSaving);
+  const estimatedSaving = rows.filter((c) => applied.includes(c.couponCode)).reduce((m, c) => Math.max(m, c.saving), 0);
+
+  /* Logged-in shoppers get the exact checkout price; guests (or while it loads) get an estimate. */
+  const [quoted, setQuoted] = useState(null);
+  const quoteKey = userId && products.length
+    ? JSON.stringify([userId, products.map((p) => [p.productId, p.sku, p.size, p.color, p.quantity]), applied])
+    : "";
+  useEffect(() => {
+    if (!isOpen || !quoteKey || !localStorage.getItem("userToken")) return undefined;
+    let alive = true;
+    const timer = setTimeout(() => {
+      axios
+        .post(
+          `${API}/api/checkout/quote`,
+          {
+            checkoutItems: products.map(({ productId, name, image, price, quantity, size, color, sku }) => ({ productId, name, image, price, quantity, size, color, sku })),
+            paymentMethod: "Razorpay",
+            couponCodes: applied,
+          },
+          { headers: authHeaders() }
+        )
+        .then(({ data }) => alive && data?.quote && setQuoted({ key: quoteKey, quote: data.quote }))
+        .catch(() => {});
+    }, 200);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [isOpen, quoteKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const quote = quoted?.key === quoteKey ? quoted.quote : null;
+  const itemsTotal = quote ? Number(quote.subtotal) : subtotal;
+  const discount = quote ? Number(quote.itemDiscountTotal || 0) + Number(quote.cartDiscount || 0) : estimatedSaving;
+  const shipping = quote ? Math.max(0, Number(quote.shipping || 0) - Number(quote.shippingDiscount || 0)) : shippingFee;
+  const total = Math.max(0, itemsTotal - discount);
+  const discountPercent = itemsTotal > 0 ? Math.round((discount / itemsTotal) * 100) : 0;
 
   const applyCode = (c) => {
     if (applied.length >= MAX_COUPONS) {
@@ -196,7 +250,10 @@ const CartDrawer = () => {
     addPendingCoupon(c);
     return true;
   };
-  const toggleCoupon = (c) => (applied.includes(c) ? removePendingCoupon(c) : applyCode(c));
+  const applyOffer = (c) => {
+    if (c.shortBy > 0) toast.error(`Add ${inr(c.shortBy)} more to use ${c.couponCode}`);
+    else applyCode(c.couponCode);
+  };
   const submitCode = async (e) => {
     e.preventDefault();
     const c = code.trim().toUpperCase();
@@ -207,6 +264,7 @@ const CartDrawer = () => {
     try {
       const { data } = await axios.post(`${API}/api/offers/validate`, { code: c }, { headers: authHeaders() });
       if (!data?.valid) setCodeError(data?.message || "No coupon found for this code");
+      else if (Number(data.minCartSubtotal || 0) > subtotal) setCodeError(`Add ${inr(data.minCartSubtotal - subtotal)} more to use this coupon`);
       else if (applyCode(c)) setCode("");
     } catch (err) {
       setCodeError(err?.response?.status === 404 ? "No coupon found for this code" : "Could not check that coupon. Please try again.");
@@ -333,7 +391,7 @@ const CartDrawer = () => {
                   <div className="mt-1 flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       {p.color && <p className="text-[12px] leading-5 text-gray-500 truncate">{displayColorName(p.color)}</p>}
-                      {offPercent > 0 && <p className="text-[12px] font-bold text-emerald-600">{offPercent}% OFF</p>}
+                      {offPercent > 0 && <p className="text-[15px] font-extrabold text-emerald-600">{offPercent}% OFF</p>}
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="text-[14px] leading-5 font-medium">{inr(price * p.quantity)}</p>
@@ -381,7 +439,24 @@ const CartDrawer = () => {
 
           {products.length > 0 && (
             <div className={`${card} overflow-hidden`}>
-              {featured && <CouponRow coupon={featured} applied={applied.includes(featured.couponCode)} onToggle={() => toggleCoupon(featured.couponCode)} />}
+              {applied.length > 0 ? (
+                <div className="p-2.5 space-y-2">
+                  {applied.map((c) => {
+                    const row = rows.find((x) => x.couponCode === c);
+                    return (
+                      <AppliedCoupon
+                        key={c}
+                        code={c}
+                        saved={applied.length === 1 ? discount : row?.saving}
+                        shortBy={row?.shortBy}
+                        onRemove={() => removePendingCoupon(c)}
+                      />
+                    );
+                  })}
+                </div>
+              ) : (
+              <>
+              {featured && <CouponRow coupon={featured} onApply={() => applyOffer(featured)} />}
               <button type="button" onClick={() => setCodeOpen((v) => !v)} aria-expanded={codeOpen} className="flex items-center gap-1.5 px-2.5 py-2.5 text-[12.5px] font-bold">
                 Enter coupon code <ChevronDown size={13} className={`transition-transform duration-200 ${codeOpen ? "rotate-180" : ""}`} />
               </button>
@@ -402,12 +477,7 @@ const CartDrawer = () => {
                   {codeError && <p role="alert" className="mt-1.5 text-[12px] text-red-600">{codeError}</p>}
                 </form>
               )}
-              {otherCodes.length > 0 && (
-                <div className="px-2.5 pb-3 flex flex-wrap gap-2">
-                  {otherCodes.map((c) => (
-                    <button key={c} type="button" onClick={() => removePendingCoupon(c)} aria-label={`Remove coupon ${c}`} className="h-7 px-2.5 rounded-full border border-emerald-300 bg-emerald-50 text-[12px] font-bold text-emerald-700">{c} ×</button>
-                  ))}
-                </div>
+              </>
               )}
               {listed.length > 0 && (
                 <>
@@ -425,7 +495,7 @@ const CartDrawer = () => {
                   {offersOpen && (
                     <div className="border-t border-gray-200 divide-y divide-gray-100">
                       {listed.map((c) => (
-                        <CouponRow key={c.couponCode} coupon={c} applied={applied.includes(c.couponCode)} onToggle={() => toggleCoupon(c.couponCode)} />
+                        <CouponRow key={c.couponCode} coupon={c} onApply={() => applyOffer(c)} />
                       ))}
                     </div>
                   )}
@@ -453,18 +523,29 @@ const CartDrawer = () => {
         </div>
 
         {products.length > 0 && (
-          <div className="shrink-0 bg-white rounded-t-xl px-4 pt-3 shadow-[0_-4px_14px_rgba(0,0,0,0.05)]" style={{ paddingBottom: "max(14px, env(safe-area-inset-bottom))" }}>
+          <div className={`relative shrink-0 bg-white rounded-t-xl px-4 ${discount > 0 ? "pt-5" : "pt-3"} shadow-[0_-4px_14px_rgba(0,0,0,0.05)]`} style={{ paddingBottom: "max(14px, env(safe-area-inset-bottom))" }}>
+            {discount > 0 && (
+              <div className="absolute -top-1.5 inset-x-9">
+                {/* folded ribbon ends */}
+                <span aria-hidden className="absolute top-0 -left-1.5 border-b-[6px] border-l-[6px] border-b-[#0B7A6B] border-l-transparent" />
+                <span aria-hidden className="absolute top-0 -right-1.5 border-b-[6px] border-r-[6px] border-b-[#0B7A6B] border-r-transparent" />
+                <p className="rounded-b-md bg-[#14B8A0] py-0.5 text-center text-[11.5px] font-bold text-white">{inr(discount)} Saved so far!</p>
+              </div>
+            )}
             <div className="flex items-center gap-2.5">
               <svg aria-hidden width="18" height="21" viewBox="0 0 18 21" className="shrink-0"><path d="M0 0h18v21l-3-2-3 2-3-2-3 2-3-2-3 2z" fill="#222" /><path d="M5.5 5h7M5.5 8h7M5.5 5H8a2.5 2.5 0 0 1 0 5.500H5.500L10 15.5" fill="none" stroke="#fff" strokeWidth="1.3" /></svg>
               <span className="flex-1 text-[15.5px] font-medium">Estimated Total</span>
-              <span className="text-[17px] font-medium">{inr(total)}</span>
+              <span className="shrink-0 text-right leading-tight">
+                {discount > 0 && <span className="mr-1.5 text-[14px] text-gray-400 line-through">{inr(itemsTotal)}</span>}
+                <span className="text-[17px] font-semibold">{inr(total)}</span>
+                {discountPercent > 0 && <span className="block text-[12px] font-bold text-emerald-600">({discountPercent}% OFF)</span>}
+              </span>
             </div>
-            {(couponSaving > 0 || otherCodes.length > 0 || shippingFee > 0) && (
+            {((otherCodes.length > 0 && !quote) || shipping > 0) && (
               <p className="mt-0.5 text-right text-[11.5px] text-gray-500">
                 {[
-                  couponSaving > 0 && `Includes ${inr(couponSaving)} coupon discount (est.)`,
-                  otherCodes.length > 0 && "Coupon discount confirmed at checkout",
-                  shippingFee > 0 && `+ ${inr(shippingFee)} shipping`,
+                  otherCodes.length > 0 && !quote && "Coupon discount confirmed at checkout",
+                  shipping > 0 && `+ ${inr(shipping)} shipping`,
                 ].filter(Boolean).join(" · ")}
               </p>
             )}
