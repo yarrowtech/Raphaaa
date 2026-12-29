@@ -1,90 +1,30 @@
-import React, { useEffect, useState, useMemo } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import { fetchProductsByFilters } from "../redux/slices/productsSlice";
+import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { Helmet } from "react-helmet-async";
 import FitFinder from "../components/Products/FitFinder";
 import HomeBanner from "../components/Layout/HomeBanner";
+import CommunityBanner from "../components/Layout/CommunityBanner";
+import HomeFeatures from "../components/Layout/HomeFeatures";
+import RecentlyViewedRow from "../components/Products/RecentlyViewedRow";
 import ShopByCategory from "../components/Products/ShopByCategory";
-import LandingProductSection from "../components/Products/LandingProductSection";
+import ShopByBudgetOccasion from "../components/Products/ShopByBudgetOccasion";
+import LookAndReviews from "../components/Products/LookAndReviews";
+import ReelsAndStores from "../components/Products/ReelsAndStores";
 import LandingFooter from "../components/Layout/LandingFooter";
 import { toast } from "sonner";
 import { useNavigate, Link } from "react-router-dom";
-import useAvailableGenders, { onlyAvailable } from "../hooks/useAvailableGenders";
 
 const FeaturedCollection = React.lazy(() => import("../components/Products/FeaturedCollection"));
-const PreviouslyViewed = React.lazy(() => import("./PreviouslyViewed"));
 
 const Home = () => {
   const [fitOpen, setFitOpen] = useState(false);
-  const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { products: mostWanted, loading: mostWantedLoading, error: mostWantedError } = useSelector(
-    (state) => state.products
-  );
-
   const [activeOffer, setActiveOffer] = useState(null);
   const [offerDismissed, setOfferDismissed] = useState(
     () => sessionStorage.getItem("homeOfferDismissed") === "true"
   );
   const [collabActive, setCollabActive] = useState(null);
   const [wishlistItems, setWishlistItems] = useState([]);
-
-  const [categories, setCategories] = useState([]);
-  const [genders, setGenders] = useState([]);
-  const availableGenders = useAvailableGenders();
-  const [secondCategory, setSecondCategory] = useState(null);
-  const [secondProducts, setSecondProducts] = useState([]);
-  const [secondLoading, setSecondLoading] = useState(true);
-  const [secondError, setSecondError] = useState(null);
-
-  const [mostWantedFilter, setMostWantedFilter] = useState("");
-
-  /* ── This season's most-wanted (real products) ── */
-  useEffect(() => {
-    dispatch(
-      fetchProductsByFilters({
-        gender: mostWantedFilter || undefined,
-        sortBy: "newest",
-        limit: 8,
-      })
-    );
-  }, [dispatch, mostWantedFilter]);
-
-  /* ── Meta options → real category/gender filter chips ── */
-  useEffect(() => {
-    axios
-      .get(`${import.meta.env.VITE_BACKEND_URL}/api/meta-options/public`)
-      .then(({ data }) => {
-        const cats = Array.isArray(data)
-          ? data.filter((o) => o.type === "category").map((o) => o.value)
-          : [];
-        const gens = Array.isArray(data)
-          ? data.filter((o) => o.type === "gender").map((o) => o.value)
-          : [];
-        setCategories(cats);
-        setGenders(gens);
-        setSecondCategory(cats.find(c => /polo|shirt/i.test(c) && !/t.?shirt/i.test(c)) || cats[0] || null);
-      })
-      .catch(() => {});
-  }, []);
-
-  /* ── Second product section (real category-based collection) ── */
-  useEffect(() => {
-    if (!secondCategory) return;
-    setSecondLoading(true);
-    setSecondError(null);
-    const controller = new AbortController();
-    axios
-      .get(`${import.meta.env.VITE_BACKEND_URL}/api/products`, {
-        params: { category: secondCategory, limit: 8 },
-        signal: controller.signal,
-      })
-      .then(({ data }) => setSecondProducts(Array.isArray(data) ? data : []))
-      .catch((error) => { if (!controller.signal.aborted) { setSecondProducts([]); setSecondError(error.message); } })
-      .finally(() => { if (!controller.signal.aborted) setSecondLoading(false); });
-    return () => controller.abort();
-  }, [secondCategory]);
 
   /* ── Active offer (real, from /api/offers/public) ── */
   useEffect(() => {
@@ -159,14 +99,6 @@ const Home = () => {
     }
   };
 
-  const genderFilters = useMemo(
-    () => [
-      { value: "", label: "All" },
-      ...onlyAvailable(genders, availableGenders).map((g) => ({ value: g, label: g })),
-    ],
-    [genders, availableGenders]
-  );
-
   if (collabActive) {
     return (
       <div>
@@ -214,77 +146,14 @@ const Home = () => {
         )}
 
         <HomeBanner />
+        <HomeFeatures />
 
-        <ShopByCategory />
-
-        <LandingProductSection
-          kicker=""
-          heading="This season's most-wanted"
-          hideHeadingOnMobile
-          products={mostWanted}
-          loading={mostWantedLoading}
-          error={mostWantedError}
-          filters={genderFilters}
-          activeFilter={mostWantedFilter}
-          onFilterChange={setMostWantedFilter}
-          wishlistItems={wishlistItems}
-          onToggleWish={toggleWish}
-          viewAllTo="/collections/all"
-          background="linear-gradient(to bottom, #fff7ea 0px, #fdf6ef 120px, #faf9fb 320px)"
-        />
-
-        {secondCategory && (
-          <LandingProductSection
-            kicker={secondCategory}
-            heading={/shirt|polo/i.test(secondCategory) ? "Collared, crisp and ready to go" : "Fresh styles, ready to go"}
-            products={secondProducts}
-            loading={secondLoading}
-            error={secondError}
-            filters={categories.slice(0, 6).map((c) => ({ value: c, label: c }))}
-            activeFilter={secondCategory}
-            onFilterChange={setSecondCategory}
-            wishlistItems={wishlistItems}
-            onToggleWish={toggleWish}
-            viewAllTo={`/collections/all?category=${encodeURIComponent(secondCategory)}`}
-            background="#ffffff"
-            borderTop="1px solid #EEEEEE"
-          />
-        )}
-
-        {/* CTA band — matches the reference's centered two-button band
-            (height 246px, bg #ffffff, gap 12px), full page width. */}
-        <div
-          className="landing-cta w-full flex flex-col items-center justify-center text-center"
-          style={{
-            width: "100%",
-            minHeight: "246px",
-            background: "#ffffff",
-            padding: "0 80px",
-            gap: "12px",
-            fontFamily: "'Plus Jakarta Sans', sans-serif",
-          }}
-        >
-          <div className="flex" style={{ gap: "12px", marginTop: "8px" }}>
-            <Link
-              to="/collections/all"
-              className="inline-flex items-center font-bold"
-              style={{ height: "54px", padding: "0 28px", background: "#111111", color: "#ffffff", borderRadius: "4px", fontSize: "15px", fontWeight: 700 }}
-            >
-              Shop all styles
-            </Link>
-            <button
-              type="button" onClick={() => setFitOpen(true)}
-              className="inline-flex items-center font-bold"
-              style={{ height: "54px", padding: "0 24px", background: "#ffffff", color: "#111111", border: "1px solid #D4D5D9", borderRadius: "4px", fontSize: "15px", fontWeight: 700 }}
-            >
-              Find My Fit
-            </button>
-          </div>
-        </div>
-
-        <React.Suspense fallback={null}>
-          <PreviouslyViewed hideWhenEmpty />
-        </React.Suspense>
+        <RecentlyViewedRow wishlistItems={wishlistItems} onToggleWish={toggleWish} />
+        <ShopByCategory wishlistItems={wishlistItems} onToggleWish={toggleWish} />
+        <ShopByBudgetOccasion />
+        <LookAndReviews onFindFit={() => setFitOpen(true)} />
+        <ReelsAndStores />
+        <CommunityBanner />
 
         <LandingFooter />
         <FitFinder open={fitOpen} onClose={() => setFitOpen(false)} />

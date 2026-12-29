@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
+import NewArrivalsRow from "./NewArrivalsRow";
 
 /**
- * "Shop by Category" strip under the hero: one row per gender (Men, then Women),
+ * "Shop by Category" under the hero: round shortcuts beside the new arrivals, then one row per gender (Men, then Women),
  * compact cards with a cover photo, category name, offer/price line and "Shop Now".
  * Scrolls sideways on phones, 6-up grid on desktop.
  */
@@ -48,8 +49,60 @@ const CategoryCard = ({ gender, item }) => (
   </Link>
 );
 
-const ShopByCategory = () => {
+const MAX_CIRCLES = 10;
+const CIRCLE = "shrink-0 w-[76px] sm:w-[92px] lg:w-full lg:max-w-[96px]";
+
+const photoOf = (p) => p.images?.[0]?.url || p.colorVariants?.[0]?.images?.[0]?.url;
+
+/* Men and Women, then the biggest categories of both in turn. Each shows its newest product. */
+const circles = (data, newest) => {
+  const genders = ROWS.filter(({ gender }) => data[gender]?.length);
+  const list = [];
+  const seen = new Set();
+  for (let i = 0; i < 6; i++) {
+    for (const gender of ["Women", "Men"]) {
+      const item = data[gender]?.[i];
+      const name = item?.category.trim().toLowerCase();
+      if (!item || seen.has(name)) continue;
+      seen.add(name);
+      const same = ROWS.map((r) => data[r.gender]?.find((x) => x.category.trim().toLowerCase() === name)).filter(Boolean);
+      const inBoth = same.length === ROWS.length;
+      list.push({
+        label: item.category,
+        image: same.sort((a, b) => new Date(b.addedAt) - new Date(a.addedAt))[0].image,
+        to: `/collections/all?${inBoth ? "" : `gender=${gender}&`}category=${encodeURIComponent(item.category)}`,
+      });
+    }
+  }
+  const shown = list.slice(0, MAX_CIRCLES - genders.length);
+  const used = new Set(shown.map((c) => c.image));
+  const genderCircles = genders.map(({ gender, label }) => {
+    // The newest product whose photo isn't in another circle already.
+    const photos = (newest[gender] || []).map(photoOf).filter(Boolean);
+    return { label, image: photos.find((url) => !used.has(url)) || photos[0] || data[gender][0].image, to: `/collections/all?gender=${gender}` };
+  });
+  return [...genderCircles, ...shown];
+};
+
+const CategoryCircle = ({ label, image, to }) => (
+  <Link to={to} className={`${CIRCLE} group text-center`}>
+    <span className="block aspect-square overflow-hidden rounded-full bg-[#F3E9E4]">
+      {image && <img src={toThumb(image).replace("w_360,h_420", "w_240,h_240")} alt="" loading="lazy" className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105" />}
+    </span>
+    <span className="mt-2 line-clamp-2 text-[12px] font-semibold leading-tight text-[#111111] sm:text-[13px]">{label}</span>
+  </Link>
+);
+
+/* The newest of each gender in turn. */
+const newArrivals = (newest) => {
+  const lists = ["Women", "Men"].map((g) => newest[g]);
+  if (lists.some((l) => !l)) return null;
+  return Array.from({ length: MAX_CIRCLES }).flatMap((_, i) => lists.map((l) => l[i])).filter(Boolean).slice(0, 12);
+};
+
+const ShopByCategory = ({ wishlistItems, onToggleWish }) => {
   const [data, setData] = useState({});
+  const [newest, setNewest] = useState({});
 
   useEffect(() => {
     ROWS.forEach(({ gender }) => {
@@ -57,19 +110,35 @@ const ShopByCategory = () => {
         .get(`${import.meta.env.VITE_BACKEND_URL}/api/products/category-showcase?gender=${gender}&limit=6`)
         .then(({ data: rows }) => setData((d) => ({ ...d, [gender]: Array.isArray(rows) ? rows : [] })))
         .catch(() => setData((d) => ({ ...d, [gender]: [] })));
+      axios
+        .get(`${import.meta.env.VITE_BACKEND_URL}/api/products`, { params: { gender, sortBy: "newest", limit: MAX_CIRCLES } })
+        .then(({ data: products }) => setNewest((n) => ({ ...n, [gender]: Array.isArray(products) ? products : [] })))
+        .catch(() => setNewest((n) => ({ ...n, [gender]: [] })));
     });
   }, []);
 
   const rows = ROWS.filter(({ gender }) => data[gender] === undefined || data[gender].length > 0);
   if (!rows.length) return null;
+  const loading = ROWS.some(({ gender }) => data[gender] === undefined || newest[gender] === undefined);
 
   return (
     <section className="w-full bg-white py-8 sm:py-10" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
-        <h2 className="text-center text-2xl sm:text-3xl font-extrabold tracking-tight uppercase mb-6 sm:mb-8">
-          <span className="text-[#111111]">Shop by </span>
-          <span className="bg-linear-to-r from-sky-500 to-indigo-600 bg-clip-text text-transparent">Category</span>
-        </h2>
+        <div className="mb-8 grid gap-8 lg:grid-cols-2 lg:gap-10">
+        <div className="min-w-0">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-xl font-extrabold tracking-tight text-[#111111] sm:text-2xl">Shop by Category</h2>
+          <Link to="/collections/all" className="shrink-0 text-xs font-bold text-sky-600 hover:text-sky-700 sm:text-sm">View All →</Link>
+        </div>
+
+        <div className="-mx-4 flex gap-3 overflow-x-auto px-4 py-1 sm:gap-4 lg:mx-0 lg:grid lg:grid-cols-5 lg:justify-items-center lg:gap-x-3 lg:gap-y-5 lg:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {loading
+            ? Array.from({ length: MAX_CIRCLES }).map((_, i) => <div key={i} className={`${CIRCLE} animate-pulse rounded-full bg-gray-100 aspect-square`} />)
+            : circles(data, newest).map((circle) => <CategoryCircle key={circle.to} {...circle} />)}
+        </div>
+        </div>
+        <NewArrivalsRow products={newArrivals(newest)} wishlistItems={wishlistItems} onToggleWish={onToggleWish} />
+        </div>
 
         <div className="space-y-7">
           {rows.map(({ gender, label }) => (

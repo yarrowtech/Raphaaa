@@ -39,6 +39,7 @@ const SearchBar = ({ inline = false, className = "", inputClassName = "", placeh
   }, [isOpen]);
   const [suggestions, setSuggestions] = useState([]);
   const [facets, setFacets] = useState({ brands: [], categories: [] });
+  const [searchedTerm, setSearchedTerm] = useState(""); // what `suggestions` belongs to
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [history, setHistory] = useState([]);
   const dispatch = useDispatch();
@@ -232,6 +233,7 @@ const SearchBar = ({ inline = false, className = "", inputClassName = "", placeh
         ]);
 
         setSuggestions(sugRes.data || []);
+        setSearchedTerm(searchTerm.trim());
         const f = facetRes.data || {};
         setFacets({
           brands: Array.isArray(f.brands) ? f.brands.slice(0, 6) : [],
@@ -301,7 +303,7 @@ const SearchBar = ({ inline = false, className = "", inputClassName = "", placeh
           ))
         ) : (
           <li className="px-4 py-6 text-sm text-gray-500 text-center">
-            No products found
+            {searchedTerm === searchTerm.trim() ? "No products found" : "Searching…"}
           </li>
         )
       ) : (
@@ -397,13 +399,15 @@ const SearchBar = ({ inline = false, className = "", inputClassName = "", placeh
      header search exactly: 340x44px pill, bg #f5f3f5, border 1px solid #e3e2e4,
      18px sky-blue search icon, borderless 13px input, 34px circular sky-blue
      submit button with a dark-teal arrow icon. ── */
-  if (variant === "pillDesktop") {
+  // "navbar": the same search as a plain box that fills the desktop header.
+  if (variant === "pillDesktop" || variant === "navbar") {
+    const boxed = variant === "navbar";
     return (
       <div ref={searchRef} className={`relative ${className}`}>
         <form
           role="search"
           onSubmit={handleSearch}
-          className="flex items-center gap-2.5"
+          className={`flex items-center gap-2.5 ${boxed ? "border border-[#d4d4d8] transition-colors focus-within:border-[#111111]" : ""}`}
           style={{
             width: "340px",
             height: "44px",
@@ -411,10 +415,12 @@ const SearchBar = ({ inline = false, className = "", inputClassName = "", placeh
             marginRight: "8px",
             borderRadius: "9999px",
             background: "#f5f3f5",
-            border: "1px solid #e3e2e4",
+            ...(boxed
+              ? { width: "100%", height: "44px", padding: "0 14px", marginRight: 0, borderRadius: "10px", background: "#fff" }
+              : { border: "1px solid #e3e2e4" }),
           }}
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7DD3FC" strokeWidth="1.8" strokeLinecap="round" style={{ flexShrink: 0 }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={boxed ? "#111111" : "#7DD3FC"} strokeWidth="1.8" strokeLinecap="round" style={{ flexShrink: 0 }}>
             <circle cx="11" cy="11" r="7" />
             <line x1="16.5" y1="16.5" x2="21" y2="21" />
           </svg>
@@ -422,14 +428,14 @@ const SearchBar = ({ inline = false, className = "", inputClassName = "", placeh
             ref={searchInputRef}
             type="search"
             aria-label="Search styles, brands and fabrics"
-            placeholder={placeholder === "Search for products..." ? "Search T-Shirt, Polo, Kurti…" : placeholder}
+            placeholder={placeholder === "Search for products..." ? (boxed ? "Search for shirts, dresses…" : "Search T-Shirt, Polo, Kurti…") : placeholder}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             onFocus={() => setShowSuggestions(true)}
-            className="flex-grow min-w-0"
-            style={{ height: "100%", border: 0, background: "transparent", outline: "none", fontFamily: "inherit", fontSize: "13px", color: "#111111" }}
+            className="flex-grow min-w-0 text-ellipsis"
+            style={{ height: "100%", border: 0, background: "transparent", outline: "none", fontFamily: "inherit", fontSize: boxed ? "14px" : "13px", color: "#111111" }}
           />
-          <button
+          {!boxed && <button
             type="submit"
             aria-label="Submit search"
             style={{ width: "34px", height: "34px", flexShrink: 0, border: 0, borderRadius: "9999px", background: "#7DD3FC", display: "flex", alignItems: "center", justifyContent: "center" }}
@@ -438,9 +444,9 @@ const SearchBar = ({ inline = false, className = "", inputClassName = "", placeh
               <line x1="5" y1="12" x2="19" y2="12" />
               <polyline points="13 6 19 12 13 18" />
             </svg>
-          </button>
+          </button>}
         </form>
-        {(fullscreen || showSuggestions) && renderSuggestions()}
+        {(fullscreen || (showSuggestions && (!boxed || searchTerm.trim() || history.length > 0))) && renderSuggestions()}
       </div>
     );
   }

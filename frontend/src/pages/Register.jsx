@@ -6,7 +6,6 @@ import { useDispatch, useSelector } from "react-redux";
 import { mergecart } from "../redux/slices/cartSlice";
 import { toast } from "sonner";
 import { GoogleLogin } from "@react-oauth/google";
-import { jwtDecode } from "jwt-decode";
 import axios from "axios";
 import { FaEye, FaEyeSlash } from "react-icons/fa"; // 👁️ icons added
 
@@ -264,12 +263,9 @@ const Register = () => {
               <GoogleLogin
                 onSuccess={async (credentialResponse) => {
                   try {
-                    const decoded = jwtDecode(credentialResponse.credential);
-                    const { name, email, picture } = decoded;
-
                     const { data } = await axios.post(
                       `${import.meta.env.VITE_BACKEND_URL}/api/users/google-login`,
-                      { name, email, photo: picture }
+                      { credential: credentialResponse.credential }
                     );
 
                     dispatch(googleLoginSuccess({ user: data.user, token: data.token }));

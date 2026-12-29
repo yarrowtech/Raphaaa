@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { googleLoginSuccess } from "../redux/slices/authSlice";
@@ -6,10 +6,11 @@ import { useDispatch, useSelector } from "react-redux";
 import { mergecart } from "../redux/slices/cartSlice";
 import { toast } from "sonner";
 import { GoogleLogin } from "@react-oauth/google";
-import { jwtDecode } from "jwt-decode";
 import axios from "axios";
 import { FaWhatsapp } from "react-icons/fa";
 import OtpInput from "../components/Common/OtpInput";
+import useModalFocus from "../hooks/useModalFocus";
+import Logo from "../assets/logo1.png";
 
 const RESEND_SECONDS = 30;
 
@@ -34,9 +35,17 @@ const saveOtpFlow = (f) => {
   } catch { /* storage unavailable */ }
 };
 
-const Login = () => {
-  const loginMode = "otp";
+const CONSENT_KEY = "loginConsent";
+
+/* Login, shown over the page the visitor was on (see App.jsx). */
+const Login = ({ page, onClose }) => {
   const [otpMobileTouched, setOtpMobileTouched] = useState(false);
+  // Ticked unless this visitor unticked it before.
+  const [agreed, setAgreed] = useState(() => {
+    try { return localStorage.getItem(CONSENT_KEY) !== "0"; } catch { return true; }
+  });
+  const [consentError, setConsentError] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [savedFlow] = useState(readOtpFlow);
   const [otpMobile, setOtpMobile] = useState(savedFlow?.mobile || "");
   const [otpCode, setOtpCode] = useState("");
@@ -72,31 +81,42 @@ const Login = () => {
   const redirect =
     redirectParam && redirectParam.startsWith("/") ? redirectParam : "/";
 
+  // Runs once, when logged in: on to where the visitor was heading, or back to their page.
+  const finished = useRef(false);
   useEffect(() => {
-    if (user) {
-      if (!sessionStorage.getItem("loginToastShown")) {
-        sessionStorage.setItem("loginToastShown", "1");
-        toast.success("Login successful!");
-      }
+    if (!user || finished.current) return;
+    finished.current = true;
+    const finish = () => {
+      if (!redirectParam || [page.pathname, page.pathname + page.search].includes(redirect)) onClose();
+      else navigate(redirect, { replace: true });
+    };
+    if (["admin", "merchantise", "marketing"].includes(user.role)) navigate("/admin");
+    else if (cart?.products.length > 0 && guestId) dispatch(mergecart({ guestId, user })).then(finish);
+    else finish();
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
-      if (["admin", "merchantise", "marketing"].includes(user.role)) {
-        navigate("/admin");
-        return;
-      }
-      if (cart?.products.length > 0 && guestId) {
-        dispatch(mergecart({ guestId, user })).then(() => {
-          navigate(redirect, { replace: true });
-        });
-      } else {
-        navigate(redirect, { replace: true });
-      }
-    }
-  }, [user, guestId, cart, navigate, redirect, dispatch]);
+  const signIn = (data, message) => {
+    saveOtpFlow(null);
+    toast.success(message);
+    dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
+  };
 
-  useEffect(() => {
-    sessionStorage.removeItem("loginToastShown");
-  }, []);
+  const setConsent = (value) => {
+    setAgreed(value);
+    setConsentError(false);
+    try { localStorage.setItem(CONSENT_KEY, value ? "1" : "0"); } catch { /* storage unavailable */ }
+  };
+  const hasConsent = () => {
+    if (!agreed) setConsentError(true);
+    return agreed;
+  };
 
+  const close = () => {
+    // A half-finished sign-up would otherwise come back with no way to change the number.
+    if (otpStep === "name") saveOtpFlow(null);
+    onClose();
+  };
+  const modalRef = useModalFocus(true, close);
 
   const handleSendOtp = async () => {
     const d10 = otpMobile.replace(/\D/g, "").slice(-10);
@@ -104,6 +124,7 @@ const Login = () => {
       toast.error("Enter a valid 10-digit phone number");
       return;
     }
+    if (!hasConsent()) return;
     setOtpLoading(true);
     try {
       await axios.post(
@@ -146,10 +167,7 @@ const Login = () => {
         if (data.isNewUser) {
           setOtpStep("name");
         } else {
-          saveOtpFlow(null);
-      dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
-          toast.success("Login successful!");
-          navigate(redirect, { replace: true });
+          signIn(data, "Login successful!");
         }
       }, 1600);
     } catch (error) {
@@ -193,10 +211,7 @@ const Login = () => {
         `${import.meta.env.VITE_BACKEND_URL}/api/users/otp/complete-signup`,
         { mobile: d10, name: otpName.trim() }
       );
-      saveOtpFlow(null);
-      dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
-      toast.success("Account created — you're logged in!");
-      navigate(redirect, { replace: true });
+      signIn(data, "Account created — you're logged in!");
     } catch (error) {
       toast.error(error.response?.data?.message || "Failed to create account");
     } finally {
@@ -204,363 +219,157 @@ const Login = () => {
     }
   };
 
-  // ---- NEW DESIGN FOLLOWS ----
+  const handleGoogle = async (credentialResponse) => {
+    try {
+      const { data } = await axios.post(
+        `${import.meta.env.VITE_BACKEND_URL}/api/users/google-login`,
+        { credential: credentialResponse.credential }
+      );
+      signIn(data, "Login successful!");
+    } catch (error) {
+      console.error(error);
+      toast.error(error.response?.data?.message || "Login failed");
+    }
+  };
+
+  const field = "flex h-11 items-center overflow-hidden rounded-lg border border-gray-300 bg-white focus-within:border-gray-900";
+  const input = "h-full min-w-0 flex-1 bg-transparent px-3 text-[16px] outline-none sm:text-[14px]";
+  const primary = "flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#38B6F1] text-[14px] font-bold text-black hover:bg-[#25a8e6] disabled:opacity-50";
+  const link = "font-semibold text-gray-900 underline underline-offset-2";
+
   return (
-    <>
-    <Helmet>
-      <title>Login | Raphaaa</title>
-    </Helmet>
-    <div className="flex h-[80vh]" style={{ fontFamily: "Manrope, sans-serif", background: "#F6F1EA" }}>
+    <div className="fixed inset-0 z-[1000] flex items-end justify-center sm:items-center sm:p-4" style={{ fontFamily: "Inter, 'Plus Jakarta Sans', system-ui, sans-serif" }}>
+      <Helmet><title>Login | Raphaaa</title></Helmet>
+      <style>{`@keyframes lgFade{from{opacity:0}}@keyframes lgPop{from{opacity:0;transform:translateY(24px)}}@media (prefers-reduced-motion:reduce){.lg-anim{animation:none!important}}`}</style>
+      <div aria-hidden onClick={close} className="lg-anim absolute inset-0 bg-black/55 backdrop-blur-[2px]" style={{ animation: "lgFade .25s ease-out" }} />
       <div
-        className="w-full md:w-full flex flex-col justify-center items-center p-6 sm:p-12"
-        style={{ background: "#D6F1FF" }}
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Login"
+        tabIndex={-1}
+        className="lg-anim relative max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-white px-6 pt-8 text-gray-900 shadow-2xl outline-none sm:max-w-[360px] sm:rounded-2xl"
+        style={{ animation: "lgPop .32s cubic-bezier(.32,.72,0,1)", paddingBottom: "max(24px, env(safe-area-inset-bottom))" }}
       >
-        <form
-          onSubmit={(e) => e.preventDefault()}
-          className="w-full max-w-md p-8"
-          style={{
-            background: "transparent",
-            display: "flex",
-            flexDirection: "column",
-            gap: 24,
-          }}
-        >
-          {/* Header */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <h1
-              style={{
-                margin: 0,
-                fontFamily: "Fraunces, serif",
-                fontSize: 40,
-                fontWeight: 600,
-                color: "#000000",
-                opacity: 1,
-                textAlign: "center",
-              }}
-            >
-              Welcome Back
-            </h1>
-            <p style={{ margin: 0, fontSize: 15, color: "#5F574F", textAlign: "center" }}>
-              Log in or create an account with your phone number.
-            </p>
-          </div>
+        <div className="mb-5 text-center">
+          <p className="text-[13px] text-gray-500">Welcome to</p>
+          <img src={Logo} alt="Raphaaa" className="mx-auto mt-2 h-14 w-auto" />
+        </div>
 
-          {/* OTP MODE (default) */}
-          {loginMode === "otp" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {otpStep === "mobile" && (
-                <>
-                  {/* <label
-                    htmlFor="phone"
-                    style={{ fontSize: 13, fontWeight: 600, color: "#3A342E" }}
-                  >
-                    Phone number
-                  </label> */}
-                  <div
-                    style={{
-                      display: "flex",
-                      height: 52,
-                      border: "1px solid #7DD3FC",
-                      borderRadius: 12,
-                      background: "#FFFFFF",
-                      overflow: "hidden",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        padding: "0 16px",
-                        borderRight: "1px solid #E6DDD2",
-                        fontSize: 15,
-                        fontWeight: 600,
-                        color: "#3A342E",
-                      }}
-                    >
-                      +91
-                    </div>
-                    <input
-                      id="phone"
-                      type="tel"
-                      placeholder="10-digit mobile number"
-                      value={otpMobile}
-                      onChange={(e) =>
-                        setOtpMobile(e.target.value.replace(/\D/g, "").slice(0, 10))
-                      }
-                      onBlur={() => setOtpMobileTouched(true)}
-                      inputMode="numeric"
-                      maxLength={10}
-                      style={{
-                        flexGrow: 1,
-                        border: 0,
-                        outline: "none",
-                        padding: "0 16px",
-                        fontFamily: "Manrope, sans-serif",
-                        fontSize: 15,
-                        background: "transparent",
-                      }}
-                    />
-                  </div>
-                  {otpMobileTouched && otpMobile.length > 0 && otpMobile.length !== 10 && (
-                    <p style={{ margin: 0, fontSize: 12, color: "#ef4444" }}>
-                      Enter a valid 10-digit phone number
-                    </p>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleSendOtp}
-                    disabled={otpLoading || otpMobile.length !== 10}
-                    style={{
-                      height: 52,
-                      border: 0,
-                      borderRadius: 12,
-                      color: "#000000",
-                      fontFamily: "Manrope, sans-serif",
-                      fontSize: 15,
-                      fontWeight: 700,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 10,
-                      cursor: "pointer",
-                      background: "#7DD3FC",
-                      opacity: 1,
-                    }}
-                  >
-                    {!otpLoading && <FaWhatsapp style={{ fontSize: 20, color: "#000000" }} />}
-                    {otpLoading ? "Sending..." : "Send OTP on WhatsApp"}
-                  </button>
-                </>
-              )}
+        <div className="mx-auto max-w-[312px]">
+          {otpStep === "mobile" && (
+            <>
+              <form noValidate onSubmit={(e) => { e.preventDefault(); handleSendOtp(); }}>
+                <div className={field}>
+                  <span className="flex h-full items-center border-r border-gray-200 px-3 text-[14px] font-semibold">+91</span>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
+                    aria-label="Mobile number"
+                    placeholder="Enter mobile number"
+                    maxLength={10}
+                    value={otpMobile}
+                    onChange={(e) => setOtpMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                    onBlur={() => setOtpMobileTouched(true)}
+                    className={input}
+                  />
+                </div>
+                {otpMobileTouched && otpMobile.length > 0 && otpMobile.length !== 10 && (
+                  <p className="mt-1 text-[12px] text-red-600">Enter a valid 10-digit phone number</p>
+                )}
+                <button type="submit" disabled={otpLoading || otpMobile.length !== 10} className={`${primary} mt-3`}>
+                  {!otpLoading && <FaWhatsapp aria-hidden className="text-[18px]" />}
+                  {otpLoading ? "Sending…" : "Send OTP on WhatsApp"}
+                </button>
+              </form>
 
-              {otpStep === "otp" && (
-                <>
-                  <p className="flex items-center flex-wrap gap-x-2" style={{ margin: 0, fontSize: 14, color: "#5F574F" }}>
-                    <span>
-                      OTP sent to <span style={{ fontWeight: 600 }}>{otpMobile}</span> on WhatsApp
-                    </span>
-                    {otpStatus !== "success" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOtpStep("mobile");
-                          setOtpCode("");
-                          setOtpStatus("idle");
-                          setResendIn(0);
-                        }}
-                        aria-label="Edit phone number"
-                        title="Edit phone number"
-                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-sky-50"
-                        style={{ border: 0, background: "transparent", cursor: "pointer", color: "#0284c7", fontWeight: 700, fontSize: 13, fontFamily: "Manrope, sans-serif" }}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M12 20h9" />
-                          <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
-                        </svg>
-                        Edit
-                      </button>
-                    )}
+              <div className="my-4 flex items-center gap-3 text-[12px] text-gray-500">
+                <span className="h-px flex-1 bg-gray-200" />or<span className="h-px flex-1 bg-gray-200" />
+              </div>
+
+              <div className="relative h-10">
+                <button type="button" tabIndex={agreed ? -1 : 0} onClick={hasConsent} className="flex h-10 w-full items-center justify-center gap-2.5 rounded-lg border border-gray-300 bg-white text-[14px] font-semibold hover:bg-gray-50">
+                  <svg aria-hidden width="18" height="18" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M22.5 12.2c0-.8-.1-1.4-.2-2H12v3.9h5.9a5 5 0 0 1-2.2 3.3v2.7h3.5c2.1-1.9 3.3-4.7 3.3-7.9z" />
+                    <path fill="#34A853" d="M12 23c3 0 5.5-1 7.2-2.7l-3.5-2.7c-1 .7-2.2 1-3.7 1-2.8 0-5.2-1.9-6.1-4.5H2.3v2.8A11 11 0 0 0 12 23z" />
+                    <path fill="#FBBC05" d="M5.9 14.1a6.6 6.6 0 0 1 0-4.2V7.1H2.3a11 11 0 0 0 0 9.8z" />
+                    <path fill="#EA4335" d="M12 5.4c1.6 0 3 .6 4.1 1.6l3.1-3.1A11 11 0 0 0 2.3 7.1l3.6 2.8C6.8 7.3 9.2 5.4 12 5.4z" />
+                  </svg>
+                  Sign in with Google
+                </button>
+                {/* Google's own button lies invisibly on top and takes the click once agreed. */}
+                <div inert={agreed ? undefined : ""} className="absolute inset-0 overflow-hidden opacity-0">
+                  <GoogleLogin onSuccess={handleGoogle} onError={() => toast.error("Login failed")} width={String(Math.min(312, window.innerWidth - 48))} />
+                </div>
+              </div>
+
+              <div className="mt-4 text-[12px] leading-snug text-gray-600">
+                <div className="flex items-start gap-2">
+                  <input id="login-consent" type="checkbox" checked={agreed} onChange={(e) => setConsent(e.target.checked)} aria-describedby={consentError ? "login-consent-error" : undefined} className="mt-px h-4 w-4 shrink-0 accent-[#0369A1]" />
+                  <p>
+                    <label htmlFor="login-consent" className="cursor-pointer">I agree to Raphaaa using my data for login &amp; offers.</label>{" "}
+                    <button type="button" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((v) => !v)} className={link}>{detailsOpen ? "Hide details" : "Read details"}</button>
                   </p>
-                  {otpVerifiedShown ? (
-                    <div
-                      className="otp-fade-in flex items-center justify-center gap-3 rounded-xl border-2 border-green-500 bg-green-50"
-                      style={{ minHeight: 56 }}
-                      role="status"
-                    >
-                      <span className="otp-pop flex items-center justify-center w-8 h-8 rounded-full bg-green-500">
-                        <svg className="otp-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M5 12.5l4.5 4.5L19 7.5" />
-                        </svg>
-                      </span>
-                      <span style={{ fontFamily: "Manrope, sans-serif", fontSize: 16, fontWeight: 700, color: "#15803d" }}>
-                        OTP verified
-                      </span>
-                    </div>
-                  ) : (
-                    <OtpInput
-                      length={6}
-                      value={otpCode}
-                      onChange={setOtpCode}
-                      onComplete={handleVerifyOtp}
-                      disabled={otpLoading || otpStatus !== "idle"}
-                      status={otpStatus}
-                    />
-                  )}
-
-                  {/* Status / resend row */}
-                  {otpStatus !== "success" && (
-                    <div
-                      className="flex items-center justify-between"
-                      style={{ fontFamily: "Manrope, sans-serif", fontSize: 13, minHeight: 20 }}
-                    >
-                      <span style={{ color: otpLoading ? "#0284c7" : "#8A8178" }}>
-                        {otpLoading ? "Verifying…" : "Didn't get the code?"}
-                      </span>
-                      {resendIn > 0 ? (
-                        <span style={{ color: "#8A8178" }}>
-                          Resend OTP in{" "}
-                          <span style={{ fontWeight: 700, color: "#3a342e", fontVariantNumeric: "tabular-nums" }}>
-                            0:{String(resendIn).padStart(2, "0")}
-                          </span>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleResendOtp}
-                          disabled={resending}
-                          style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontWeight: 700, color: "#0284c7", fontFamily: "inherit", fontSize: 13 }}
-                        >
-                          {resending ? "Sending…" : "Resend OTP"}
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                </>
-              )}
-
-              {otpStep === "name" && (
-                <>
-                  <p style={{ margin: 0, fontSize: 14, color: "#5F574F" }}>
-                    Looks like you're new here! Tell us your name to finish creating your account.
+                </div>
+                {consentError && <p id="login-consent-error" role="alert" className="mt-1.5 text-red-600">Please tick the box to continue.</p>}
+                {detailsOpen && (
+                  <p className="mt-2 rounded-lg bg-gray-50 p-2.5">
+                    We use your mobile number, name and email to log you in, handle your orders and tell you about offers. See our{" "}
+                    <a href="/privacy-policy" target="_blank" rel="noreferrer" className={link}>Privacy Policy</a> and{" "}
+                    <a href="/terms" target="_blank" rel="noreferrer" className={link}>Terms of Use</a>.
                   </p>
-                  <div
-                    style={{
-                      display: "flex",
-                      height: 52,
-                      border: "1px solid #7DD3FC",
-                      borderRadius: 12,
-                      background: "#FFFFFF",
-                      overflow: "hidden",
-                    }}
-                  >
-                    <input
-                      type="text"
-                      value={otpName}
-                      onChange={(e) => setOtpName(e.target.value)}
-                      placeholder="Your full name"
-                      autoFocus
-                      style={{
-                        flexGrow: 1,
-                        border: 0,
-                        outline: "none",
-                        padding: "0 16px",
-                        fontFamily: "Manrope, sans-serif",
-                        fontSize: 15,
-                        background: "transparent",
-                      }}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCompleteSignup}
-                    disabled={otpLoading}
-                    style={{
-                      height: 52,
-                      border: 0,
-                      borderRadius: 12,
-                      color: "#3a342e",
-                      fontFamily: "Manrope, sans-serif",
-                      fontSize: 15,
-                      fontWeight: 700,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 10,
-                      cursor: "pointer",
-                      background: "#7DD3FC",
-                      opacity: otpLoading ? 0.6 : 1,
-                    }}
-                  >
-                    {otpLoading ? "Creating account..." : "Continue"}
-                  </button>
-                </>
+                )}
+              </div>
+            </>
+          )}
+
+          {otpStep === "otp" && (
+            <div className="space-y-3 text-[13px] text-gray-600">
+              <p className="text-center">
+                OTP sent to <b className="text-gray-900">+91 {otpMobile}</b> on WhatsApp{" "}
+                {otpStatus !== "success" && (
+                  <button type="button" aria-label="Edit phone number" onClick={() => { setOtpStep("mobile"); setOtpCode(""); setOtpStatus("idle"); setResendIn(0); }} className={link}>Edit</button>
+                )}
+              </p>
+              {otpVerifiedShown ? (
+                <div role="status" className="otp-fade-in flex min-h-12 items-center justify-center gap-2.5 rounded-lg border-2 border-green-500 bg-green-50 text-[15px] font-bold text-green-700">
+                  <span className="otp-pop flex h-7 w-7 items-center justify-center rounded-full bg-green-500">
+                    <svg aria-hidden className="otp-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                  </span>
+                  OTP verified
+                </div>
+              ) : (
+                <OtpInput length={6} value={otpCode} onChange={setOtpCode} onComplete={handleVerifyOtp} disabled={otpLoading || otpStatus !== "idle"} status={otpStatus} />
+              )}
+              {otpStatus !== "success" && (
+                <div className="flex justify-between">
+                  <span>{otpLoading ? "Verifying…" : "Didn't get the code?"}</span>
+                  {resendIn > 0
+                    ? <span>Resend OTP in <b className="tabular-nums text-gray-900">0:{String(resendIn).padStart(2, "0")}</b></span>
+                    : <button type="button" onClick={handleResendOtp} disabled={resending} className={link}>{resending ? "Sending…" : "Resend OTP"}</button>}
+                </div>
               )}
             </div>
           )}
 
-          {/* Divider */}
-          <div style={{ display: "flex", alignItems: "center", gap: 16, color: "#8C8278", fontSize: 13 }}>
-            <div style={{ flexGrow: 1, height: 1, background: "#7dd3fc" }} />
-            <span>or</span>
-            <div style={{ flexGrow: 1, height: 1, background: "#7dd3fc" }} />
-          </div>
-
-          {/* Social Buttons */}
-          <div style={{ display: "flex", gap: 12 }}>
-            <div style={{ position: "relative", flexGrow: 1, height: 52 }}>
-              <button
-                type="button"
-                tabIndex={-1}
-                style={{
-                  width: "100%",
-                  height: 52,
-                  border: "1px solid #7dd3fc",
-                  borderRadius: 12,
-                  background: "#FFFFFF",
-                  fontFamily: "Manrope, sans-serif",
-                  fontSize: 14,
-                  fontWeight: 600,
-                  color: "#1C1A17",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 10,
-                  cursor: "pointer",
-                }}
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24">
-                  <path fill="#4285F4" d="M22.5 12.2c0-.8-.1-1.4-.2-2H12v3.9h5.9a5 5 0 0 1-2.2 3.3v2.7h3.5c2.1-1.9 3.3-4.7 3.3-7.9z" />
-                  <path fill="#34A853" d="M12 23c3 0 5.5-1 7.2-2.7l-3.5-2.7c-1 .7-2.2 1-3.7 1-2.8 0-5.2-1.9-6.1-4.5H2.3v2.8A11 11 0 0 0 12 23z" />
-                  <path fill="#FBBC05" d="M5.9 14.1a6.6 6.6 0 0 1 0-4.2V7.1H2.3a11 11 0 0 0 0 9.8z" />
-                  <path fill="#EA4335" d="M12 5.4c1.6 0 3 .6 4.1 1.6l3.1-3.1A11 11 0 0 0 2.3 7.1l3.6 2.8C6.8 7.3 9.2 5.4 12 5.4z" />
-                </svg>
-                Google
-              </button>
-              {/* Real GoogleLogin rendered transparently on top so clicks on the
-                  styled button above actually trigger Google's OAuth flow */}
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  opacity: 0,
-                  overflow: "hidden",
-                }}
-              >
-                <GoogleLogin
-                  onSuccess={async (credentialResponse) => {
-                    try {
-                      const decoded = jwtDecode(credentialResponse.credential);
-                      const { name, email, picture } = decoded;
-
-                      const { data } = await axios.post(
-                        `${import.meta.env.VITE_BACKEND_URL}/api/users/google-login`,
-                        { name, email, photo: picture }
-                      );
-
-                      saveOtpFlow(null);
-      dispatch(googleLoginSuccess({ user: data.user, token: data.token }));
-                      navigate(redirect, { replace: true });
-                    } catch (error) {
-                      console.error(error);
-                      toast.error(error.response?.data?.message || "Login failed");
-                    }
-                  }}
-                  onError={() => toast.error("Login failed")}
-                  width="300"
-                />
+          {otpStep === "name" && (
+            <form onSubmit={(e) => { e.preventDefault(); handleCompleteSignup(); }}>
+              <p className="mb-3 text-center text-[13px] text-gray-600">Looks like you&apos;re new here! Tell us your name to finish creating your account.</p>
+              <div className={field}>
+                <input type="text" autoComplete="name" autoFocus aria-label="Your full name" placeholder="Your full name" value={otpName} onChange={(e) => setOtpName(e.target.value)} className={input} />
               </div>
-            </div>
-          </div>
+              <button type="submit" disabled={otpLoading} className={`${primary} mt-3`}>{otpLoading ? "Creating account…" : "Continue"}</button>
+            </form>
+          )}
+        </div>
 
-          {/* Terms */}
-          <p style={{ margin: 0, fontSize: 12, lineHeight: 1.6, color: "#6E645B", textAlign: "center" }}>
-            By continuing you agree to Raphaaa's <a href="/terms" style={{ color: "#1C1A17" }}>Terms of Use</a> and <a href="/privacy-policy" style={{ color: "#1C1A17" }}>Privacy Policy</a>.
-          </p>
-        </form>
+        {/* Last, so that opening the modal focuses the number field and not this button. */}
+        <button type="button" onClick={close} aria-label="Close login" className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100">
+          <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
       </div>
     </div>
-    </>
   );
 };
 

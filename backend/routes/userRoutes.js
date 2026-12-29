@@ -17,6 +17,7 @@ const frontendURL = process.env.FRONTEND_URL || "http://localhost:5173";
 // key must be omitted entirely rather than set to undefined.)
 const getJwtSignOptions = () => ({});
 const { getJson, setJson } = require("../utils/redisCache");
+const { verifyGoogleToken } = require("../utils/googleToken");
 
 // const ALLOWED_EMAILS = new Set([
 //   "test@example.com",
@@ -212,9 +213,17 @@ router.post("/login", async (req, res) => {
 // @desc Login/Register via Google OAuth
 // @access Public
 router.post("/google-login", async (req, res) => {
-  const { name, email, photo } = req.body;
-
   try {
+    // Only Google's signed token proves who this is: never trust a name or
+    // email sent by the browser.
+    const google = await verifyGoogleToken(req.body?.credential);
+    if (!google) {
+      return res.status(401).json({
+        message: "Google sign-in could not be verified. Please refresh the page and try again.",
+      });
+    }
+    const { name, email, photo } = google;
+
     let user = await User.findOne({ email });
 
     if (!user) {
@@ -222,7 +231,7 @@ router.post("/google-login", async (req, res) => {
       user = new User({
         name,
         email,
-        password: Math.random().toString(36).slice(-8), // Random password
+        password: crypto.randomBytes(16).toString("hex"), // Random password
         photo,
         coupon: {
           code: `WELCOME${Math.floor(1000 + Math.random() * 9000)}`,

@@ -16,6 +16,24 @@ import Logo from "../../assets/logo1.png";
 import useAvailableGenders from "../../hooks/useAvailableGenders";
 import useCartDrawer from "../../hooks/useCartDrawer";
 
+// Desktop header action: an icon with its name below.
+const ActionLabel = ({ children }) => <span className="text-[11px] font-semibold leading-none text-[#111111] whitespace-nowrap">{children}</span>;
+const CountBadge = ({ count }) =>
+  count > 0 && (
+    <span
+      className="absolute flex items-center justify-center font-bold text-white"
+      style={{ top: "-8px", right: "-8px", minWidth: "16px", height: "16px", padding: "0 4px", borderRadius: "9999px", fontSize: "10px", background: "#FF0000" }}
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+const UserIcon = () => (
+  <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111111" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6" />
+  </svg>
+);
+
 const Navbar = () => {
   const { openCart } = useCartDrawer();
   const [wishlistDrawerOpen, setWishlistDrawerOpen] = useState(false);
@@ -23,7 +41,6 @@ const Navbar = () => {
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
   const [isNavbarFixed, setIsNavbarFixed] = useState(false);
   const [hideOnMobileProfileSubmenu, setHideOnMobileProfileSubmenu] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [drawerGender, setDrawerGender] = useState(null);
   const { cart } = useSelector((state) => state.cart);
@@ -195,7 +212,7 @@ const Navbar = () => {
         className={`storefront-header ${isCollection ? "is-collection" : ""} ${hideNavbarClass} w-full ${
           isNavbarFixed
             ? "fixed top-0 left-0 right-0 z-40 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"
-            : "relative bg-transparent lg:bg-[#F8FDFF] lg:border-b lg:border-[#7dd3fc]"
+            : "relative bg-transparent lg:bg-white lg:border-b lg:border-[#EEEEEE]"
         }`}
         style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
       >
@@ -217,6 +234,7 @@ const Navbar = () => {
         >
           <Link
             to="/"
+            className="lg:hidden"
             aria-current={location.pathname === "/" || location.pathname === "/home" ? "page" : undefined}
           >
             Home
@@ -238,17 +256,27 @@ const Navbar = () => {
           {navGenders.map(gender => (
             <div
               key={gender}
-              className="relative"
+              className="relative flex items-center gap-1"
               onMouseEnter={() => openGenderDropdown(gender)}
               onMouseLeave={scheduleCloseGenderDropdown}
+              onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) scheduleCloseGenderDropdown(); }}
+              onKeyDown={(e) => { if (e.key === "Escape") setOpenGender(null); }}
             >
               <Link
                 to={`/collections/all?gender=${gender}`}
                 aria-current={new URLSearchParams(location.search).get("gender") === gender ? "page" : undefined}
-                aria-expanded={openGender === gender}
               >
                 {gender}
               </Link>
+              <button
+                type="button"
+                aria-label={`${gender} categories`}
+                aria-expanded={openGender === gender}
+                onClick={() => openGenderDropdown(gender)}
+                className="flex h-6 w-5 items-center justify-center text-[#111111]"
+              >
+                <HiChevronDown aria-hidden className={`h-4 w-4 transition-transform duration-200 ${openGender === gender ? "rotate-180" : ""}`} />
+              </button>
 
               <div
                 ref={(el) => { genderDropdownRefs.current[gender] = el; }}
@@ -290,13 +318,17 @@ const Navbar = () => {
           >
             Studio
             <span className="ml-1.5 align-top rounded-full bg-[#E11B22] px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider text-white">
-              Beta
+              New
             </span>
           </Link>
         </div>
 
-        {/* Right Side — order matches Reference/Landing Page/Main.dc.html's
-            header right group exactly: Search → Wishlist → Bag → Account */}
+        {/* Search (desktop) */}
+        <div className="storefront-search text-[#111111]">
+          <SearchBar variant="navbar" />
+        </div>
+
+        {/* Right side: Wishlist → Cart → Account */}
         <div className="storefront-actions">
           {user &&
             (user.role === "admin" ||
@@ -305,7 +337,7 @@ const Navbar = () => {
               user.role === "delivery_boy") && (
               <Link
                 to={user.role === "delivery_boy" ? "/admin/orders" : "/admin"}
-                className={`${searchOpen ? "hidden" : "hidden sm:inline-flex"} px-3 md:px-4 py-2 text-xs font-bold uppercase tracking-wide text-white bg-[#111111] rounded-full hover:bg-[#E11B22] transition-colors duration-300 whitespace-nowrap`}
+                className="hidden sm:inline-flex px-3 md:px-4 py-2 text-xs font-bold uppercase tracking-wide text-white bg-[#111111] rounded-full hover:bg-[#E11B22] transition-colors duration-300 whitespace-nowrap"
               >
                 {user.role === "admin"
                   ? "Admin Panel"
@@ -316,11 +348,6 @@ const Navbar = () => {
                       : "Delivery Panel"}
               </Link>
             )}
-
-          {/* 1. Search */}
-          <div className="storefront-search text-[#111111]" title="Search">
-            <SearchBar onOpenChange={setSearchOpen} variant="pillDesktop" />
-          </div>
 
           {/* Mobile/tablet search toggle (shown < 1024px, before Login/Account) */}
           <button
@@ -341,57 +368,32 @@ const Navbar = () => {
             <HiMiniBars3BottomRight className="h-6 w-6 text-[#111111]" />
           </button>
 
-          {/* 2. Wishlist */}
-          <button
-            onClick={toggleWishlistDrawer}
-            aria-label={`Wishlist, ${wishlistCount} items`}
-            className={`${searchOpen ? "hidden" : ""} storefront-wishlist relative w-9 h-9 flex items-center justify-center rounded`}
-            style={{ border: 0, background: "transparent" }}
-            title="Wishlist"
-          >
+          <button type="button" onClick={toggleWishlistDrawer} aria-label={`Wishlist, ${wishlistCount} items`} className="storefront-action">
             <span className="relative inline-flex">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111111" strokeWidth="1.8" strokeLinejoin="round">
+              <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111111" strokeWidth="1.8" strokeLinejoin="round">
                 <path d="M12 20.5s-7.5-4.6-9.4-9.1C1.2 7.9 3.4 4.5 6.9 4.5c2 0 3.5 1.1 5.1 3 1.6-1.9 3.1-3 5.1-3 3.5 0 5.7 3.4 4.3 6.9-1.9 4.5-9.4 9.1-9.4 9.1z" />
               </svg>
-              {wishlistCount > 0 && (
-                <span
-                  className="absolute flex items-center justify-center font-bold text-white"
-                  style={{ top: "-8px", right: "-8px", minWidth: "16px", height: "16px", padding: "0 4px", borderRadius: "9999px", fontSize: "10px", background: "#FF0000" }}
-                >
-                  {wishlistCount > 99 ? "99+" : wishlistCount}
-                </span>
-              )}
+              <CountBadge count={wishlistCount} />
             </span>
+            <ActionLabel>Wishlist</ActionLabel>
           </button>
 
-          {/* 3. Bag */}
-          <button
-            onClick={openCart}
-            aria-label={`Bag, ${cartItemCount} items`}
-            className="storefront-bag relative flex items-center justify-center w-9 h-9"
-            style={{ border: 0, background: "transparent" }}
-          >
+          <button type="button" onClick={openCart} aria-label={`Cart, ${cartItemCount} items`} className="storefront-action">
             <span className="relative inline-flex">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7DD3FC" strokeWidth="1.8" strokeLinejoin="round">
+              <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111111" strokeWidth="1.8" strokeLinejoin="round">
                 <path d="M5 8h14l-1 12H6L5 8z" />
                 <path d="M9 8V6a3 3 0 0 1 6 0v2" />
               </svg>
-              {cartItemCount > 0 && (
-                <span
-                  className="absolute flex items-center justify-center font-bold text-white"
-                  style={{ top: "-8px", right: "-8px", minWidth: "16px", height: "16px", padding: "0 4px", borderRadius: "9999px", fontSize: "10px", background: "#FF0000" }}
-                >
-                  {cartItemCount}
-                </span>
-              )}
+              <CountBadge count={cartItemCount} />
             </span>
+            <ActionLabel>Cart</ActionLabel>
           </button>
 
-          {/* 4. Account (profile dropdown / login) */}
-          <div className="flex items-center">
+          {/* Account (profile dropdown / login) */}
+          <div className="flex items-center lg:ml-2 lg:border-l lg:border-gray-200 lg:pl-3">
             {user ? (
               user.role === "customer" && (
-                <div className={`relative ${searchOpen ? "hidden" : "hidden lg:block"}`} ref={dropdownRef}>
+                <div className="relative hidden lg:block" ref={dropdownRef}>
                   <button
                     aria-label="Account menu"
                     aria-expanded={profileOpen}
@@ -405,13 +407,11 @@ const Navbar = () => {
                         className="w-8 h-8 rounded-full object-cover border border-[#EEEEEE] shadow-sm"
                       />
                     ) : (
-                      <div className="w-8 h-8 bg-[#7dd3fc] text-white flex items-center justify-center rounded-full text-sm font-bold uppercase">
-                        {user.name?.charAt(0) || "U"}
-                      </div>
+                      <UserIcon />
                     )}
 
-                    <span className="text-xs font-bold uppercase tracking-wide text-[#111111] hidden md:inline">
-                      {user.name}
+                    <span className="max-w-[110px] truncate text-[13px] font-bold text-[#111111]">
+                      Hi, {user.name?.trim().split(/\s+/)[0] || "there"}
                     </span>
                     <HiChevronDown className="h-4 w-4 text-[#94969F]" />
                   </button>
@@ -456,8 +456,9 @@ const Navbar = () => {
               <Link
                 to="/login"
                 title="Login"
-                className={`${searchOpen ? "hidden" : "hidden lg:inline-flex"} items-center h-8 px-4 rounded-full bg-[#7DD3FC] hover:bg-sky-400 text-[#111111] text-xs font-bold uppercase tracking-wide whitespace-nowrap transition-colors`}
+                className="hidden lg:inline-flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[#F5F5F6] text-[13px] font-bold text-[#111111] whitespace-nowrap transition-colors"
               >
+                <UserIcon />
                 Login
               </Link>
             )}

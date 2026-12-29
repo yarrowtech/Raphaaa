@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   FaBoxOpen, FaClipboardList, FaShoppingBag, FaSignOutAlt,
-  FaStore, FaUser, FaCog, FaLock, FaTasks, FaRupeeSign, FaUsers, FaRulerCombined, FaTruck, FaWhatsapp,
+  FaPalette, FaStore, FaUser, FaCog, FaLock, FaTasks, FaRupeeSign, FaUsers, FaRulerCombined, FaTruck, FaWhatsapp,
 } from "react-icons/fa";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { RiDashboardHorizontalFill } from "react-icons/ri";
@@ -324,6 +324,7 @@ const AdminSidebar = () => {
         {isAdmin && (
           <AccordionGroup icon={FaCog} label="Website Settings">
             <SubItem to="/admin/website-settings/hero"           icon={FaStore}         label="Hero Carousel" />
+            <SubItem to="/admin/website-settings/theme"          icon={FaPalette}       label="Add Theme" />
             <SubItem to="/admin/website-settings/about"          icon={FaUser}          label="About Section" />
             <SubItem to="/admin/website-settings/privacy&policy" icon={FaClipboardList} label="Privacy & Policy" />
             <SubItem to="/admin/website-settings/contact"        icon={FaStore}         label="Contact Details" />

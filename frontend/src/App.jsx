@@ -1,6 +1,6 @@
 import { useEffect, lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
-import useCheckoutModal from "./hooks/useCheckoutModal";
+import useRouteModal from "./hooks/useRouteModal";
 import UserLayout from "./components/Layout/UserLayout";
 import { CurveTransitionProvider } from "./components/Common/CurveTransition";
 const Home = lazy(() => import("./pages/Home"));
@@ -60,6 +60,7 @@ const AdministratorLogin = lazy(() => import("./pages/AdministratorLogin"));
 const RegisterDeliveryBoy = lazy(() => import("./pages/RegisterDeliveryBoy"));
 const ViewContacts = lazy(() => import("./pages/ViewContacts"));
 const HeroSettings = lazy(() => import("./pages/HeroSettings"));
+const AdminTheme = lazy(() => import("./pages/AdminTheme"));
 const AdminContactSettings = lazy(() => import("./pages/AdminContactSettings"));
 import ScrollToTop from "./components/Common/ScrollToTop";
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
@@ -96,18 +97,18 @@ import {
 } from "./utils/attribution";
 // const AdminAboutSettings = lazy(() => import("./pages/AdminAboutSettings"));
 
-/* Routes, plus the checkout as a modal over the current page on tablet and larger. */
+/* Routes, plus login and (on tablet and larger) checkout as modals over the current page. */
 const SiteRoutes = ({ children }) => {
-  const { location, isModal, close } = useCheckoutModal();
+  const { location, modal, close } = useRouteModal();
   return (
     <>
       <ScrollToTop pathname={location.pathname} />
       <Suspense fallback={null}>
         <Routes location={location}>{children}</Routes>
       </Suspense>
-      {isModal && (
+      {modal && (
         <Suspense fallback={<div className="fixed inset-0 z-[1000] bg-black/55" />}>
-          <Checkout asModal onClose={close} />
+          {modal === "login" ? <Login page={location} onClose={close} /> : <Checkout asModal onClose={close} />}
         </Suspense>
       )}
     </>
@@ -139,7 +140,6 @@ const App = () => {
             <Route path="*" element={<NotFound />} />
             <Route index element={<Home />} />
             <Route path="home" element={<Home />} />
-            <Route path="login" element={<Login />} />
             <Route path="register" element={<Register />} />
             <Route path="profile" element={<Profile />} />
             <Route
@@ -456,6 +456,14 @@ const App = () => {
               element={
                 <ProtectedRoute role={["admin", "merchantise"]}>
                   <HeroSettings />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="website-settings/theme"
+              element={
+                <ProtectedRoute role={["admin", "merchantise"]}>
+                  <AdminTheme />
                 </ProtectedRoute>
               }
             />

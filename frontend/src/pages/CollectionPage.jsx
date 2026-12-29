@@ -1,3 +1,4 @@
+import { ALL_OCCASIONS, OCCASIONS, occasionCategories, occasionLabel } from "../utils/occasions";
 import React, { useEffect, useRef, useState } from "react";
 import { FiSliders } from "react-icons/fi";
 import { HiX } from "react-icons/hi";
@@ -41,7 +42,7 @@ const normalizeGender = (value) => {
 };
 
 const prettifySlug = (value) =>
-  String(value || "")
+  occasionLabel(value) || String(value || "")
     .replace(/-/g, " ")
     .replace(/\s+/g, " ")
     .trim()
@@ -205,6 +206,12 @@ const CollectionPage = () => {
   const activeChips = [...searchParams.entries()].filter(([k]) => k !== "sortBy");
 
   const selectedCategory = searchParams.get("category") || (collection !== "all" ? collection : "");
+  const selectedOccasion = occasionLabel(selectedCategory);
+  const pickOccasion = (occasion) => {
+    const params = new URLSearchParams(searchParams);
+    params.set("category", occasionCategories(occasion));
+    setSearchParams(params);
+  };
   const selectedGender = searchParams.get("gender");
   const displayName = [selectedGender && `${selectedGender}'s`, selectedCategory ? prettifySlug(selectedCategory) : "All Products"].filter(Boolean).join(" ");
 
@@ -271,9 +278,17 @@ const CollectionPage = () => {
             <FilterSidebar onClose={() => setSidebarOpen(false)} collectionSlug={collection} categories={categories} genders={onlyAvailable(genders, availableGenders)} materials={materials} />
           </aside>
           <section className="collection-results" aria-label="Products" aria-busy={loading}>
+            {selectedOccasion && <div role="group" aria-label="Occasion" className="mb-4 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {[ALL_OCCASIONS, ...OCCASIONS].map((occasion) => {
+                const active = occasion.label === selectedOccasion;
+                return <button key={occasion.label} type="button" aria-pressed={active} onClick={() => pickOccasion(occasion)} className={`h-9 shrink-0 rounded-full border px-4 text-[13px] font-bold ${active ? "border-[#111111] bg-[#111111] text-white" : "border-gray-300 bg-white text-[#111111] hover:border-[#111111]"}`}>
+                  {occasion === ALL_OCCASIONS ? "All" : occasion.label}
+                </button>;
+              })}
+            </div>}
             {activeChips.length > 0 && <div className="collection-applied">
               {activeChips.map(([key, value]) => {
-                const displayValue = key === "color" ? prettyColorLabel(value.split(",")[0]) : value;
+                const displayValue = key === "color" ? prettyColorLabel(value.split(",")[0]) : (key === "category" && occasionLabel(value)) || value;
                 return <button key={key} onClick={() => removeChip(key)} aria-label={`Remove ${FILTER_LABEL[key] || key}: ${displayValue}`}>
                   {FILTER_LABEL[key] || key}: {displayValue}<HiX />
                 </button>;
@@ -292,7 +307,7 @@ const CollectionPage = () => {
           <button onClick={() => setMobileFiltersOpen(true)} aria-expanded={mobileFiltersOpen}><FiSliders /> Filters {activeChips.length > 0 && `(${activeChips.length})`}</button>
         </div>
         <MobileFilterPanel open={mobileFiltersOpen} onClose={() => setMobileFiltersOpen(false)} />
-        <div className="hidden lg:block"><LandingFooter variant="collection" /></div>
+        <div className="hidden lg:block"><LandingFooter /></div>
       </div>
     </>
   );

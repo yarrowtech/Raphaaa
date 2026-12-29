@@ -80,6 +80,15 @@ const buildCategoryFilter = (value) => {
   return regs.length ? { $in: regs } : undefined;
 };
 
+// Filters on what the customer pays: the sale price when there is one, else the price.
+const buildPriceFilter = (minPrice, maxPrice) => {
+  const paid = { $cond: [{ $gt: ["$discountPrice", 0] }, "$discountPrice", "$price"] };
+  const conditions = [];
+  if (Number(minPrice) > 0) conditions.push({ $gte: [paid, Number(minPrice)] });
+  if (Number(maxPrice) > 0) conditions.push({ $lte: [paid, Number(maxPrice)] });
+  return conditions.length ? { $and: conditions } : undefined;
+};
+
 const normalizeGender = (v) => {
   const g = cleanStr(v);
   if (!g) return undefined;
@@ -494,11 +503,8 @@ router.get("/", async (req, res) => {
       query.offerPercentage = { $gte: Number(minDiscount) };
     }
 
-    if (minPrice || maxPrice) {
-      query.price = {};
-      if (minPrice) query.price.$gte = Number(minPrice);
-      if (maxPrice) query.price.$lte = Number(maxPrice);
-    }
+    const priceFilter = buildPriceFilter(minPrice, maxPrice);
+    if (priceFilter) query.$expr = priceFilter;
 
     const trimmedSearch = String(search || "").trim();
     if (trimmedSearch) {
@@ -715,14 +721,14 @@ router.get("/search-assist", async (req, res) => {
 // @desc Facet counts for filters (brand/category/price/size/color) under current query
 // @access Public
 // @route GET /api/products/category-showcase?gender=Men
-// @desc  "Shop by category" tiles: one card per category with a cover image,
+// @desc  "Shop by category" tiles: one card per category with the photo of its newest product,
 //        product count, lowest price and offer range.
 // @access Public
 router.get("/category-showcase", async (req, res) => {
   try {
     const gender = normalizeGenderQuery(req.query.gender);
     const limit = Math.min(Number(req.query.limit) || 6, 12);
-    const cacheKey = `category-showcase:${gender || "all"}:${limit}`;
+    const cacheKey = `category-showcase:newest:${gender || "all"}:${limit}`;
     const cached = await getJson("products", cacheKey);
     if (cached) return res.json(cached);
 
@@ -731,11 +737,12 @@ router.get("/category-showcase", async (req, res) => {
 
     const rows = await Product.aggregate([
       { $match: match },
-      { $sort: { isFeatured: -1, createdAt: -1 } },
+      { $sort: { createdAt: -1 } },
       {
         $group: {
           _id: "$category",
           count: { $sum: 1 },
+          addedAt: { $first: "$createdAt" },
           minPrice: { $min: { $cond: [{ $gt: ["$discountPrice", 0] }, "$discountPrice", "$price"] } },
           minOff: { $min: { $ifNull: ["$offerPercentage", 0] } },
           maxOff: { $max: { $ifNull: ["$offerPercentage", 0] } },
@@ -749,7 +756,7 @@ router.get("/category-showcase", async (req, res) => {
           },
         },
       },
-      { $sort: { count: -1 } },
+      { $sort: { count: -1, _id: 1 } },
       { $limit: limit },
     ]);
 
@@ -757,6 +764,7 @@ router.get("/category-showcase", async (req, res) => {
       category: r._id,
       count: r.count,
       image: r.image || "",
+      addedAt: r.addedAt,
       minPrice: r.minPrice ?? null,
       minOff: Math.round(r.minOff || 0),
       maxOff: Math.round(r.maxOff || 0),
@@ -821,11 +829,8 @@ router.get("/facets", async (req, res) => {
     if (Number(minDiscount) > 0) {
       match.offerPercentage = { $gte: Number(minDiscount) };
     }
-    if (minPrice || maxPrice) {
-      match.price = {};
-      if (minPrice) match.price.$gte = Number(minPrice);
-      if (maxPrice) match.price.$lte = Number(maxPrice);
-    }
+    const priceFilter = buildPriceFilter(minPrice, maxPrice);
+    if (priceFilter) match.$expr = priceFilter;
 
     const trimmedSearch = String(search || "").trim();
     if (trimmedSearch) {

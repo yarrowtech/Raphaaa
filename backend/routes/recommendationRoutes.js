@@ -4,6 +4,8 @@ const Product = require("../models/Product");
 const Order = require("../models/Order");
 const User = require("../models/User");
 const { protect } = require("../middleware/authMiddleware");
+const Offer = require("../models/offer");
+const { decorateProductWithTimedOffer } = require("../utils/timedOfferPricing");
 
 const router = express.Router();
 
@@ -59,11 +61,16 @@ router.get("/recently-viewed", protect, async (req, res) => {
       .select("recentlyViewed")
       .populate("recentlyViewed.product");
 
+    // Same prices as the product lists while a timed offer is running.
+    const offers = await Offer.find()
+      .select("_id title startDate endDate isActive offerPercentage benefit priority productIds createdAt")
+      .lean();
+
     const items = (user?.recentlyViewed || [])
       .filter((rv) => rv?.product && rv.product.isPublished)
       .slice(0, limit)
       .map((rv) => ({
-        ...rv.product.toObject(),
+        ...decorateProductWithTimedOffer(rv.product.toObject(), offers),
         viewedAt: rv.viewedAt,
       }));
 

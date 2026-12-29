@@ -40,6 +40,7 @@ const PAGE_TITLES = {
   "/admin/reset-password": "Reset Password",
   "/admin/shipping-settings": "Shipping & Delivery",
   "/admin/legal-settings": "Legal Pages",
+  "/admin/website-settings/theme": "Add Theme",
 };
 
 const AdminHeader = () => {
