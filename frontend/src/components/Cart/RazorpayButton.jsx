@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadRazorpay } from '../../utils/loadRazorpay';
 
-export default function RazorpayButton({ amount, currency = 'INR', name, email, contact, orderId, keyId, method, onSuccess, onError, autoOpen = false }) {
+export default function RazorpayButton({ amount, currency = 'INR', name, email, contact, orderId, keyId, method, theme, onSuccess, onError, autoOpen = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const active = useRef(false);
@@ -28,7 +28,7 @@ export default function RazorpayButton({ amount, currency = 'INR', name, email, 
       const rzp = new Razorpay({
         key: keyId, order_id: orderId, amount: Math.round(amount * 100), currency,
         name: 'Raphaaa by Citimart', description: 'Fashion Purchase', image: '/logo1.png',
-        prefill: { name, email, contact, ...(method && { method }) }, theme: { color: '#3399cc' },
+        prefill: { name, email, contact, ...(method && { method }) }, theme: { color: '#3399cc', ...theme },
         handler: (response) => { finish(); if (mounted.current) onSuccess(response); },
         modal: { ondismiss: () => { finish(); if (mounted.current) onError?.({ code: 'USER_CANCELLED', description: 'Payment popup closed', reason: 'user_cancelled' }); } },
       });

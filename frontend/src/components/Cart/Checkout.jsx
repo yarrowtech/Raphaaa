@@ -28,7 +28,7 @@ import {
 } from "../../utils/pendingCoupons";
 import { RC } from "./checkoutShared";
 import CheckoutModal from "./CheckoutModal";
-import useCheckoutQr from "../../hooks/useCheckoutQr";
+import useUpiPayment from "../../hooks/useUpiPayment";
 import { displayColorName } from "../../utils/colorCatalog";
 import { AddAddressPage, AddressTypeTag } from "../Common/DeliveryLocationSheet";
 
@@ -503,12 +503,8 @@ const Checkout = ({ asModal = false, onClose }) => {
     }),
   });
 
-  /* Modal: a QR that is ready as soon as the order can be paid. */
-  const canShowQr = asModal && !!user && !phoneError && !!shippingAddress.address && !!shippingAddress.city?.trim()
-    && /^\d{6}$/.test(String(shippingAddress.postalCode).trim())
-    && methodTotals.key === pricingKey && methodTotals.razorpay >= 1;
-  const qr = useCheckoutQr({
-    orderKey: canShowQr ? JSON.stringify([pricingKey, methodTotals.razorpay, orderNote.trim()]) : "",
+  /* Modal: UPI opens Razorpay's popup on its QR code. */
+  const upi = useUpiPayment({
     getOrder: getOrderDetails,
     onPaid: (paidOrderId) => {
       dispatch(clearCart());
@@ -517,6 +513,7 @@ const Checkout = ({ asModal = false, onClose }) => {
       toast.success("Payment received. Order placed successfully!");
       navigate(`/order/${paidOrderId}`);
     },
+    onError: (message) => alert(message || "Couldn't start the UPI payment. Please try again."),
   });
 
   const handleCreateOrder = async (e) => {
@@ -536,6 +533,7 @@ const Checkout = ({ asModal = false, onClose }) => {
     }
     if (!validatePhone(shippingAddress.phone)) return;
     if (orderInitiated || submitDisabled) return;
+    if (asModal && paymentMethod === "razorpay" && payKey === "upi") { upi.start(); return; }
 
     if (cart && cart.products.length > 0) {
       setOrderProcessing(true);
@@ -553,7 +551,7 @@ const Checkout = ({ asModal = false, onClose }) => {
         if (paymentMethod === "cash_on_delivery") {
           const result = await dispatch(createCODOrder(orderData));
           if (result.type === "checkout/createCODOrder/fulfilled") {
-            qr.cancel();
+            upi.cancel();
             dispatch(clearCart());
             dispatch(clearCheckout());
             clearPendingCoupons();
@@ -607,7 +605,7 @@ const Checkout = ({ asModal = false, onClose }) => {
         })
       );
       if (result.type === "checkout/verifyRazorpayPayment/fulfilled") {
-        qr.cancel();
+        upi.cancel();
         dispatch(clearCart());
         dispatch(clearCheckout());
         clearPendingCoupons();
@@ -1072,7 +1070,7 @@ const Checkout = ({ asModal = false, onClose }) => {
 
   const shown = quote || lastQuote.current;
   const totals = methodTotals.key === pricingKey ? methodTotals : {};
-  const processing = pendingPay || orderProcessing || submitDisabled || orderInitiated || checkoutLoading;
+  const processing = pendingPay || orderProcessing || submitDisabled || orderInitiated || checkoutLoading || upi.status !== "idle";
   const closeModal = () => {
     if (notice) setNotice(null);
     else if (isModalOpen) setIsModalOpen(false);
@@ -1095,7 +1093,7 @@ const Checkout = ({ asModal = false, onClose }) => {
       loading: cartLoading,
       error: quoteError || (cart?.products?.length ? "" : cartError),
       onRetry: quoteError ? () => setQuoteAttempt((n) => n + 1) : undefined,
-      trapFocus: !razorpayOrderId,
+      trapFocus: !razorpayOrderId && upi.status !== "open",
       onClose: closeModal,
       confirmingExit,
       onStay: () => setConfirmingExit(false),
@@ -1155,9 +1153,9 @@ const Checkout = ({ asModal = false, onClose }) => {
         onRemove: (code) => { removePendingCoupon(code); setCouponCodes((prev) => prev.filter((c) => c !== code)); },
       },
       payments: {
-        qr: canShowQr || !shippingAddress.address ? qr : { status: "loading" },
         method: paymentMethod,
         onlineKey: payKey,
+        confirming: upi.status === "confirming",
         totals,
         disabled: processing || cartLoading || !!quoteError,
         onOnline: (key) => startPay("razorpay", key),
@@ -1193,10 +1191,30 @@ const Checkout = ({ asModal = false, onClose }) => {
           <RazorpayButton
             amount={amount} currency={currency}
             name={`${shippingAddress.firstName} ${shippingAddress.lastName}`}
-            email={user?.email} contact={shippingAddress.phone}
+            email={asModal ? email : user?.email} contact={shippingAddress.phone}
             orderId={razorpayOrderId} keyId={razorpayKeyId}
             method={asModal ? payKey : undefined}
             onSuccess={handleRazorpaySuccess} onError={handleRazorpayError}
+            autoOpen
+          />
+        </div>
+      )}
+
+      {upi.status === "open" && (
+        <div hidden>
+          <RazorpayButton
+            amount={upi.amount / 100}
+            name={`${shippingAddress.firstName} ${shippingAddress.lastName}`}
+            email={email} contact={shippingAddress.phone}
+            orderId={upi.razorpayOrderId} keyId={upi.key}
+            method="upi"
+            // Otherwise the QR starts blurred on tablets, behind a "Refresh QR" button.
+            theme={{ hide_topbar: true }}
+            onSuccess={upi.confirm}
+            onError={(err) => {
+              upi.dismiss();
+              if (err?.reason !== "user_cancelled") alert(`${err?.description || "The payment didn't go through"}. No money was deducted — if it was, it will be refunded automatically.`, "Payment Failed");
+            }}
             autoOpen
           />
         </div>

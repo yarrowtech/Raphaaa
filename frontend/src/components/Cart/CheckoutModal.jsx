@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import axios from "axios";
 import { toast } from "sonner";
-import { SiGooglepay, SiPaytm, SiPhonepe } from "react-icons/si";
 import Logo from "../../assets/logo1.png";
 import { addToCart } from "../../redux/slices/cartSlice";
 import { cachedGet } from "../../utils/httpCache";
@@ -33,6 +32,7 @@ const D = {
   down: "M6 9l6 6 6-6",
   right: "M9 5l7 7-7 7",
   percent: "M12 3l2.3 1.8 2.9-.2.8 2.8 2.4 1.6-1 2.7 1 2.7-2.4 1.6-.8 2.8-2.9-.2L12 21l-2.3-1.8-2.9.2-.8-2.8-2.4-1.6 1-2.7-1-2.700L6 7.400l.8-2.8 2.9.2zM9.5 14.500l5-5M9.5 9.500h.01M14.5 14.500h.01",
+  qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M20 18v2h-2M14 20h1",
   card: "M3 6h18v12H3zM3 10h18M7 15h3",
   bank: "M3 10l9-6 9 6zM5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20h18",
   wallet: "M4 7h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4zM4 7l10-3v3M16 13h1",
@@ -344,39 +344,7 @@ const Ribbon = ({ children }) => (
   <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 rounded-b-md rounded-t-sm bg-[#0FA958] px-2 text-[10px] leading-[14px] font-bold text-white whitespace-nowrap">{children}</span>
 );
 
-/* Payment QR, shown by itself once the order can be paid. */
-const QrBox = ({ qr }) => {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (qr.status !== "open") return undefined;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [qr.status, qr.expiresAt]);
-  const left = qr.status === "open" ? Math.max(0, Math.floor((new Date(qr.expiresAt) - now) / 1000)) : 0;
-  const live = qr.status === "open" && left > 0;
-  return (
-    <div className="shrink-0 w-[124px] text-center">
-      <div className="flex h-[124px] w-[124px] items-center justify-center overflow-hidden rounded-lg border border-gray-200 bg-white p-1.5 text-[11px] text-gray-500">
-        {live ? (
-          <img src={qr.image} alt={`QR code to pay ${inr(qr.amount)}`} className="h-full w-full" />
-        ) : qr.status === "loading" ? (
-          <Spinner className="h-6 w-6 border-[3px] text-[#38B6F1]" />
-        ) : qr.status === "idle" ? (
-          <span className="px-1">Add a delivery address to see the QR code</span>
-        ) : (
-          <span>
-            {qr.status === "error" ? "Couldn't load the QR code" : "QR code expired"}
-            <button type="button" onClick={qr.reload} className="mt-1.5 block w-full font-bold text-gray-900 underline">{qr.status === "error" ? "Try again" : "Get a new one"}</button>
-          </span>
-        )}
-      </div>
-      {live && <p className="mt-1 text-[10.5px] text-gray-500">Valid for <b className="tabular-nums text-gray-900">{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</b> mins</p>}
-    </div>
-  );
-};
-
-const Payments = ({ qr, method, onlineKey, totals, disabled, busy, failed, onOnline, onCod, onPlaceCod }) => {
+const Payments = ({ method, onlineKey, confirming, totals, disabled, busy, failed, onOnline, onCod, onPlaceCod }) => {
   const online = totals.razorpay;
   const cod = totals.cash_on_delivery;
   // Only claimed when the store's real prices differ between the two.
@@ -388,27 +356,10 @@ const Payments = ({ qr, method, onlineKey, totals, disabled, busy, failed, onOnl
   return (
     <>
       {saving > 0 && <p className="mb-3 rounded-md bg-gray-200/80 px-2.5 py-1 text-[12px]">Save {inr(saving)} when you pay online</p>}
+      {confirming && <p role="status" className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-700">Payment received. Placing your order…</p>}
       <div className="space-y-2.5">
-        <div className={`${card} relative px-3 py-2.5`}>
-          {saving > 0 && <Ribbon>Get {inr(saving)} off</Ribbon>}
-          <div className="flex items-center justify-between text-[13px] font-bold"><span>UPI</span><span>{price(online)}</span></div>
-          <div className="mt-2 flex items-center gap-3">
-            <QrBox qr={qr} />
-            <div className="min-w-0 flex-1 text-[12px]">
-              <p className="font-semibold">Scan with your phone&apos;s camera</p>
-              <p className="mt-0.5 text-[11px] text-gray-500">Then pay with any UPI app. Your order is placed automatically.</p>
-              <span aria-hidden className="mt-1.5 flex -space-x-1">
-                {[[SiPaytm, "#00BAF2", 16], [SiPhonepe, "#5F259F", 14], [SiGooglepay, "#4285F4", 18]].map(([Brand, color, size]) => (
-                  <span key={color} className="w-6 h-6 rounded-full border border-gray-200 bg-white flex items-center justify-center" style={{ color }}><Brand size={size} /></span>
-                ))}
-              </span>
-              <button type="button" disabled={disabled} onClick={() => onOnline("upi")} className="mt-2 h-7 px-3 rounded-md bg-[#38B6F1] text-[12px] font-bold text-black hover:bg-[#25a8e6] disabled:opacity-60">
-                {waiting("upi") ? <Spinner /> : "Pay with UPI ID"}
-              </button>
-            </div>
-          </div>
-        </div>
-        {[["card", "Debit/Credit Cards", D.card], ["netbanking", "Netbanking", D.bank], ["wallet", "Wallets", D.wallet]].map(([key, label, icon]) => (
+        {/* UPI opens Razorpay on its QR code. */}
+        {[["upi", "UPI", D.qr], ["card", "Debit/Credit Cards", D.card], ["netbanking", "Netbanking", D.bank], ["wallet", "Wallets", D.wallet]].map(([key, label, icon]) => (
           <button key={key} type="button" disabled={disabled} onClick={() => onOnline(key)} className={row}>
             {saving > 0 && <Ribbon>Get {inr(saving)} off</Ribbon>}
             <Icon d={icon} />

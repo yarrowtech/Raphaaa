@@ -1044,9 +1044,9 @@ const verifyPayment = async (req, res) => {
 };
 router.post("/verify-payment", protect, verifyPayment);
 
-// 🔹 QR shown at checkout: create, check (polled by the page) and cancel
+// 🔹 UPI QR shown at checkout: create, check and close
 const qrPayments = require("../services/qrPaymentService")({ priceCheckout, buildOrder, verifyPayment });
-const QrPayment = require("../models/QrPayment");
+const CheckoutQr = require("../models/CheckoutQr");
 const qrRoute = (action) => async (req, res) => {
   try {
     res.set("Cache-Control", "no-store");
@@ -1058,17 +1058,19 @@ const qrRoute = (action) => async (req, res) => {
   }
 };
 const findOwnQr = async (req) => {
-  const doc = mongoose.isValidObjectId(req.params.id) && (await QrPayment.findOne({ _id: req.params.id, user: req.user._id }));
+  const doc = mongoose.isValidObjectId(req.params.id) && (await CheckoutQr.findOne({ _id: req.params.id, user: req.user._id }));
   if (!doc) throw Object.assign(new Error("QR code not found"), { status: 404 });
   return doc;
 };
 router.post("/qr", protect, qrRoute((req) => qrPayments.create(req.user, req.body)));
 router.get("/qr/:id", protect, qrRoute(async (req) => {
-  const { id, status, orderId } = await qrPayments.present(await qrPayments.refresh(await findOwnQr(req)));
+  const doc = await findOwnQr(req);
+  await qrPayments.seen(doc);
+  const { id, status, orderId } = qrPayments.present(await qrPayments.refresh(doc));
   return { id, status, orderId };
 }));
 router.post("/qr/:id/close", protect, qrRoute(async (req) => {
-  const { id, status, orderId } = await qrPayments.present(await qrPayments.close(await findOwnQr(req)));
+  const { id, status, orderId } = qrPayments.present(await qrPayments.close(await findOwnQr(req)));
   return { id, status, orderId };
 }));
 
