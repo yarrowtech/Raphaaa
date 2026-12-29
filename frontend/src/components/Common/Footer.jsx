@@ -9,11 +9,18 @@ import {
 } from "react-icons/fa";
 import { HiArrowRight } from "react-icons/hi";
 import { getActiveSocialLinks, getSocialIcon } from "../../utils/socialLinks";
+import useShippingConfig from "../../hooks/useShippingConfig";
 
 const Footer = () => {
   const [subscribe,   setSubscribe]   = useState("");
   const [loading,     setLoading]     = useState(false);
   const [contactInfo, setContactInfo] = useState(null);
+  const shipConfig = useShippingConfig();
+  const shippingNote = !shipConfig
+    ? "Delivered to your door"
+    : shipConfig.base <= 0 || shipConfig.freeAbove <= 0
+    ? "On all orders"
+    : `On orders above ₹${shipConfig.freeAbove.toLocaleString("en-IN")}`;
   const socialLinks = getActiveSocialLinks(contactInfo);
 
   useEffect(() => {
@@ -50,8 +57,8 @@ const Footer = () => {
         <div className="max-w-7xl mx-auto px-4 py-5">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {[
-              { icon: <FaTruck   className="text-sky-600 text-xl" />,   title: "Free Shipping",       sub: "On orders above ₹999" },
-              { icon: <FaUndo    className="text-blue-600 text-xl" />,  title: "Easy 15-Day Returns", sub: "Hassle-free returns" },
+              { icon: <FaTruck   className="text-sky-600 text-xl" />,   title: "Free Shipping",       sub: shippingNote },
+              { icon: <FaUndo    className="text-blue-600 text-xl" />,  title: "Easy 7-Day Returns", sub: "Hassle-free returns" },
               { icon: <FaLock    className="text-sky-700 text-xl" />,   title: "Secure Payments",     sub: "100% safe & encrypted" },
               { icon: <FaHeadset className="text-blue-700 text-xl" />,  title: "24/7 Support",        sub: "We're always here" },
             ].map(({ icon, title, sub }) => (

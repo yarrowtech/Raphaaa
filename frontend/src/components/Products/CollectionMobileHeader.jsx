@@ -4,6 +4,7 @@ import { useSelector } from "react-redux";
 import axios from "axios";
 import SearchBar from "../Common/SearchBar";
 import useWishlistCount from "../../hooks/useWishlistCount";
+import useCartDrawer from "../../hooks/useCartDrawer";
 
 /**
  * Mobile / tablet (< 1024px) header for collection pages:
@@ -32,6 +33,7 @@ const Icon = ({ d, size = 22 }) => (
 );
 
 const CollectionMobileHeader = ({ title, compact = false, onBack, showAccount = false }) => {
+  const { openCart } = useCartDrawer();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useSelector((s) => s.auth);
@@ -101,14 +103,14 @@ const CollectionMobileHeader = ({ title, compact = false, onBack, showAccount = 
             )}
           </Link>
           )}
-          <Link to="/cart" aria-label={`Cart, ${cartCount} items`} className="relative w-10 h-10 flex items-center justify-center text-[#111111] rounded-full active:bg-gray-100">
+          <button type="button" onClick={openCart} aria-label={`Cart, ${cartCount} items`} className="relative w-10 h-10 flex items-center justify-center text-[#111111] rounded-full active:bg-gray-100">
             <Icon d="M5 8h14l-1 12H6L5 8zM9 8V6a3 3 0 0 1 6 0v2" />
             {cartCount > 0 && (
               <span className="absolute top-1 right-0.5 min-w-4 h-4 px-1 rounded-full bg-[#E11B22] text-white text-[9px] font-bold leading-4 text-center">
                 {cartCount > 99 ? "99+" : cartCount}
               </span>
             )}
-          </Link>
+          </button>
         </div>
       </div>
 

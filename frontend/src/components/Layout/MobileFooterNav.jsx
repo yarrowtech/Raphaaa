@@ -4,8 +4,10 @@ import { FaStore, FaHeart, FaShoppingBag, FaUser } from "react-icons/fa";
 import { useSelector } from "react-redux";
 import { BiSolidHome } from "react-icons/bi";
 import useWishlistCount from "../../hooks/useWishlistCount";
+import useCartDrawer from "../../hooks/useCartDrawer";
 
 const MobileFooterNav = () => {
+  const { isOpen: cartOpen, openCart } = useCartDrawer();
   const { cart } = useSelector((state) => state.cart);
   const navigate = useNavigate();
   const location = useLocation();
@@ -86,21 +88,17 @@ const MobileFooterNav = () => {
 
         {/* Cart */}
         <li className="flex-1">
-          <NavLink to="/cart" className={({ isActive }) => itemCls(isActive)}>
-            {({ isActive }) => (
-              <>
-                <span className={`${bubbleCls(isActive)} relative`}>
-                  <FaShoppingBag className={`transition-all duration-200 ${isActive ? "text-[21px]" : "text-[19px]"}`} />
-                  {cartItemCount > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-sky-500 text-white text-[9px] font-bold leading-4 text-center">
-                      {cartItemCount > 99 ? "99+" : cartItemCount}
-                    </span>
-                  )}
+          <button type="button" onClick={openCart} aria-label={`Cart, ${cartItemCount} items`} className={itemCls(cartOpen)}>
+            <span className={`${bubbleCls(cartOpen)} relative`}>
+              <FaShoppingBag className={`transition-all duration-200 ${cartOpen ? "text-[21px]" : "text-[19px]"}`} />
+              {cartItemCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-sky-500 text-white text-[9px] font-bold leading-4 text-center">
+                  {cartItemCount > 99 ? "99+" : cartItemCount}
                 </span>
-                <span className={labelCls(isActive)}>Cart</span>
-              </>
-            )}
-          </NavLink>
+              )}
+            </span>
+            <span className={labelCls(cartOpen)}>Cart</span>
+          </button>
         </li>
 
         {/* Profile */}

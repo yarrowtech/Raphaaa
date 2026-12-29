@@ -1,5 +1,5 @@
 import { useEffect, lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
 import UserLayout from "./components/Layout/UserLayout";
 import { CurveTransitionProvider } from "./components/Common/CurveTransition";
 const Home = lazy(() => import("./pages/Home"));
@@ -18,7 +18,6 @@ const CollectionPage = lazy(() => import("./pages/CollectionPage"));
 const StudioPage = lazy(() => import("./pages/StudioPage"));
 const ProductDetails = lazy(() => import("./components/Products/ProductDetails"));
 const Checkout = lazy(() => import("./components/Cart/Checkout"));
-const CartPage = lazy(() => import("./components/Cart/CartPage"));
 const OrderDetailsPage = lazy(() => import("./pages/OrderDetailsPage"));
 const TrackOrderPage = lazy(() => import("./pages/TrackOrderPage"));
 const InvoiceRedirect = lazy(() => import("./pages/InvoiceRedirect"));
@@ -152,7 +151,8 @@ const App = () => {
             <Route path="studio" element={<StudioPage />} />
             <Route path="product/:slug" element={<ProductDetails />} />
             <Route path="product/:slug/p/:sku" element={<ProductDetails />} />
-            <Route path="cart" element={<CartPage />} />
+            {/* The cart is a drawer; /cart links open it over the home page */}
+            <Route path="cart" element={<Navigate to="/" replace state={{ cartOpen: true }} />} />
             <Route path="checkout" element={<Checkout />} />
             <Route path="order/:id" element={<OrderDetailsPage />} />
             <Route path="track/:id" element={<TrackOrderPage />} />

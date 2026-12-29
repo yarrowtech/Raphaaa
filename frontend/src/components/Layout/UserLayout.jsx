@@ -7,6 +7,7 @@ import ScrollToTopButton from '../Common/ScrollToTopButton'
 import WhatsAppWidget from '../Common/WhatsAppWidget'
 import ExitIntentPopup from '../Common/ExitIntentPopup'
 import MobileFooterNav from './MobileFooterNav'
+import CartDrawer from './CartDrawer'
 import { fetchCart } from '../../redux/slices/cartSlice'
 import PushNotificationRegistrar from '../Common/PushNotificationRegistrar'
 
@@ -18,7 +19,6 @@ const UserLayout = () => {
   const isTrackPage = /^\/track\/[^/]+$/.test(location.pathname)
   const isMyOrdersPage = location.pathname === "/my-orders"
   const isCheckoutPage = location.pathname === "/checkout"
-  const isCartPage = location.pathname === "/cart"
   const isCollectionsPage = location.pathname.startsWith("/collections/")
   const isProductPage = location.pathname.startsWith("/product/")
   const isWishlistPage = location.pathname === "/wishlist"
@@ -40,15 +40,14 @@ const UserLayout = () => {
     "/shipping-policy": "Shipping Policy",
   }
   const infoTitle = INFO_PAGES[location.pathname]
-  const hideMobileFooterMenu = Boolean(infoTitle) || isCheckoutPage || isSettingsPage || isUpdateProfilePage || isMyOrdersPage || isOrderDetailsPage || isTrackPage || isWishlistPage || isCartPage || isCollectionsPage || isProductPage
-  const hideNavbarOnMobile = Boolean(infoTitle) || isCollectionsPage || isMyOrdersPage || isOrderDetailsPage || isTrackPage || isWishlistPage || isProductPage || isCartPage || location.pathname === "/profile" || isRecentlyViewedPage || isMyActivityPage || isSettingsPage || isUpdateProfilePage
+  const hideMobileFooterMenu = Boolean(infoTitle) || isCheckoutPage || isSettingsPage || isUpdateProfilePage || isMyOrdersPage || isOrderDetailsPage || isTrackPage || isWishlistPage || isCollectionsPage || isProductPage
+  const hideNavbarOnMobile = Boolean(infoTitle) || isCollectionsPage || isMyOrdersPage || isOrderDetailsPage || isTrackPage || isWishlistPage || isProductPage || location.pathname === "/profile" || isRecentlyViewedPage || isMyActivityPage || isSettingsPage || isUpdateProfilePage
   const hideFooterOnMobileRoutes = [
     "/profile",
     "/login",
     "/register",
     "/forgot-password",
     "/checkout",
-    "/cart",
   ]
   const hideFooterOnMobile = hideFooterOnMobileRoutes.includes(location.pathname) || isOrderDetailsPage || isRecentlyViewedPage || isMyActivityPage
   const hideFooterOnMobileOnly = (Boolean(infoTitle) && !isContactPage && !isAboutPage) || isMyOrdersPage || isSettingsPage || isUpdateProfilePage
@@ -121,6 +120,7 @@ const UserLayout = () => {
       <div className="hidden lg:block">
         <ScrollToTopButton/>
       </div>
+      <CartDrawer />
       <WhatsAppWidget />
       <ExitIntentPopup />
       {user?._id && <PushNotificationRegistrar />}

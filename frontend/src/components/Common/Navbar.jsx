@@ -14,8 +14,10 @@ import useSmartLoader from "../../hooks/useSmartLoader";
 import { toast } from "sonner";
 import Logo from "../../assets/logo1.png";
 import useAvailableGenders from "../../hooks/useAvailableGenders";
+import useCartDrawer from "../../hooks/useCartDrawer";
 
 const Navbar = () => {
+  const { openCart } = useCartDrawer();
   const [wishlistDrawerOpen, setWishlistDrawerOpen] = useState(false);
   const [wishlistItems, setWishlistItems] = useState([]);
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
@@ -364,7 +366,7 @@ const Navbar = () => {
 
           {/* 3. Bag */}
           <button
-            onClick={() => navigate("/cart")}
+            onClick={openCart}
             aria-label={`Bag, ${cartItemCount} items`}
             className="storefront-bag relative flex items-center justify-center w-9 h-9"
             style={{ border: 0, background: "transparent" }}

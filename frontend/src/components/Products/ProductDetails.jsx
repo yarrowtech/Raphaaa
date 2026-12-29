@@ -11,6 +11,9 @@ import {
   fetchSimilarProducts,
 } from "../../redux/slices/productsSlice";
 import { addToCart } from "../../redux/slices/cartSlice";
+import useCartDrawer from "../../hooks/useCartDrawer";
+import useShippingConfig from "../../hooks/useShippingConfig";
+import { readSavedLocation, saveLocation } from "../Common/DeliveryLocationSheet";
 import Skeleton from "react-loading-skeleton";
 import "react-loading-skeleton/dist/skeleton.css";
 import { BsPatchCheckFill, BsSearch, BsCartPlus, BsCartCheck } from "react-icons/bs";
@@ -84,8 +87,6 @@ const ProductDetails = () => {
   const [prebookSubmitting, setPrebookSubmitting] = useState(false);
 
   const [pincode, setPincode] = useState("");
-  const [deliveryInfo, setDeliveryInfo] = useState(null);
-  const [isCheckingDelivery, setIsCheckingDelivery] = useState(false);
   const [] = useState(false);
 
   const productFetchId = selectedProduct?._id;
@@ -278,9 +279,10 @@ const ProductDetails = () => {
       )]
     : selectedProduct?.sizes || [];
 
-  const getSizeStock = (size) => {
-    if (hasColorVariants && activeColorVariant) {
-      const sz = activeColorVariant.sizes.find(
+  const getSizeStock = (size, forColor = selectedColor) => {
+    const sameColor = (c) => String(c || "").toLowerCase() === String(forColor || "").toLowerCase();
+    if (hasColorVariants) {
+      const sz = selectedProduct.colorVariants.find((cv) => sameColor(cv.color))?.sizes.find(
         (s) => String(s.size || "").toLowerCase() === String(size || "").toLowerCase()
       );
       return Number(sz?.countInStock || 0);
@@ -288,7 +290,7 @@ const ProductDetails = () => {
     if (hasLegacyVariants) {
       const v = selectedProduct.variants.find(
         (v) =>
-          String(v.color || "").toLowerCase() === String(selectedColor || "").toLowerCase() &&
+          sameColor(v.color) &&
           String(v.size  || "").toLowerCase() === String(size  || "").toLowerCase()
       );
       return Number(v?.countInStock || 0);
@@ -556,7 +558,7 @@ const ProductDetails = () => {
       (it) => String(it?.productId) === String(selectedProduct?._id) && String(it?.size || "") === String(selectedSize)
     )
   );
-  const goToCart = () => navigate("/cart");
+  const { openCart: goToCart } = useCartDrawer();
   const handleInlineBuyNow = () => {
     if (needsSize()) {
       setSizeShake((n) => n + 1);
@@ -640,7 +642,10 @@ const ProductDetails = () => {
   /* Delivery location chosen in the mobile "Select Delivery Location" sheet
      (saved address, typed pincode or current location). Falls back to the
      user's default address. */
-  const [pickedLoc, setPickedLoc] = React.useState(null); // { pin, label }
+  const [pickedLoc, setPickedLoc] = React.useState(() => {
+    const saved = readSavedLocation();
+    return saved?.pin ? { pin: saved.pin, label: saved.label || "" } : null;
+  }); // { pin, label }
   const [addrSheetOpen, setAddrSheetOpen] = React.useState(false);
   const [newAddrOpen, setNewAddrOpen] = React.useState(false);
   React.useEffect(() => {
@@ -655,6 +660,7 @@ const ProductDetails = () => {
     : null;
   const activeLoc = pickedLoc || (etaUser ? defaultLoc : null);
   const etaPin = activeLoc?.pin || "";
+  const [etaRetry, setEtaRetry] = React.useState(0);
   const [etaDate, setEtaDate] = React.useState(null);
   const [etaInfo, setEtaInfo] = React.useState(null); // full /delivery/check response
   React.useEffect(() => {
@@ -672,7 +678,49 @@ const ProductDetails = () => {
       })
       .catch(() => alive && setEtaInfo({ error: true }));
     return () => { alive = false; };
-  }, [etaPin]);
+  }, [etaPin, etaRetry]);
+  // Remember the pincode (not the full address) so the next product shows its date straight away.
+  React.useEffect(() => {
+    if (pickedLoc?.pin) saveLocation({ pin: pickedLoc.pin, label: pickedLoc.label || "" });
+  }, [pickedLoc]);
+  // The desktop pincode box and the mobile address sheet share one location.
+  React.useEffect(() => { if (etaPin) setPincode(etaPin); }, [etaPin]);
+  React.useEffect(() => {
+    if (!/^\d{6}$/.test(pincode) || pincode === etaPin) return undefined;
+    const timer = setTimeout(() => setPickedLoc({ pin: pincode, label: "" }), 450);
+    return () => clearTimeout(timer);
+  }, [pincode, etaPin]);
+  const isCheckingDelivery = Boolean(etaPin) && pincode === etaPin && !etaInfo;
+  const deliveryInfo = !etaInfo || pincode !== etaPin
+    ? null
+    : etaInfo.error
+    ? { isDeliverable: false, message: "Unable to check delivery now. Please try again." }
+    : etaInfo;
+
+  /* Returns: the product's own window, counted from the estimated delivery date. */
+  const returnPolicy = selectedProduct?.returnPolicy;
+  const returnDays = Number.isFinite(Number(returnPolicy?.days ?? 7)) ? Number(returnPolicy?.days ?? 7) : 7;
+  const isReturnable = returnPolicy?.eligible !== false && returnDays > 0;
+  const returnByDate = (() => {
+    if (!isReturnable || !etaInfo?.isDeliverable || !etaInfo.deliveryDate) return "";
+    const d = new Date(etaInfo.deliveryDate);
+    if (isNaN(d)) return "";
+    d.setDate(d.getDate() + returnDays);
+    return d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+  })();
+  /* Delivery charge, by the same rules the checkout uses. */
+  const shipConfig = useShippingConfig();
+  const deliveryFeeText = (() => {
+    if (!shipConfig) return "";
+    const rupees = (n) => `₹${n.toLocaleString("en-IN")}`;
+    const extra = Number(selectedProduct?.extraShippingCharge) || 0;
+    const baseFree =
+      selectedProduct?.freeShipping === true ||
+      shipConfig.base <= 0 ||
+      Number(displayPrice || 0) * quantity >= shipConfig.freeAbove;
+    if (baseFree) return extra > 0 ? `${rupees(extra)} delivery charge` : "Free delivery";
+    return `${rupees(shipConfig.base + extra)} delivery · ${extra > 0 ? "less" : "free"} above ${rupees(shipConfig.freeAbove)}`;
+  })();
   React.useEffect(() => {
     if (!addrSheetOpen) return undefined;
     document.body.style.overflow = "hidden";
@@ -1203,9 +1251,6 @@ const ProductDetails = () => {
       selectedProduct.images?.[0]?.url ||
       "";
     if (firstImg && !mainImage) setMainImage(firstImg);
-    if (!selectedColor && Array.isArray(selectedProduct.colorVariants) && selectedProduct.colorVariants.length > 0) {
-      setSelectedColor(selectedProduct.colorVariants[0].color || "");
-    }
   }, [selectedProduct]);
 
   useEffect(() => {
@@ -1225,6 +1270,32 @@ const ProductDetails = () => {
     }
   }, [selectedColor]);
 
+  // Always keep a colour and size selected: the first ones in stock by default.
+  // Runs before the SKU effect below, so a SKU in the URL still wins.
+  useEffect(() => {
+    if (!selectedProduct) return;
+    const includes = (list, value) =>
+      list.some((x) => String(x).toLowerCase() === String(value || "").toLowerCase());
+
+    if (effectiveColors.length > 0 && !includes(effectiveColors, selectedColor)) {
+      const hasStock = (color) =>
+        hasColorVariants
+          ? selectedProduct.colorVariants.find((cv) => cv.color === color)?.sizes.some((s) => Number(s.countInStock) > 0)
+          : hasLegacyVariants
+          ? selectedProduct.variants.some((v) => v.color === color && Number(v.countInStock) > 0)
+          : true;
+      setSelectedColor(effectiveColors.find(hasStock) || effectiveColors[0]);
+      setSelectedSize("");
+      return; // sizes depend on the colour, so pick one on the next pass
+    }
+
+    if (effectiveSizes.length > 0 && !includes(effectiveSizes, selectedSize)) {
+      const size =
+        effectiveSizes.find((s) => getSizeStock(s) > 0) || (isPrebookOpenMode ? effectiveSizes[0] : "");
+      if (size !== selectedSize) setSelectedSize(size);
+    }
+  }, [selectedProduct, selectedColor, selectedSize]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!selectedProduct) return;
 
@@ -1239,10 +1310,6 @@ const ProductDetails = () => {
           }
         }
       }
-      if (!selectedColor && selectedProduct.colorVariants[0]?.color) {
-        setSelectedColor(selectedProduct.colorVariants[0].color);
-      }
-      // Size is intentionally NOT pre-selected — the shopper must pick one.
       return;
     }
 
@@ -1255,8 +1322,6 @@ const ProductDetails = () => {
           return;
         }
       }
-      if (!selectedColor && selectedProduct.variants[0]?.color)
-        setSelectedColor(selectedProduct.variants[0].color);
     }
   }, [selectedProduct, hasColorVariants, hasLegacyVariants, sku]);
 
@@ -1300,80 +1365,16 @@ const ProductDetails = () => {
     }
   };
 
-  const checkDeliveryAvailability = async (pincode) => {
-    setIsCheckingDelivery(true);
-
-    const isValidPincode = /^\d{6}$/.test(pincode);
-
-    if (!isValidPincode) {
-      setDeliveryInfo({
-        isDeliverable: false,
-        message: "Please enter a valid 6-digit pincode",
-      });
-      setIsCheckingDelivery(false);
-      return;
-    }
-
-    try {
-      const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL}/api/products/delivery/check?pincode=${encodeURIComponent(
-          pincode
-        )}&cod=0`
-      );
-      const data = await response.json();
-      if (!response.ok || !data?.success) {
-        setDeliveryInfo({
-          isDeliverable: false,
-          message: data?.message || "Unable to check delivery now.",
-        });
-        return;
-      }
-      setDeliveryInfo({
-        isDeliverable: Boolean(data.isDeliverable),
-        message: data.message || "Delivery check completed",
-        deliveryDate: data.deliveryDate || null,
-        deliveryDays: data.deliveryDays ?? null,
-        location: data.location || null,
-        courierName: data.courierName || null,
-        courierCount: data.courierCount || 0,
-        codAvailable: Boolean(data.codAvailable),
-      });
-    } catch (error) {
-      console.error("Error checking delivery:", error);
-      setDeliveryInfo({
-        isDeliverable: false,
-        message: "Error checking delivery availability. Please try again.",
-      });
-    } finally {
-      setIsCheckingDelivery(false);
-    }
-  };
-
   const handleDeliveryCheck = () => {
-    if (pincode.trim()) {
-      checkDeliveryAvailability(pincode.trim());
-    } else {
-      toast.error("Please enter a pincode", { duration: 1500 });
+    const pin = pincode.trim();
+    if (!/^\d{6}$/.test(pin)) {
+      toast.error("Please enter a valid 6-digit pincode", { duration: 1500 });
+    } else if (pin !== etaPin) {
+      setPickedLoc({ pin, label: "" });
+    } else if (etaInfo?.error) {
+      setEtaRetry((n) => n + 1);
     }
   };
-
-  useEffect(() => {
-    const pin = String(pincode || "").trim();
-
-    if (!pin) {
-      setDeliveryInfo(null);
-      return;
-    }
-
-    if (!/^\d{0,6}$/.test(pin)) return;
-    if (pin.length !== 6) return;
-
-    const timer = setTimeout(() => {
-      checkDeliveryAvailability(pin);
-    }, 450);
-
-    return () => clearTimeout(timer);
-  }, [pincode]);
 
   const handleAddToCart = () => {
     if (isOutOfStock) {
@@ -2434,7 +2435,8 @@ const ProductDetails = () => {
                               key={color}
                               onClick={() => {
                                 setSelectedColor(color);
-                                setSelectedSize("");
+                                // Keep the chosen size if this colour has it; otherwise a default is picked.
+                                if (getSizeStock(selectedSize, color) <= 0) setSelectedSize("");
                                 const firstImg = cvEntry?.images?.[0]?.url;
                                 if (firstImg) {
                                   setMainImage(firstImg);
@@ -2708,6 +2710,7 @@ const ProductDetails = () => {
                                 {Number(etaInfo.deliveryDays) <= 3 ? "Express delivery" : "Standard delivery"} in {etaInfo.deliveryDays} day{Number(etaInfo.deliveryDays) > 1 ? "s" : ""}
                               </span>
                             )}
+                            {deliveryFeeText && <span className="block text-[12px] font-semibold text-[#16A34A]">{deliveryFeeText}</span>}
                           </span>
                         ) : (
                           <span className="text-[15px] text-[#707072]">{etaInfo?.error ? "Couldn't fetch the delivery date" : "Checking delivery date…"}</span>
@@ -2730,10 +2733,11 @@ const ProductDetails = () => {
                           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5" /></svg>
                           <span className="absolute -right-1.5 -bottom-1 w-4 h-4 rounded-full bg-[#16A34A] ring-2 ring-white text-white flex items-center justify-center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
                         </span>
-                        <span className="text-[15px] font-bold text-[#17181A]">
-                          {selectedProduct?.returnPolicy?.eligible === false
-                            ? "This item is not returnable"
-                            : `Hassle free ${Number(selectedProduct?.returnPolicy?.days || 7)} days Return & Exchange`}
+                        <span>
+                          <span className="block text-[15px] font-bold text-[#17181A]">
+                            {isReturnable ? `Hassle free ${returnDays} days Return & Exchange` : "This item is not returnable"}
+                          </span>
+                          {returnByDate && <span className="block text-[12px] text-[#5E605F]">Return until {returnByDate}</span>}
                         </span>
                       </li>
                     </ul>
@@ -2894,16 +2898,11 @@ const ProductDetails = () => {
                       </button>
                     </div>
                     <div className="grid grid-cols-3 gap-2 text-xs text-[#3F4140]">
-                      {(() => {
-                        const rp = selectedProduct?.returnPolicy;
-                        const returnLabel =
-                          rp && rp.eligible === false ? "No returns" : `${Number(rp?.days || 7)}-day returns`;
-                        return [
-                          { icon: "🚚", label: "Free above ₹999" },
-                          { icon: "↩", label: returnLabel },
-                          { icon: "✔", label: "100% authentic" },
-                        ];
-                      })().map(({ icon, label }) => (
+                      {[
+                        ...(deliveryFeeText ? [{ icon: "🚚", label: deliveryFeeText }] : []),
+                        { icon: "↩", label: isReturnable ? `${returnDays}-day returns` : "No returns" },
+                        { icon: "✔", label: "100% authentic" },
+                      ].map(({ icon, label }) => (
                         <div key={label} className="flex items-center gap-1.5">
                           <span className="text-[#1F4D3A]">{icon}</span>
                           <span>{label}</span>
@@ -2938,7 +2937,18 @@ const ProductDetails = () => {
                         <p className="font-semibold">{deliveryInfo.message}</p>
                         {deliveryInfo.isDeliverable && deliveryInfo.deliveryDate && (
                           <p className="mt-0.5 text-xs">
-                            Estimated: <strong>{deliveryInfo.deliveryDate}</strong> ({deliveryInfo.deliveryDays} days)
+                            Get it by <strong>{etaDate}</strong>
+                            {Number(deliveryInfo.deliveryDays) > 0 && ` (${deliveryInfo.deliveryDays} day${Number(deliveryInfo.deliveryDays) > 1 ? "s" : ""})`}
+                          </p>
+                        )}
+                        {returnByDate && (
+                          <p className="mt-0.5 text-xs">
+                            Return until: <strong>{returnByDate}</strong> ({returnDays} days after delivery)
+                          </p>
+                        )}
+                        {deliveryInfo.isDeliverable && deliveryFeeText && (
+                          <p className="mt-0.5 text-xs">
+                            <strong>{deliveryFeeText}</strong>
                           </p>
                         )}
                         {deliveryInfo.isDeliverable && deliveryInfo.courierName && (
@@ -3048,11 +3058,11 @@ const ProductDetails = () => {
                   <span className="text-[#5E605F] text-xs group-open:rotate-180 transition-transform">▾</span>
                 </summary>
                 <div className="mt-3 text-sm text-[#3F4140] space-y-1.5">
-                  <p>Free delivery above ₹999. {selectedProduct?.deliveryPromise?.text || ""}</p>
+                  <p>{[deliveryFeeText && `${deliveryFeeText}.`, etaDate && `Get it by ${etaDate} at ${etaPin}.`, selectedProduct?.deliveryPromise?.text].filter(Boolean).join(" ")}</p>
                   <p>
-                    {selectedProduct?.returnPolicy?.eligible === false
-                      ? "Not eligible for return."
-                      : `${Number(selectedProduct?.returnPolicy?.days || 7)}-day easy returns.`}{" "}
+                    {isReturnable
+                      ? `${returnDays}-day easy returns${returnByDate ? `, until ${returnByDate}` : ""}.`
+                      : "Not eligible for return."}{" "}
                     {selectedProduct?.returnPolicy?.text || ""}
                   </p>
                 </div>

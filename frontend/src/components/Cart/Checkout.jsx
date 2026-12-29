@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import RazorpayButton from "./RazorpayButton";
 import GuestCheckout from "./GuestCheckout";
 import { toast } from "sonner";
@@ -23,6 +23,7 @@ import {
   getPendingCoupons,
   clearPendingCoupons,
   removePendingCoupon,
+  onPendingCouponsChange,
 } from "../../utils/pendingCoupons";
 import { RC, CheckoutHeader } from "./checkoutShared";
 import { displayColorName } from "../../utils/colorCatalog";
@@ -61,6 +62,9 @@ const Checkout = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [guestMode] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  // Opened from the cart drawer: going back returns to that page with the cart open.
+  const backToCart = () => (location.state?.fromCart ? navigate(-1) : navigate("/cart"));
   const dispatch = useDispatch();
   const {
     cart,
@@ -145,6 +149,17 @@ const Checkout = () => {
 
   const [couponCode, setCouponCode] = useState("");
   const [couponCodes, setCouponCodes] = useState(() => getPendingCoupons());
+  // Coupons applied or removed in the cart drawer while it is open over checkout.
+  useEffect(() => {
+    let known = getPendingCoupons();
+    return onPendingCouponsChange((next) => {
+      const before = known;
+      known = next;
+      setCouponCodes((prev) =>
+        [...new Set([...prev.filter((c) => next.includes(c) || !before.includes(c)), ...next])].slice(0, 5)
+      );
+    });
+  }, []);
   const [couponError, setCouponError] = useState("");
   const [couponChecking, setCouponChecking] = useState(false);
   const [walletRedeem, setWalletRedeem] = useState(0);
@@ -857,7 +872,7 @@ const Checkout = () => {
     <div className="lg:hidden min-h-screen bg-[#F1F2F4] text-[#17181A]" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
       {mStep === "address" ? (
         <>
-          <MHeader title="ADDRESS" step={2} onBack={() => navigate("/cart")} />
+          <MHeader title="ADDRESS" step={2} onBack={backToCart} />
 
           <section className="bg-white px-4 py-4 mt-2">
             {hasAddress ? (
@@ -1121,7 +1136,7 @@ const Checkout = () => {
       )}
       <div className="hidden lg:block min-h-screen bg-[#E8ECF8] text-[#111111]" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
 
-        <CheckoutHeader currentStep={currentStep} navigate={navigate} onBack={() => navigate("/cart")} />
+        <CheckoutHeader currentStep={currentStep} navigate={navigate} onBack={backToCart} />
 
         <div className="max-w-[1240px] mx-auto px-4 lg:px-7 pb-28 lg:pb-16 pt-1 lg:pt-2 flex flex-col gap-10 lg:gap-12">
           <div className="flex flex-wrap gap-4 lg:gap-6 items-start">

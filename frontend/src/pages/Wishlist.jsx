@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { addToCart } from "../redux/slices/cartSlice";
+import useCartDrawer from "../hooks/useCartDrawer";
 import { displayColorName } from "../utils/colorCatalog";
 
 const getProductUrl = (item) => {
@@ -57,6 +58,7 @@ const WishlistSkeleton = () => (
 );
 
 const Wishlist = ({ embedded = false, onBack = null }) => {
+  const { openCart } = useCartDrawer();
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
@@ -175,14 +177,14 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
                 <p className="text-[12px] text-[#5E605F] leading-tight">{wishlistItems.length} {wishlistItems.length === 1 ? "item" : "items"}</p>
               )}
             </div>
-            <Link to="/cart" aria-label={`Cart, ${cartCount} items`} className="relative w-10 h-10 flex items-center justify-center rounded-full active:bg-gray-100">
+            <button type="button" onClick={openCart} aria-label={`Cart, ${cartCount} items`} className="relative w-10 h-10 flex items-center justify-center rounded-full active:bg-gray-100">
               <ShoppingBag size={22} />
               {cartCount > 0 && (
                 <span className="absolute top-0.5 right-0.5 min-w-4.5 h-4.5 px-1 rounded-full bg-[#0284C7] text-white text-[10px] font-bold flex items-center justify-center">
                   {cartCount > 99 ? "99+" : cartCount}
                 </span>
               )}
-            </Link>
+            </button>
           </div>
           <div className="lg:hidden h-14" aria-hidden />
         </>
