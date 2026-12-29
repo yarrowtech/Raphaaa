@@ -1,7 +1,7 @@
 import { useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
-import useHomeTheme, { toWide } from "../../hooks/useHomeTheme";
+import useHomeTheme, { toWideSrcSet } from "../../hooks/useHomeTheme";
 
 const API = import.meta.env.VITE_BACKEND_URL;
 export const DEFAULT_THEME = { image: "", textColor: "#111111", buttonColor: "#38b6f1", buttonTextColor: "#111111" };
@@ -9,7 +9,10 @@ export const DEFAULT_THEME = { image: "", textColor: "#111111", buttonColor: "#3
 /* How the section looks. Sizes follow the width of the section itself, so the admin preview can show the phone version too. */
 export const CommunityBannerView = ({ theme, email = "", onEmail, onSubmit, busy = false, preview = false }) => (
   <section className="@container relative w-full overflow-hidden border-y border-gray-200 bg-white" style={{ color: theme.textColor, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-    {theme.image && <img src={toWide(theme.image)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+    {theme.image && (() => {
+      const { src, srcSet } = toWideSrcSet(theme.image);
+      return <img src={src} srcSet={srcSet} sizes="100vw" alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />;
+    })()}
     <div className="relative mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 @2xl:flex-row @2xl:items-center @2xl:justify-between @2xl:gap-8 @2xl:px-6 @2xl:py-5 @5xl:px-10">
       <div className="min-w-0">
         <h2 className="text-[19px] font-extrabold leading-tight tracking-tight @2xl:text-[22px]">Join the Raphaaa Community</h2>

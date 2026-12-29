@@ -7,7 +7,7 @@ import {
   fetchUsers,
   updateUser,
 } from "../../redux/slices/adminSlice";
-import { toast } from "react-toastify";
+import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { RiFileExcel2Line } from "react-icons/ri";
 import {
@@ -556,6 +556,8 @@ const UserManagement = () => {
 
   return (
     <div className="max-w-7xl mx-auto p-4 md:p-6 text-sm">
+      {/* Scoped to this admin page — not loaded sitewide (see App.jsx, which uses sonner instead). */}
+      <ToastContainer position="top-right" autoClose={2000} />
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h2 className="text-lg font-semibold tracking-tight text-gray-900">User Management</h2>

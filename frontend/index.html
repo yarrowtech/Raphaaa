@@ -22,24 +22,21 @@
 
     <link rel="preconnect" href="https://api.raphaaa.com" crossorigin />
     <link rel="preconnect" href="https://res.cloudinary.com" />
-    <!-- Preload the cached home banner before the JS bundle runs (mirrors HomeBanner.jsx) -->
+    <!-- Preload the home banner (LCP image) before the JS bundle runs, so it isn't only
+         discovered after HTML -> JS bundle -> React mount -> API call. The cached slide
+         (from a prior visit) is preloaded instantly; a fresh /api/hero-slides request is
+         also fired right away, in parallel with the JS bundle download, for a cold cache
+         (e.g. a first-time visitor) — whichever resolves first wins the preload. HomeBanner.jsx
+         reuses window.__heroSlidesPromise instead of firing its own duplicate request. -->
     <script>
       (function () {
         try {
           if (location.pathname !== "/") return;
-          var s = JSON.parse(
-            localStorage.getItem("raphaaa:hero-slide") || "null",
-          );
-          if (!s || !s.image) return;
-          var src = s.image,
-            l = document.createElement("link");
-          l.rel = "preload";
-          l.as = "image";
-          l.setAttribute("fetchpriority", "high");
-          var ok =
-            /res\.cloudinary\.com\/.+\/image\/upload\//.test(src) &&
-            !/\/upload\/[^/]*(w_|q_auto|f_auto)/.test(src);
-          var opt = function (w) {
+
+          var optimize = function (src, w) {
+            var ok =
+              /res\.cloudinary\.com\/.+\/image\/upload\//.test(src) &&
+              !/\/upload\/[^/]*(w_|q_auto|f_auto)/.test(src);
             return ok
               ? src.replace(
                   "/image/upload/",
@@ -47,29 +44,74 @@
                 )
               : src;
           };
-          l.href = opt(1600);
-          if (ok) {
-            l.setAttribute(
-              "imagesrcset",
-              [640, 960, 1600, 2400]
-                .map(function (w) {
-                  return opt(w) + " " + w + "w";
-                })
-                .join(", "),
-            );
-            l.setAttribute("imagesizes", "100vw");
-          }
-          document.head.appendChild(l);
+
+          var preloadedSrc = null;
+          var preloadImage = function (src) {
+            if (!src || src === preloadedSrc) return;
+            preloadedSrc = src;
+            var l = document.createElement("link");
+            l.rel = "preload";
+            l.as = "image";
+            l.setAttribute("fetchpriority", "high");
+            l.href = optimize(src, 1600);
+            if (optimize(src, 1600) !== src) {
+              l.setAttribute(
+                "imagesrcset",
+                [640, 960, 1600, 2400]
+                  .map(function (w) {
+                    return optimize(src, w) + " " + w + "w";
+                  })
+                  .join(", "),
+              );
+              l.setAttribute("imagesizes", "100vw");
+            }
+            document.head.appendChild(l);
+          };
+
+          var cached = JSON.parse(
+            localStorage.getItem("raphaaa:hero-slide") || "null",
+          );
+          if (cached && cached.image) preloadImage(cached.image);
+
+          window.__heroSlidesPromise = fetch(
+            "https://api.raphaaa.com/api/hero-slides",
+          )
+            .then(function (r) {
+              return r.json();
+            })
+            .then(function (data) {
+              var first = Array.isArray(data) ? data[0] : null;
+              if (first && first.image) preloadImage(first.image);
+              return data;
+            })
+            .catch(function () {
+              return null;
+            });
         } catch (e) {}
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- All actively-used families combined into a single request (was 6 separate stylesheet requests). -->
+    <!-- All actively-used families combined into a single request (was 6 separate stylesheet requests).
+         Loaded without blocking render: fetched as a non-blocking preload, then switched to a real
+         stylesheet once it's ready (display=swap already covers the brief gap with a fallback font). -->
     <link
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Space+Grotesk:wght@500;600;700&family=Instrument+Serif:ital@0;1&display=swap"
-      rel="stylesheet"
     />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Space+Grotesk:wght@500;600;700&family=Instrument+Serif:ital@0;1&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Space+Grotesk:wght@500;600;700&family=Instrument+Serif:ital@0;1&display=swap"
+      />
+    </noscript>
     <!-- Homemade Apple is only used on /studio — loaded on demand from StudioPage.jsx instead of here. -->
     <!-- Hind Siliguri and Yatra One were loaded sitewide but used nowhere in the app — removed. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />

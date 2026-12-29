@@ -27,19 +27,28 @@ const HomeBanner = () => {
   const [slide, setSlide] = useState(() => readCache());
 
   useEffect(() => {
+    const applyData = (data) => {
+      const first = Array.isArray(data) ? data[0] : null;
+      if (first?.image) {
+        const next = { image: first.image, title: first.title || "" };
+        localStorage.setItem(CACHE_KEY, JSON.stringify(next));
+        setSlide((prev) => (prev?.image === next.image ? prev : next));
+      } else {
+        localStorage.removeItem(CACHE_KEY);
+        setSlide(null);
+      }
+    };
+
+    // index.html already fires this request immediately (before this JS bundle
+    // even finishes downloading) — reuse it instead of firing a duplicate.
+    if (window.__heroSlidesPromise) {
+      window.__heroSlidesPromise.then((data) => data && applyData(data)).catch(() => {});
+      return;
+    }
+
     axios
       .get(`${import.meta.env.VITE_BACKEND_URL}/api/hero-slides`)
-      .then(({ data }) => {
-        const first = Array.isArray(data) ? data[0] : null;
-        if (first?.image) {
-          const next = { image: first.image, title: first.title || "" };
-          localStorage.setItem(CACHE_KEY, JSON.stringify(next));
-          setSlide((prev) => (prev?.image === next.image ? prev : next));
-        } else {
-          localStorage.removeItem(CACHE_KEY);
-          setSlide(null);
-        }
-      })
+      .then(({ data }) => applyData(data))
       .catch(() => {});
   }, []);
 

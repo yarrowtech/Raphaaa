@@ -44,8 +44,6 @@ const Contact = lazy(() => import("./components/Common/Contact"));
 const FAQ = lazy(() => import("./components/Common/FAQ"));
 const PrivacyPolicy = lazy(() => import("./components/Common/PrivacyPolicy"));
 const LegalPage = lazy(() => import("./components/Common/LegalPage"));
-import { ToastContainer } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
 const SubmitReview = lazy(() => import("./pages/SubmitReview"));
 const SubmitReviewFromOrder = lazy(() => import("./pages/SubmitReviewFromOrder"));
 const UpdateProfile = lazy(() => import("./pages/UpdateProfile"));
@@ -127,7 +125,6 @@ const App = () => {
 
   return (
     <Provider store={store}>
-      <ToastContainer position="top-right" autoClose={2000} />
       <Toaster position="top-right" duration={2000} />
       <BrowserRouter>
         <CurveTransitionProvider>

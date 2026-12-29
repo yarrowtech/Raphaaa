@@ -3,8 +3,16 @@ import axios from "axios";
 import { cachedGet } from "../utils/httpCache";
 
 const KEY = "homeTheme";
-export const toWide = (url) =>
-  /res\.cloudinary\.com\/.+\/upload\//.test(url) ? url.replace("/upload/", "/upload/f_auto,q_auto,c_limit,w_1920/") : url;
+const isCloudinary = (url) => /res\.cloudinary\.com\/.+\/upload\//.test(url || "");
+const widthVariant = (url, w) => url.replace("/upload/", `/upload/f_auto,q_auto,c_limit,w_${w}/`);
+
+// These banners render as a short full-width strip (ThemeBar/CommunityBanner), so
+// a single fixed w_1920 asset was wildly oversized on mobile viewports — this gives
+// each viewport a right-sized version instead, the same technique HomeBanner uses.
+export const toWideSrcSet = (url) =>
+  isCloudinary(url)
+    ? { src: widthVariant(url, 1600), srcSet: [480, 768, 1200, 1920].map((w) => `${widthVariant(url, w)} ${w}w`).join(", ") }
+    : { src: url, srcSet: undefined };
 
 const remembered = () => {
   try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; }

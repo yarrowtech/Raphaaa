@@ -4,8 +4,6 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './storefront.css'
 import App from './App.jsx'
-import "slick-carousel/slick/slick.css";
-import "slick-carousel/slick/slick-theme.css";
 import { HelmetProvider } from "react-helmet-async";
 import ErrorBoundary from "./components/Common/ErrorBoundary.jsx";
 import { installSecureImages } from "./utils/secureImages";

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import useHomeTheme, { toWide } from "../../hooks/useHomeTheme";
+import useHomeTheme, { toWideSrcSet } from "../../hooks/useHomeTheme";
 
 const Line = ({ show = "@3xl:block" }) => <span aria-hidden className={`hidden h-3.5 w-px shrink-0 bg-current opacity-40 ${show}`} />;
 const Icon = ({ children }) => (
@@ -14,7 +14,10 @@ export const ThemeBarView = ({ theme, onCopy, onClose, preview = false }) => {
   const code = showOffer && theme.barCode;
   return (
     <div className="@container relative w-full overflow-hidden border-b border-gray-200 bg-white" style={{ color: theme.textColor, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-      {theme.image && <img src={toWide(theme.image)} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+      {theme.image && (() => {
+        const { src, srcSet } = toWideSrcSet(theme.image);
+        return <img src={src} srcSet={srcSet} sizes="100vw" alt="" fetchPriority="low" className="absolute inset-0 h-full w-full object-cover" />;
+      })()}
       <div inert={preview ? "" : undefined} className="relative mx-auto flex h-10 max-w-[1436px] items-center justify-center gap-6 pl-3 pr-10 text-[11.5px] font-semibold @3xl:justify-between @3xl:gap-4 @3xl:pl-6 @3xl:pr-12 @5xl:text-[13px] @6xl:pl-10 @6xl:pr-14">
         <div className="flex min-w-0 items-center gap-2 @3xl:gap-3.5">
           {theme.barTitle && <span className={`truncate font-extrabold ${offer || code ? "hidden @4xl:block" : ""}`}>{theme.barTitle}</span>}
