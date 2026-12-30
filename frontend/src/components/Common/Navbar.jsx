@@ -35,6 +35,15 @@ const UserIcon = () => (
   </svg>
 );
 
+// Staff see their panel in the account menu; customers see their own pages.
+const STAFF = {
+  admin: { role: "Admin", panel: "Admin Panel", to: "/admin" },
+  merchantise: { role: "Merchandise", panel: "Merchandise Panel", to: "/admin" },
+  marketing: { role: "Marketing", panel: "Marketing Panel", to: "/admin" },
+  delivery_boy: { role: "Delivery", panel: "Delivery Panel", to: "/admin/orders" },
+};
+const CUSTOMER_LINKS = [["/profile", "View Profile"], ["/my-orders", "My Orders"], ["/prebookings", "My Prebookings"]];
+
 const Navbar = () => {
   const { openCart } = useCartDrawer();
   const [wishlistDrawerOpen, setWishlistDrawerOpen] = useState(false);
@@ -194,6 +203,8 @@ const Navbar = () => {
   const cartItemCount =
     cart?.products?.reduce((total, product) => total + product.quantity, 0) || 0;
   const wishlistCount = wishlistItems.length;
+  const staff = STAFF[user?.role];
+  const accountLinks = staff ? [[staff.to, staff.panel], ["/admin/update-profile", "My Profile"]] : CUSTOMER_LINKS;
 
   const toggleNavDrawer = () => {
     setNavDrawerOpen(!navDrawerOpen);
@@ -331,25 +342,6 @@ const Navbar = () => {
 
         {/* Right side: Wishlist → Cart → Account */}
         <div className="storefront-actions">
-          {user &&
-            (user.role === "admin" ||
-              user.role === "merchantise" ||
-              user.role === "marketing" ||
-              user.role === "delivery_boy") && (
-              <Link
-                to={user.role === "delivery_boy" ? "/admin/orders" : "/admin"}
-                className="hidden sm:inline-flex px-3 md:px-4 py-2 text-xs font-bold uppercase tracking-wide text-white bg-[#111111] rounded-full hover:bg-[#E11B22] transition-colors duration-300 whitespace-nowrap"
-              >
-                {user.role === "admin"
-                  ? "Admin Panel"
-                  : user.role === "merchantise"
-                    ? "Merchandise Panel"
-                    : user.role === "marketing"
-                      ? "Marketing Panel"
-                      : "Delivery Panel"}
-              </Link>
-            )}
-
           {/* Mobile/tablet search toggle (shown < 1024px, before Login/Account) */}
           <button
             onClick={() => setMobileSearchOpen(true)}
@@ -393,8 +385,8 @@ const Navbar = () => {
           {/* Account (profile dropdown / login) */}
           <div className="flex items-center lg:ml-2 lg:border-l lg:border-gray-200 lg:pl-3">
             {user ? (
-              user.role === "customer" && (
-                <div className="relative hidden lg:block" ref={dropdownRef}>
+              (staff || user.role === "customer") && (
+                <div className={`relative hidden ${staff ? "sm:block" : "lg:block"}`} ref={dropdownRef} onKeyDown={(e) => { if (e.key === "Escape") setProfileOpen(false); }}>
                   <button
                     aria-label="Account menu"
                     aria-expanded={profileOpen}
@@ -411,39 +403,27 @@ const Navbar = () => {
                       <UserIcon />
                     )}
 
-                    <span className="max-w-[110px] truncate text-[13px] font-bold text-[#111111]">
-                      Hi, {user.name?.trim().split(/\s+/)[0] || "there"}
+                    <span className="max-w-[110px] text-left text-[13px] font-bold text-[#111111]">
+                      <span className="block truncate">Hi, {user.name?.trim().split(/\s+/)[0] || "there"}</span>
+                      {staff && <span className="block truncate text-[11px] font-semibold leading-tight text-sky-700">{staff.role}</span>}
                     </span>
-                    <HiChevronDown className="h-4 w-4 text-[#94969F]" />
+                    <HiChevronDown aria-hidden className={`h-4 w-4 text-[#94969F] transition-transform duration-200 ${profileOpen ? "rotate-180" : ""}`} />
                   </button>
 
 
                   {profileOpen && (
                     <div className="absolute right-0 mt-2 w-44 bg-white border border-[#EEEEEE] rounded shadow-lg z-50">
-                      <Link
-                        to="/profile"
-                        className="block px-4 py-2 text-sm text-[#444748] hover:bg-[#F5F5F6] hover:text-[#111111]"
-                      >
-                        View Profile
-                      </Link>
-                      <Link
-                        to="/my-orders"
-                        className="block px-4 py-2 text-sm text-[#444748] hover:bg-[#F5F5F6] hover:text-[#111111]"
-                      >
-                        My Orders
-                      </Link>
-                      <Link
-                        to="/prebookings"
-                        className="block px-4 py-2 text-sm text-[#444748] hover:bg-[#F5F5F6] hover:text-[#111111]"
-                      >
-                        My Prebookings
-                      </Link>
+                      {accountLinks.map(([to, label]) => (
+                        <Link key={to} to={to} className="block px-4 py-2 text-sm text-[#444748] hover:bg-[#F5F5F6] hover:text-[#111111]">
+                          {label}
+                        </Link>
+                      ))}
                       <button
                         onClick={() => {
                           localStorage.removeItem("userInfo");
                           dispatch(logout());
                           toast.success("Logged out successfully!");
-                          navigate("/login");
+                          navigate(staff ? "/" : "/login");
                         }}
                         className="w-full text-left px-4 py-2 text-sm text-[#E11B22] hover:bg-[#F5F5F6]"
                       >
