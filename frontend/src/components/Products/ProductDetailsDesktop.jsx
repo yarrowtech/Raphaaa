@@ -9,6 +9,8 @@ import {
 } from "react-icons/fi";
 import { LuFlame, LuShirt } from "react-icons/lu";
 import BestsellerTag from "../Common/BestsellerTag";
+import ProductReviews from "./ProductReviews";
+import SectionTitle from "./SectionTitle";
 
 const cx = (...c) => c.filter(Boolean).join(" ");
 const inr = (n) => `₹${Math.floor(Number(n) || 0).toLocaleString("en-IN")}`;
@@ -16,16 +18,8 @@ const PRIMARY = "bg-sky-500 text-white hover:bg-sky-600";
 const DISABLED = "bg-gray-100 text-gray-400 cursor-not-allowed";
 const CARD = "rounded-lg border border-gray-200 bg-white";
 
-const Stars = ({ value, className }) => (
-  <span className={cx("inline-flex gap-0.5", className)}>
-    {[1, 2, 3, 4, 5].map((s) => (
-      <FaStar key={s} className={s <= Math.round(value) ? "text-amber-400" : "text-gray-200"} />
-    ))}
-  </span>
-);
-
 /* ── Gallery ─────────────────────────────────────────────── */
-const Gallery = ({ product, images, mainImage, onSelect, onOpen, zoom, zoomHandlers, badges, wished, onToggleWish, onShare }) => {
+const Gallery = ({ product, images, mainImage, onSelect, onOpen, zoom, zoomHandlers, wished, onToggleWish, onShare }) => {
   const thumbs = useRef(null);
   const scroll = (top) => thumbs.current?.scrollBy({ top, behavior: "smooth" });
   const arrow = "w-full h-5 flex items-center justify-center rounded border border-gray-200 bg-white text-gray-700 hover:bg-gray-50";
@@ -67,11 +61,6 @@ const Gallery = ({ product, images, mainImage, onSelect, onOpen, zoom, zoomHandl
               style={{ left: `calc(${zoom.x}% - 16.67%)`, top: `calc(${zoom.y}% - 16.67%)` }}
             />
           )}
-        </div>
-        <div className="absolute top-2.5 left-2.5 flex flex-col items-start gap-1.5 pointer-events-none">
-          {badges.map(({ label, className }) => (
-            <span key={label} className={cx("rounded px-2 py-0.5 text-[11px] font-bold text-white", className)}>{label}</span>
-          ))}
         </div>
         <div className="absolute top-2.5 right-2.5 flex flex-col gap-2">
           <button type="button" onClick={onToggleWish} aria-label={wished ? "Remove from wishlist" : "Add to wishlist"} className={cx(round, wished && "text-[#E11B22]")}>
@@ -123,71 +112,6 @@ const CouponStrip = ({ offer, applied, onApply }) => {
   );
 };
 
-/* ── Reviews ─────────────────────────────────────────────── */
-const Reviews = ({ product, reviews, sorted, ratingCounts, sort, setSort, rating, setRating, withPhotos, setWithPhotos, onImage }) => {
-  const [showAll, setShowAll] = useState(false);
-  const avg = Number(product.rating) || reviews.reduce((n, r) => n + Number(r.rating || 0), 0) / reviews.length;
-  const chip = (on) => cx("rounded-full border px-2.5 py-1 text-[11px] font-semibold", on ? "border-sky-500 bg-sky-500 text-white" : "border-gray-200 bg-white hover:border-sky-400");
-  return (
-    <div className="mt-3 grid grid-cols-12 items-start gap-8 text-[13px]">
-      <div className={cx(CARD, "col-span-4 flex items-center gap-6 p-4")}>
-        <div>
-          <p className="text-2xl font-extrabold leading-none">{avg.toFixed(1)}</p>
-          <Stars value={avg} className="mt-1 text-xs" />
-          <p className="mt-1 text-[11px] text-gray-500">{reviews.length} review{reviews.length > 1 ? "s" : ""}</p>
-        </div>
-        <div className="flex-1 space-y-1">
-          {ratingCounts.map(({ star, count, percentage }) => (
-            <div key={star} className="flex items-center gap-2 text-[11px] text-gray-500">
-              <span className="w-5">{star}★</span>
-              <span className="flex-1 h-1.5 rounded-full bg-gray-100 overflow-hidden"><span className="block h-full bg-sky-500" style={{ width: `${percentage}%` }} /></span>
-              <span className="w-5 text-right">{count}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="col-span-8 min-w-0 space-y-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[5, 4, 3, 2, 1].map((s) => (
-            <button key={s} type="button" onClick={() => setRating(rating === s ? null : s)} className={chip(rating === s)}>{s}★</button>
-          ))}
-          <button type="button" onClick={() => setWithPhotos(!withPhotos)} className={chip(withPhotos)}>With photos</button>
-          <select aria-label="Sort reviews" value={sort} onChange={(e) => setSort(e.target.value)} className="ml-auto rounded border border-gray-200 bg-white px-2 py-1 text-[11px]">
-            <option value="newest">Newest First</option>
-            <option value="highest">Highest Rating</option>
-            <option value="lowest">Lowest Rating</option>
-          </select>
-        </div>
-        {!sorted.length && <p className="py-3 text-center text-xs text-gray-500">No reviews match these filters.</p>}
-        {(showAll ? sorted : sorted.slice(0, 3)).map((r, i) => (
-          <div key={r._id || i} className={cx(CARD, "p-3")}>
-            <div className="flex items-center gap-2 text-xs">
-              <Stars value={r.rating} className="text-[11px]" />
-              <span className="font-semibold">{r.user?.name || "Customer"}</span>
-              <span className="ml-auto text-[11px] text-gray-500">{new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span>
-            </div>
-            <p className="mt-1.5 text-[13px] text-gray-700">{r.comment}</p>
-            {r.image?.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {r.image.map((url, n) => (
-                  <button key={url + n} type="button" onClick={() => onImage(url)} aria-label={`Open review photo ${n + 1}`} className="w-12 h-12 rounded overflow-hidden">
-                    <img src={url} alt="" className="w-full h-full object-cover" />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
-        {sorted.length > 3 && (
-          <button type="button" onClick={() => setShowAll((v) => !v)} className="text-xs font-bold text-sky-700 hover:underline">
-            {showAll ? "Show less" : `View all ${sorted.length} reviews`}
-          </button>
-        )}
-      </div>
-    </div>
-  );
-};
-
 /* ── You may also like ───────────────────────────────────── */
 const SimilarRow = ({ products, viewAllTo, getCardPrice, isWished, isBestseller, onToggleWish }) => {
   const row = useRef(null);
@@ -215,7 +139,7 @@ const SimilarRow = ({ products, viewAllTo, getCardPrice, isWished, isBestseller,
                 <Link to={`/product/${String(p.name || "").toLowerCase().replace(/\s+/g, "-")}/p/${encodeURIComponent(p._id)}`} className="block">
                   <div className="relative aspect-[7/8] bg-gray-100">
                     <img src={p.colorVariants?.[0]?.images?.[0]?.url || p.images?.[0]?.url || "/no-image.png"} alt={p.name} loading="lazy" className="w-full h-full object-cover object-top" />
-                    {isBestseller(p) && <BestsellerTag size="sm" className="absolute bottom-1.5 left-0" />}
+                    {isBestseller(p) && <BestsellerTag size="sm" className="absolute top-2 left-0" />}
                   </div>
                   <div className="px-2.5 py-2">
                     <p className="text-[10px] uppercase text-gray-500 truncate">{p.brand || "Raphaaa"}</p>
@@ -230,7 +154,6 @@ const SimilarRow = ({ products, viewAllTo, getCardPrice, isWished, isBestseller,
                     </p>
                   </div>
                 </Link>
-                {percent > 0 && <span className="absolute top-1.5 left-1.5 rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">{percent}% OFF</span>}
                 <button type="button" onClick={() => onToggleWish(p)} aria-label={wished ? "Remove from wishlist" : "Add to wishlist"} className={cx("absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-white shadow flex items-center justify-center", wished && "text-[#E11B22]")}>
                   {wished ? <AiFillHeart /> : <AiOutlineHeart />}
                 </button>
@@ -242,10 +165,6 @@ const SimilarRow = ({ products, viewAllTo, getCardPrice, isWished, isBestseller,
     </section>
   );
 };
-
-const SectionTitle = ({ children }) => (
-  <h2 className="inline-block border-b-2 border-sky-500 pb-1 text-base font-bold">{children}</h2>
-);
 
 /* Product page layout for laptops and desktops (lg and up). State and
    handlers live in ProductDetails, which also renders the mobile/tablet page. */
@@ -542,7 +461,7 @@ const ProductDetailsDesktop = ({
         {reviewCount > 0 && (
           <section ref={reviewsRef} className="mt-6 scroll-mt-24">
             <SectionTitle>Ratings &amp; Reviews ({reviewCount})</SectionTitle>
-            <Reviews product={product} {...reviewProps} />
+            <ProductReviews {...reviewProps} />
           </section>
         )}
 

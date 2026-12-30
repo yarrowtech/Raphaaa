@@ -16,6 +16,7 @@ const reviewSchema = new mongoose.Schema(
     rating: { type: Number, required: true },
     comment: { type: String, required: true },
     image: [{ type: String }], // optional delivered image
+    helpful: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }], // who marked it helpful
     isVerifiedPurchase: {
       type: Boolean,
       default: true,

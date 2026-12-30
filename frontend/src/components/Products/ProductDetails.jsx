@@ -35,6 +35,7 @@ import CollectionMobileHeader from "./CollectionMobileHeader";
 import BestsellerTag from "../Common/BestsellerTag";
 import useBestsellers from "../../hooks/useBestsellers";
 import ProductDetailsDesktop from "./ProductDetailsDesktop";
+import ReviewBody from "./ReviewBody";
 import AddressForm from "../Cart/AddressForm";
 import { useSecureImage, proxyImageUrl } from "../../utils/secureImages";
 import { HiScale } from "react-icons/hi2";
@@ -93,15 +94,13 @@ const ProductDetails = () => {
   const [] = useState(false);
 
   const productFetchId = selectedProduct?._id;
-  const [sortOption, setSortOption] = useState("newest");
-  const [ratingFilter, setRatingFilter] = useState(null);
-  const [withPhotosFilter, setWithPhotosFilter] = useState(false);
   const [] = useState({});
 
   const [showModal, setShowModal] = useState(false);
   const [modalImage, setModalImage] = useState("");
   const [modalIndex, setModalIndex] = useState(0);
   const [modalIsGallery, setModalIsGallery] = useState(false);
+  const [modalReview, setModalReview] = useState(null); // set when a review photo is open
   const [paymentOffers, setPaymentOffers] = useState([]);
   const [bankOffersOpen, setBankOffersOpen] = useState(false);
   const [productOffers, setProductOffers] = useState([]);
@@ -393,13 +392,6 @@ const ProductDetails = () => {
       ? "upcoming"
       : "expired"
     : activeSaleOffer?.status || null;
-  const saleLabel = activeSaleOffer
-    ? (salePhase === "live"
-        ? "Sale is live now"
-        : salePhase === "upcoming"
-        ? `💥 Sale starts in ${formatCountdown(saleStartAt, now)}`
-        : "")
-    : "";
   const saleLive = salePhase === "live";
   const originalPrice = Number(selectedProduct?.price || 0);
   const apiDisplayPrice = Number(
@@ -427,7 +419,6 @@ const ProductDetails = () => {
     ? Math.min(...priceCandidates)
     : originalPrice;
   const showDiscount = displayPrice > 0 && displayPrice < originalPrice;
-  const timedOfferBadge = saleLabel;
 
   const PM_LABELS = {
     Razorpay: "prepaid / cards / UPI",
@@ -1170,7 +1161,15 @@ const ProductDetails = () => {
     setModalIsGallery(galleryIndex >= 0);
     setModalZoom(1);
     setModalOffset({ x: 0, y: 0 });
+    setModalReview(null);
     setShowModal(true);
+  };
+
+  // Review photos open on their own, with the review below them.
+  const openReviewPhoto = (url, review) => {
+    handleImageClick(url);
+    setModalIsGallery(false);
+    setModalReview(review);
   };
 
   const handleCloseModal = () => {
@@ -1349,23 +1348,40 @@ const ProductDetails = () => {
     }
   }, [selectedProduct, hasColorVariants, hasLegacyVariants, sku]);
 
-  const sortedReviews = useMemo(() => {
-    let filtered = [...reviews];
-    if (ratingFilter !== null) filtered = filtered.filter((r) => r.rating === ratingFilter);
-    if (withPhotosFilter) filtered = filtered.filter((r) => r.image && r.image.length > 0);
-    if (sortOption === "highest") return filtered.sort((a, b) => b.rating - a.rating);
-    if (sortOption === "lowest") return filtered.sort((a, b) => a.rating - b.rating);
-    return filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  }, [sortOption, reviews, ratingFilter, withPhotosFilter]);
+  // Newest first; the desktop section has its own filters and sorting.
+  const sortedReviews = useMemo(
+    () => [...reviews].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
+    [reviews]
+  );
+
+  const toggleHelpful = async (review) => {
+    const token = localStorage.getItem("userToken");
+    if (!token) {
+      toast.info("Please log in to mark a review as helpful.");
+      return;
+    }
+    try {
+      const { data } = await axios.put(
+        `${import.meta.env.VITE_BACKEND_URL}/api/reviews/${review._id}/helpful`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setReviews((list) => list.map((r) => (r._id === review._id ? { ...r, ...data } : r)));
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Could not save your vote");
+    }
+  };
 
   useEffect(() => {
     const fetchReviews = async () => {
       try {
+        const token = localStorage.getItem("userToken");
         const res = await fetch(
-          `${import.meta.env.VITE_BACKEND_URL}/api/reviews/product/${productFetchId}`
+          `${import.meta.env.VITE_BACKEND_URL}/api/reviews/product/${productFetchId}`,
+          token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
         );
         const data = await res.json();
-        setReviews(data);
+        setReviews(Array.isArray(data) ? data : []);
       } catch (error) {
         console.error("Failed to fetch reviews:", error);
       }
@@ -1722,7 +1738,6 @@ const ProductDetails = () => {
     };
   });
   const discountPercent = showDiscount ? Math.round((1 - displayPrice / originalPrice) * 100) : 0;
-  const isNewArrival = Date.now() - new Date(selectedProduct.createdAt) < 2 * 24 * 60 * 60 * 1000;
   const desktopImage = effectiveMainImage || selectedProduct.images?.[0]?.url;
 
   return (
@@ -2111,11 +2126,6 @@ const ProductDetails = () => {
               onOpen: () => handleImageClick(desktopImage, Math.max(0, modalImages.indexOf(desktopImage))),
               zoom,
               zoomHandlers: { onMouseEnter: handleZoomEnter, onMouseLeave: handleZoomLeave, onMouseMove: handleZoomMove },
-              badges: [
-                discountPercent > 0 && { label: `${discountPercent}% OFF`, className: "bg-red-600" },
-                timedOfferBadge && { label: timedOfferBadge, className: saleLive ? "bg-emerald-700" : "bg-amber-500" },
-                isNewArrival && { label: "New", className: "bg-[#17181A]" },
-              ].filter(Boolean),
               wished: isInWishlist(selectedProduct._id),
               onToggleWish: () => toggleWish(selectedProduct),
               onShare: () => setShareOpen(true),
@@ -2166,15 +2176,9 @@ const ProductDetails = () => {
             }}
             reviewProps={{
               reviews,
-              sorted: sortedReviews,
               ratingCounts,
-              sort: sortOption,
-              setSort: setSortOption,
-              rating: ratingFilter,
-              setRating: setRatingFilter,
-              withPhotos: withPhotosFilter,
-              setWithPhotos: setWithPhotosFilter,
-              onImage: (url) => handleImageClick(url, -1),
+              onHelpful: toggleHelpful,
+              onImage: openReviewPhoto,
             }}
             similar={{ products: resolvedSimilarProducts, getCardPrice, isWished: isInWishlist, isBestseller, onToggleWish: toggleWish }}
           />
@@ -2723,7 +2727,7 @@ const ProductDetails = () => {
           {reviews.length > 0 && (() => {
             const avg = Number(selectedProduct?.rating) || reviews.reduce((n, rv) => n + Number(rv.rating || 0), 0) / reviews.length;
             const ratingCount = Math.max(Number(selectedProduct?.numReviews) || 0, reviews.length);
-            const photos = reviews.flatMap((rv) => (Array.isArray(rv.image) ? rv.image : []).filter(Boolean));
+            const photos = reviews.flatMap((review) => (Array.isArray(review.image) ? review.image : []).filter(Boolean).map((url) => ({ url, review })));
             const fmt = (d) => new Date(d).toLocaleDateString("en-IN", { month: "short", day: "2-digit", year: "numeric" });
             const pill = (n) => cx("inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[12px] font-bold text-white", n >= 4 ? "bg-[#16A34A]" : n === 3 ? "bg-[#e0a526]" : "bg-[#E11B22]");
             const ReviewCard = ({ review, i, full = false }) => {
@@ -2742,7 +2746,7 @@ const ProductDetails = () => {
                       {open || !long || full ? text : <>{text.slice(0, 90).trimEnd()}<button type="button" onClick={() => setExpandedReviews((m) => ({ ...m, [review._id || i]: true }))} className="font-bold">… read more</button></>}
                     </p>
                     {imgs.length > 0 && (
-                      <button type="button" onClick={() => handleImageClick(imgs[0])} className="relative shrink-0 w-16 h-16">
+                      <button type="button" onClick={() => openReviewPhoto(imgs[0], review)} className="relative shrink-0 w-16 h-16">
                         {imgs.length > 1 && <span className="absolute inset-0 translate-x-1.5 -translate-y-1.5 rounded-xl bg-white border border-gray-200 shadow" />}
                         <img src={imgs[0]} alt="Review photo" className="relative w-16 h-16 rounded-xl object-cover border border-white shadow" />
                         {imgs.length > 1 && <span className="absolute inset-0 rounded-xl bg-black/35 text-white text-[13px] font-bold flex items-center justify-center">+{imgs.length - 1}</span>}
@@ -2773,10 +2777,10 @@ const ProductDetails = () => {
 
                 {photos.length > 0 && (
                   <div className="mt-4 flex gap-2">
-                    {photos.slice(0, 3).map((url, i) => {
+                    {photos.slice(0, 3).map(({ url, review }, i) => {
                       const more = i === 2 && photos.length > 3;
                       return (
-                        <button key={i} type="button" onClick={() => handleImageClick(url)} className="relative w-[29%] max-w-[120px] aspect-square rounded-xl overflow-hidden bg-gray-100">
+                        <button key={i} type="button" onClick={() => openReviewPhoto(url, review)} className="relative w-[29%] max-w-[120px] aspect-square rounded-xl overflow-hidden bg-gray-100">
                           <img src={url} alt="" loading="lazy" className="w-full h-full object-cover" />
                           {more && <span className="absolute inset-0 bg-black/45 text-white text-[18px] font-bold flex items-center justify-center">+{photos.length - 3}</span>}
                         </button>
@@ -3366,6 +3370,13 @@ const ProductDetails = () => {
               </p>
             )}
           </div>
+
+          {/* The review this photo belongs to */}
+          {modalReview && (
+            <div className="shrink-0 max-h-[35vh] overflow-y-auto border-t border-gray-200 bg-white text-[#17181A]" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+              <div className="mx-auto max-w-2xl px-4 py-3"><ReviewBody review={modalReview} /></div>
+            </div>
+          )}
 
           {/* Thumbnails */}
           {modalIsGallery && modalImages.length > 1 && (
