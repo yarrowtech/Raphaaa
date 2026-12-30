@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { logout } from "../redux/slices/authSlice";
 import { Helmet } from "react-helmet-async";
+import TrackOrderDesktop from "../components/Common/TrackOrderDesktop";
 import CollectionMobileHeader from "../components/Products/CollectionMobileHeader";
 import { displayColorName } from "../utils/colorCatalog";
 import { fetchOrderDetails } from "../redux/slices/orderSlice";
@@ -86,19 +87,14 @@ const TrackOrderPage = () => {
 
   return (
     <>
+    <Helmet>
+      <title>Track Order #{order.orderId || ""} | Raphaaa</title>
+    </Helmet>
+    <TrackOrderDesktop order={order} user={user} />
+    <div className="lg:hidden">
     <CollectionMobileHeader compact title="Track Order" showAccount onBack={() => navigate(`/order/${order._id}`)} />
     <div className="min-h-screen bg-[#f6f7f9] py-4 lg:py-6 px-4">
-      <Helmet>
-        <title>Track Order #{order.orderId || ""} | Raphaaa</title>
-      </Helmet>
       <div className="max-w-2xl mx-auto space-y-4">
-        <Link
-          to={`/order/${order._id}`}
-          className="hidden lg:inline-flex items-center gap-1.5 text-sm font-semibold text-gray-500 hover:text-sky-700"
-        >
-          ← Order details
-        </Link>
-
         {/* Products */}
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
           <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-3">
@@ -182,6 +178,7 @@ const TrackOrderPage = () => {
           </ol>
         </div>
       </div>
+    </div>
     </div>
     </>
   );

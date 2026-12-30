@@ -1,512 +1,236 @@
 import React, { useEffect, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom";
-import { createReturnRequest, fetchMyReturnRequests, fetchUserOrders } from "../redux/slices/orderSlice";
 import axios from "axios";
+import { Link } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
 import { toast } from "sonner";
-import { DownloadCloud, DownloadIcon } from "lucide-react";
+import { FaStar } from "react-icons/fa";
+import { FiCheck, FiChevronDown, FiChevronRight, FiMessageSquare, FiRefreshCw, FiSearch, FiShoppingBag, FiTruck } from "react-icons/fi";
+import { fetchMyReturnRequests, fetchUserOrders } from "../redux/slices/orderSlice";
+import { addToCart } from "../redux/slices/cartSlice";
+import useCartDrawer from "../hooks/useCartDrawer";
+import OrderProgress from "../components/Common/OrderProgress";
+import { StatusPill, StoppedNote } from "../components/Common/OrderStatus";
+import FeedbackModal from "../components/Common/FeedbackModal";
+import StarInput from "../components/Common/StarInput";
+import ReturnRequestModal from "../components/Common/ReturnRequestModal";
+import { isDelivered, shortDate, stockOf, STOPPED } from "../utils/orderStatus";
+
+const cx = (...c) => c.filter(Boolean).join(" ");
+const API = import.meta.env.VITE_BACKEND_URL;
+const PAGE = 5;
+const BUTTON = "flex w-full h-8 items-center justify-center gap-1.5 rounded-md text-xs font-bold transition disabled:opacity-60";
+const PRIMARY = cx(BUTTON, "bg-sky-500 text-white hover:bg-sky-600");
+const OUTLINE = cx(BUTTON, "border border-sky-500 bg-white text-sky-600 hover:bg-sky-50");
+const MENU_ITEM = "block w-full px-3 py-2 text-left text-xs font-semibold hover:bg-sky-50";
+
+const productIdOf = (item) => String(item.productId?._id || item.productId || "");
+const longDate = (d) => shortDate(d, "numeric");
+
+// Shown on delivered orders only.
+const MoreActions = ({ order }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full h-7 items-center justify-center gap-1 text-xs font-semibold hover:text-sky-600">More Actions <FiChevronDown className={cx("transition", open && "rotate-180")} /></button>
+      {open && (
+        <>
+          <div aria-hidden className="fixed inset-0 z-20" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 top-full z-30 w-52 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
+            {order.isPaid && <Link to={`/order/${order._id}#invoice`} className={MENU_ITEM}>Invoice</Link>}
+            <Link to="/profile?tab=complaint" className={MENU_ITEM}>Need Help?</Link>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
+/* Delivered orders: the status on the left, rating and feedback on the right. */
+const DeliveredRow = ({ order, reviewed, onFeedback }) => {
+  const ids = [...new Set(order.orderItems.map(productIdOf).filter(Boolean))];
+  const waiting = ids.filter((id) => !reviewed.has(id)).map((id) => {
+    const { name, image } = order.orderItems.find((it) => productIdOf(it) === id);
+    return { id, name, image };
+  });
+  return (
+    <div className="flex w-full flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-green-600 text-white"><FiCheck /></span>
+        <div>
+          <p className="text-sm font-bold text-green-700">Delivered</p>
+          {order.deliveredAt && <p className="text-[11px] text-gray-500">{shortDate(order.deliveredAt)}</p>}
+        </div>
+      </div>
+      {waiting.length > 0 ? (
+        <div className="flex items-center gap-3">
+          <StarInput value={0} onChange={(n) => onFeedback(waiting, n)} />
+          <button type="button" onClick={() => onFeedback(waiting, 0)} className={cx(OUTLINE, "w-auto! px-3")}><FiMessageSquare /> Feedback</button>
+        </div>
+      ) : ids.length > 0 && (
+        <div className="flex items-center gap-2 text-xs font-semibold text-gray-600">
+          {ids.length === 1 && <span role="img" aria-label={`${reviewed.get(ids[0])} out of 5 stars`} className="flex gap-0.5 text-base">{[1, 2, 3, 4, 5].map((n) => <FaStar key={n} className={n <= reviewed.get(ids[0]) ? "text-amber-400" : "text-gray-300"} />)}</span>}
+          Feedback sent
+        </div>
+      )}
+    </div>
+  );
+};
+
+const OrderCard = ({ order, returnRequest, reviewed, onReturn, onFeedback }) => {
+  const dispatch = useDispatch();
+  const { openCart } = useCartDrawer();
+  const [adding, setAdding] = useState(false);
+  const delivered = isDelivered(order);
+  const stopped = STOPPED.includes(order.status);
+  const count = order.orderItems.reduce((n, it) => n + it.quantity, 0);
+  const extra = order.orderItems.length - 2;
+
+  // Puts the same items in the cart again, at today's price, if they are in stock.
+  const buyAgain = async () => {
+    setAdding(true);
+    const missed = [];
+    for (const it of order.orderItems) {
+      try {
+        const { data: product } = await axios.get(`${API}/api/products/${productIdOf(it)}`);
+        const quantity = Math.min(it.quantity, stockOf(product, it), 10);
+        if (quantity < 1) throw new Error("out of stock");
+        await dispatch(addToCart({ productId: productIdOf(it), quantity, size: it.size, color: it.color, sku: it.sku })).unwrap();
+      } catch {
+        missed.push(it.name);
+      }
+    }
+    setAdding(false);
+    if (missed.length) toast.error(`Not available now: ${missed.join(", ")}`);
+    if (missed.length < order.orderItems.length) openCart();
+  };
+
+  return (
+    <article className="rounded-xl border border-gray-200 bg-white">
+      <header className="flex items-center gap-4 border-b border-gray-100 px-4 py-2.5">
+        <div className="w-52 text-xs">
+          <p className="font-bold">Order ID: #{order.orderId}</p>
+          <p className="mt-0.5 text-[11px] text-gray-500">Placed on: {longDate(order.createdAt)}</p>
+        </div>
+        <div className="flex flex-1 flex-wrap items-center gap-2">
+          {!delivered && <StatusPill order={order} />}
+          {returnRequest && (
+            <span className="rounded-md bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">
+              {returnRequest.requestType === "replace" ? "Exchange" : "Return"}: <span className="capitalize">{String(returnRequest.status).replaceAll("_", " ")}</span>
+            </span>
+          )}
+        </div>
+        <div className="text-right">
+          <p className="text-sm font-extrabold">₹{Math.round(order.totalPrice || 0).toLocaleString("en-IN")}</p>
+          <p className="text-[11px] text-gray-500">{count} item{count > 1 ? "s" : ""}</p>
+        </div>
+      </header>
+      <div className="flex flex-col gap-4 px-4 py-3 lg:flex-row lg:items-stretch">
+        <Link to={`/order/${order._id}`} aria-label={`Order ${order.orderId}`} className="flex w-[152px] shrink-0 items-center gap-2">
+          {order.orderItems.slice(0, 2).map((it, i) => (
+            <span key={i} className="relative h-20 w-[72px] overflow-hidden rounded-lg bg-gray-100">
+              <img src={it.image || "/no-image.png"} alt={it.name} loading="lazy" className="h-full w-full object-cover object-top" />
+              {i === 1 && extra > 0 && <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-sm font-bold text-white">+{extra}</span>}
+            </span>
+          ))}
+        </Link>
+        <div className="flex min-w-0 flex-1 items-center">{delivered ? <DeliveredRow order={order} reviewed={reviewed} onFeedback={onFeedback} /> : stopped ? <StoppedNote order={order} /> : <OrderProgress order={order} />}</div>
+        <div className="shrink-0 space-y-1.5 border-gray-200 lg:w-40 lg:border-l lg:pl-4">
+          {!delivered && !stopped && <Link to={`/track/${order._id}`} className={PRIMARY}><FiTruck /> Track Order</Link>}
+          <Link to={`/order/${order._id}`} className={OUTLINE}>View Details <FiChevronRight /></Link>
+          {delivered && (!returnRequest || returnRequest.status === "rejected") && <button type="button" onClick={onReturn} className={OUTLINE}><FiRefreshCw /> Return / Exchange</button>}
+          {(delivered || stopped) && <button type="button" disabled={adding} onClick={buyAgain} className={OUTLINE}><FiShoppingBag /> {adding ? "Adding…" : delivered ? "Buy Again" : "Order Again"}</button>}
+          {delivered && <MoreActions order={order} />}
+        </div>
+      </div>
+    </article>
+  );
+};
 
 const MyOrders = () => {
-  const navigate = useNavigate();
-  const [currentPage, setCurrentPage] = useState(1);
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [sortConfig, setSortConfig] = useState({ key: "createdAt", direction: "desc" });
-  const [reviewedProducts, setReviewedProducts] = useState(new Set());
-  const [returnModalOpen, setReturnModalOpen] = useState(false);
-  const [returnSubmitting, setReturnSubmitting] = useState(false);
-  const [returnForm, setReturnForm] = useState({
-    orderId: "",
-    requestType: "return",
-    reason: "",
-    damageType: "",
-    damageDescription: "",
-    evidenceFiles: [],
-  });
-
-  const itemsPerPage = 5;
   const dispatch = useDispatch();
-  const { orders, loading, error, returnRequests } = useSelector((state) => state.orders);
-  const { user } = useSelector((state) => state.auth);
+  const { orders, loading, error, returnRequests } = useSelector((s) => s.orders);
+  const [tab, setTab] = useState("all");
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(PAGE);
+  const [reviewed, setReviewed] = useState(() => new Map()); // product id → stars
+  const [feedback, setFeedback] = useState(null);
+  const [returning, setReturning] = useState(null);
 
   useEffect(() => {
     dispatch(fetchUserOrders());
     dispatch(fetchMyReturnRequests());
+    axios.get(`${API}/api/reviews/my-reviews`, { headers: { Authorization: `Bearer ${localStorage.getItem("userToken")}` } })
+      .then(({ data }) => setReviewed(new Map((data || []).map((r) => [String(r.product?._id || r.product), r.rating]))))
+      .catch(() => {});
   }, [dispatch]);
 
-  useEffect(() => {
-    const fetchReviewedProducts = async () => {
-      if (!user?.token) return;
-      try {
-        const response = await axios.get("/api/reviews/my-reviews", {
-          headers: { Authorization: `Bearer ${user.token}` },
-        });
-        setReviewedProducts(new Set(response.data.map((r) => r.product._id)));
-      } catch (err) {
-        console.error("Error fetching reviewed products:", err);
-      }
-    };
-    fetchReviewedProducts();
-  }, [user]);
-
-  if (loading) return (
-    <div className="flex items-center justify-center py-20 gap-3 text-gray-400">
-      <span className="w-5 h-5 border-2 border-sky-400 border-t-transparent rounded-full animate-spin" />
-      <span className="text-sm">Loading your orders…</span>
-    </div>
-  );
-
-  if (error) return (
-    <p className="text-sm text-red-500 py-10 text-center">Error: {error}</p>
-  );
-
-  const handleSort = (key) => {
-    setSortConfig((prev) => ({ key, direction: prev.direction === "asc" ? "desc" : "asc" }));
+  // A new tab or search starts from its first order.
+  const restart = () => {
+    setShown(PAGE);
+    if (window.matchMedia("(min-width: 1024px)").matches) window.scrollTo(0, 0);
   };
 
-  const filteredOrders = orders
-    .filter((order) => {
-      if (statusFilter === "all") return true;
-      return statusFilter === "paid" ? order.isPaid : !order.isPaid;
-    })
-    .filter((order) => {
-      const q = searchQuery.toLowerCase();
-      return (
-        order._id.toLowerCase().includes(q) ||
-        order.orderItems[0]?.name?.toLowerCase().includes(q) ||
-        order.shippingAddress.city.toLowerCase().includes(q) ||
-        order.shippingAddress.country.toLowerCase().includes(q)
-      );
-    });
+  // Newest request of each order (the list comes newest first).
+  const returnOf = new Map();
+  for (const r of returnRequests || []) {
+    const id = String(r.order?._id || r.order);
+    if (!returnOf.has(id)) returnOf.set(id, r);
+  }
 
-  const sortedOrders = [...filteredOrders].sort((a, b) => {
-    const aVal = a[sortConfig.key];
-    const bVal = b[sortConfig.key];
-    return sortConfig.direction === "asc"
-      ? new Date(aVal) > new Date(bVal) ? 1 : -1
-      : new Date(aVal) < new Date(bVal) ? 1 : -1;
-  });
-
-  const totalPages = Math.ceil(sortedOrders.length / itemsPerPage);
-  const indexOfLastItem = currentPage * itemsPerPage;
-  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
-  const currentOrders = sortedOrders.slice(indexOfFirstItem, indexOfLastItem);
-
-  const handleReturnReplace = async (e, order, requestType) => {
-    e.stopPropagation();
-    setReturnForm({
-      orderId: order._id,
-      requestType,
-      reason: "",
-      damageType: "",
-      damageDescription: "",
-      evidenceFiles: [],
-    });
-    setReturnModalOpen(true);
+  const sorted = [...orders].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const groups = {
+    all: sorted,
+    progress: sorted.filter((o) => !isDelivered(o) && !STOPPED.includes(o.status)),
+    delivered: sorted.filter(isDelivered),
+    cancelled: sorted.filter((o) => o.status === "Cancelled"),
+    returns: sorted.filter((o) => returnOf.has(String(o._id)) || (STOPPED.includes(o.status) && o.status !== "Cancelled")),
   };
-
-  const submitReturnRequest = async () => {
-    if (!returnForm.reason.trim()) {
-      toast.error("Please enter return reason");
-      return;
-    }
-    const order = orders.find((o) => String(o._id) === String(returnForm.orderId));
-    if (!order) {
-      toast.error("Order not found");
-      return;
-    }
-    const productIds = (order.orderItems || [])
-      .map((it) => String(it.productId?._id || it.productId || ""))
-      .filter(Boolean);
-    setReturnSubmitting(true);
-    const res = await dispatch(createReturnRequest({
-      orderId: order._id,
-      requestType: returnForm.requestType,
-      reason: returnForm.reason.trim(),
-      damageType: returnForm.damageType,
-      damageDescription: returnForm.damageDescription.trim(),
-      evidenceFiles: returnForm.evidenceFiles,
-      itemProductIds: productIds,
-    }));
-    setReturnSubmitting(false);
-    if (res.meta.requestStatus === "fulfilled") {
-      toast.success(`${returnForm.requestType === "replace" ? "Replacement" : "Return"} request submitted`);
-      setReturnModalOpen(false);
-      setReturnForm({
-        orderId: "",
-        requestType: "return",
-        reason: "",
-        damageType: "",
-        damageDescription: "",
-        evidenceFiles: [],
-      });
-    } else {
-      toast.error(res.payload?.message || "Failed to submit request");
-    }
-  };
-
-  const statusAccent = (status) => {
-    if (status === "Delivered") return "bg-emerald-500";
-    if (["Cancelled", "RTO Initiated", "RTO Delivered"].includes(status)) return "bg-red-400";
-    if (["Shipped", "In Transit", "Out For Delivery", "Picked Up", "Pickup Scheduled"].includes(status)) return "bg-sky-400";
-    return "bg-amber-400";
-  };
-
-  const statusBadgeClass = (status) => {
-    if (status === "Delivered") return "bg-emerald-50 text-emerald-700 border-emerald-200";
-    if (["Cancelled", "RTO Initiated", "RTO Delivered"].includes(status)) return "bg-red-50 text-red-600 border-red-200";
-    if (["Shipped", "In Transit", "Out For Delivery", "Picked Up", "Pickup Scheduled"].includes(status)) return "bg-sky-50 text-sky-700 border-sky-200";
-    return "bg-amber-50 text-amber-700 border-amber-200";
-  };
-
-  const deliveredCount = orders.filter((o) => o.status === "Delivered").length;
-  const pendingCount = orders.filter((o) => !["Delivered", "Cancelled"].includes(o.status)).length;
-  const cancelledCount = orders.filter((o) => o.status === "Cancelled").length;
+  const tabs = [["all", "All Orders"], ["progress", "In Progress"], ["delivered", "Delivered"], ["cancelled", "Cancelled"], ["returns", "Returns"]];
+  const q = query.trim().toLowerCase().replace(/^#/, "");
+  const list = groups[tab].filter((o) => !q || [o.orderId, longDate(o.createdAt), ...o.orderItems.map((it) => it.name)].some((t) => String(t || "").toLowerCase().includes(q)));
 
   return (
-    <>
-    <div className="space-y-5">
-
-      {/* ── Header ── */}
-      <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div className="space-y-4 text-[#17181A]">
+      {/* Desktop: stays under the navbar while the orders scroll. */}
+      <div className="space-y-4 lg:sticky lg:bg-white lg:top-[72px] lg:z-20 lg:-mx-6 lg:-mt-5 lg:px-6 lg:pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold text-gray-800">My Orders</h2>
-            <p className="text-xs text-gray-400 mt-0.5">
-              {sortedOrders.length} order{sortedOrders.length !== 1 ? "s" : ""} found
-            </p>
+            <h1 className="text-xl font-extrabold leading-tight">My Orders</h1>
+            <p className="text-[13px] text-gray-600">Track, manage and view your past orders</p>
           </div>
-          <div className="flex gap-2 flex-wrap">
-            <div className="relative">
-              <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              <input
-                type="text"
-                placeholder="Search orders…"
-                value={searchQuery}
-                onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-                className="pl-8 pr-3 py-2 border border-gray-200 rounded-xl text-xs bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-400 transition w-44"
-              />
-            </div>
-            <select
-              value={statusFilter}
-              onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
-              className="px-3 py-2 border border-gray-200 rounded-xl text-xs bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-400 transition cursor-pointer"
-            >
-              <option value="all">All Orders</option>
-              <option value="paid">Paid</option>
-              <option value="pending">Unpaid</option>
-            </select>
-            <button
-              onClick={() => handleSort("createdAt")}
-              className="px-3 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-600 bg-gray-50 hover:bg-gray-100 transition flex items-center gap-1"
-            >
-              {sortConfig.key === "createdAt" ? (sortConfig.direction === "asc" ? "↑" : "↓") : "↕"} Date
-            </button>
-          </div>
+          <label className="flex h-9 w-72 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 focus-within:border-sky-500">
+            <input type="search" aria-label="Search orders" value={query} onChange={(e) => { setQuery(e.target.value); restart(); }} placeholder="Search by order ID, product or date..." className="min-w-0 flex-1 bg-transparent text-xs outline-none" />
+            <FiSearch />
+          </label>
         </div>
 
-        {/* Stats row */}
-        <div className="grid grid-cols-4 gap-2">
-          {[
-            { label: "Total", value: orders.length, textColor: "text-gray-700", bg: "bg-gray-50 border-gray-200" },
-            { label: "Delivered", value: deliveredCount, textColor: "text-emerald-700", bg: "bg-emerald-50 border-emerald-200" },
-            { label: "In Progress", value: pendingCount, textColor: "text-sky-700", bg: "bg-sky-50 border-sky-200" },
-            { label: "Cancelled", value: cancelledCount, textColor: "text-red-600", bg: "bg-red-50 border-red-200" },
-          ].map(({ label, value, textColor, bg }) => (
-            <div key={label} className={`border rounded-xl px-2 py-2.5 text-center ${bg}`}>
-              <p className={`text-xl font-extrabold leading-none ${textColor}`}>{value}</p>
-              <p className="text-[10px] text-gray-500 mt-1 font-medium">{label}</p>
-            </div>
+        <div className="flex gap-1 overflow-x-auto border-b border-gray-200">
+          {tabs.map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={tab === id} onClick={() => { setTab(id); restart(); }} className={cx("shrink-0 border-b-2 px-4 pb-2 pt-1 text-[13px]", tab === id ? "border-sky-500 font-bold text-sky-600" : "border-transparent text-gray-700 hover:text-sky-600")}>
+              {label} ({groups[id].length})
+            </button>
           ))}
         </div>
       </div>
 
-      {/* ── Return requests ── */}
-      {!!returnRequests?.length && (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
-          <p className="text-xs font-bold text-amber-800 uppercase tracking-widest mb-2 flex items-center gap-1.5">
-            ↩ Return / Replace Requests
-          </p>
-          <div className="space-y-1.5">
-            {returnRequests.slice(0, 4).map((r) => (
-              <div key={r._id} className="flex items-center justify-between bg-white rounded-xl px-3 py-2 border border-amber-100">
-                <span className="text-xs text-gray-600 font-mono">
-                  #{r.order?.orderId || String(r.order).slice(-8).toUpperCase()} ·{" "}
-                  <span className="capitalize">{r.requestType}</span>
-                </span>
-                <span className="text-xs font-bold text-amber-700 capitalize">
-                  {String(r.status || "").replace("_", " ")}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── Orders list ── */}
-      {currentOrders.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-          <div className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center text-3xl mb-3">📦</div>
-          <p className="text-sm font-semibold text-gray-600 mb-1">No orders found</p>
-          <p className="text-xs text-gray-400">Try adjusting your search or filter</p>
-        </div>
+      {list.length === 0 ? (
+        <p className="py-14 text-center text-[13px] text-gray-500">
+          {loading ? "Loading your orders…"
+            : error ? <>Could not load your orders. <button type="button" onClick={() => dispatch(fetchUserOrders())} className="font-bold text-sky-600 hover:underline">Try again</button></>
+            : orders.length ? "No orders found here."
+            : <>You have no orders yet. <Link to="/collections/all" className="font-bold text-sky-600 hover:underline">Start shopping</Link></>}
+        </p>
       ) : (
         <div className="space-y-3">
-          {currentOrders.map((order) => {
-            const firstItem = order.orderItems[0];
-            const extraItems = order.orderItems.length - 1;
-            return (
-              <div
-                key={order._id}
-                onClick={() => navigate(`/order/${order._id}`)}
-                className="bg-white border border-gray-100 rounded-2xl shadow-sm hover:shadow-md hover:border-sky-200 transition-all cursor-pointer group overflow-hidden"
-              >
-                <div className="flex">
-                  {/* Left status stripe */}
-                  <div className={`w-1 shrink-0 ${statusAccent(order.status)}`} />
-
-                  <div className="flex-1 flex items-start gap-4 p-4">
-                    {/* Product image */}
-                    <div className="relative shrink-0">
-                      <div className="w-16 h-16 rounded-xl overflow-hidden bg-gray-50 border border-gray-100 group-hover:border-sky-200 transition">
-                        <img
-                          src={firstItem?.image || "/placeholder-image.jpg"}
-                          alt={firstItem?.name || "Product"}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      {extraItems > 0 && (
-                        <span className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-gray-800 text-white text-[10px] font-bold flex items-center justify-center border-2 border-white">
-                          +{extraItems}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Main info */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-2 flex-wrap">
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-gray-800 leading-snug">
-                            {firstItem?.name}
-                            {extraItems > 0 && (
-                              <span className="text-gray-400 font-normal text-xs"> +{extraItems} more</span>
-                            )}
-                          </p>
-                          <p className="text-[11px] text-gray-400 mt-0.5 font-mono">
-                            {order.orderId || `#${order._id.slice(-8).toUpperCase()}`}
-                          </p>
-                        </div>
-                        <p className="text-base font-extrabold text-gray-900 shrink-0">
-                          ₹{(order.totalPrice || 0).toLocaleString("en-IN")}
-                        </p>
-                      </div>
-
-                      {/* Badges */}
-                      <div className="flex items-center flex-wrap gap-1.5 mt-2">
-                        <span className="text-[11px] text-gray-400">
-                          {new Date(order.createdAt).toLocaleDateString("en-IN", {
-                            day: "2-digit", month: "short", year: "numeric",
-                          })}
-                        </span>
-                        <span className="text-gray-200">·</span>
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${
-                          order.isPaid
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : "bg-rose-50 text-rose-600 border-rose-200"
-                        }`}>
-                          {order.isPaid ? "Paid" : "Unpaid"}
-                        </span>
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${statusBadgeClass(order.status)}`}>
-                          {order.status || "Processing"}
-                        </span>
-                      </div>
-
-                      {/* Action buttons */}
-                      <div className="flex flex-wrap gap-1.5 mt-2.5">
-                        {/* Track — for active orders */}
-                        {!["Delivered", "Cancelled", "RTO Initiated", "RTO Delivered"].includes(order.status) && (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); navigate(`/order/${order._id}`); }}
-                            className="text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-sky-200 text-sky-700 bg-sky-50 hover:bg-sky-100 transition">
-                            📦 Track Order
-                          </button>
-                        )}
-
-                        {/* Invoice download — opens OrderDetailsPage where PDF is generated */}
-                        {order.isPaid && (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); navigate(`/order/${order._id}#invoice`); }}
-                            className="text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-gray-200 text-gray-600 bg-gray-50 hover:bg-gray-100 transition">
-                            <DownloadIcon className="inline" size={12} /> Invoice
-                          </button>
-                        )}
-
-                        {/* Cancel — only for cancellable statuses */}
-                        {order.cancellationEligibility?.canCancel && (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); navigate(`/order/${order._id}`); }}
-                            className="text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-red-200 text-red-600 bg-red-50 hover:bg-red-100 transition">
-                            ✕ Cancel
-                          </button>
-                        )}
-
-                        {/* Review + Return + Replace — for delivered */}
-                        {order.status === "Delivered" && (
-                          <>
-                            {order.orderItems.map((item) => {
-                              const rawId = item.productId?._id || item.productId || item.product?._id || item.product;
-                              const productId = rawId?.toString();
-                              const isReviewed = reviewedProducts.has(productId);
-                              return isReviewed ? (
-                                <span key={productId}
-                                  className="text-[10px] font-medium px-2.5 py-0.5 rounded-full border border-gray-200 text-gray-400 bg-gray-50">
-                                  ✓ Reviewed
-                                </span>
-                              ) : (
-                                <button key={productId}
-                                  onClick={(e) => { e.stopPropagation(); navigate(`/review/${productId}`); }}
-                                  className="text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-sky-200 text-sky-600 bg-sky-50 hover:bg-sky-100 transition">
-                                  ✍ Review
-                                </button>
-                              );
-                            })}
-                            <button
-                              onClick={(e) => handleReturnReplace(e, order, "return")}
-                              className="text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-amber-200 text-amber-700 bg-amber-50 hover:bg-amber-100 transition">
-                              Return
-                            </button>
-                            <button
-                              onClick={(e) => handleReturnReplace(e, order, "replace")}
-                              className="text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition">
-                              Exchange
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Arrow */}
-                    <svg className="w-4 h-4 text-gray-300 group-hover:text-sky-400 transition shrink-0 mt-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
-                    </svg>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {list.slice(0, shown).map((o) => <OrderCard key={o._id} order={o} returnRequest={returnOf.get(String(o._id))} reviewed={reviewed} onReturn={() => setReturning(o)} onFeedback={(items, rating) => setFeedback({ items, rating })} />)}
         </div>
       )}
-
-      {/* ── Pagination ── */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between pt-1">
-          <p className="text-xs text-gray-400">
-            Showing {indexOfFirstItem + 1}–{Math.min(indexOfLastItem, sortedOrders.length)} of {sortedOrders.length}
-          </p>
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-              disabled={currentPage === 1}
-              className="w-8 h-8 rounded-lg border border-gray-200 text-xs font-semibold text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-center"
-            >
-              ←
-            </button>
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-              <button
-                key={page}
-                onClick={() => setCurrentPage(page)}
-                className={`w-8 h-8 rounded-lg border text-xs font-bold transition flex items-center justify-center ${
-                  currentPage === page
-                    ? "bg-sky-600 border-sky-600 text-white shadow-sm"
-                    : "border-gray-200 text-gray-600 bg-white hover:bg-gray-50"
-                }`}
-              >
-                {page}
-              </button>
-            ))}
-            <button
-              onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-              disabled={currentPage === totalPages}
-              className="w-8 h-8 rounded-lg border border-gray-200 text-xs font-semibold text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-center"
-            >
-              →
-            </button>
-          </div>
-        </div>
+      {list.length > shown && (
+        <button type="button" onClick={() => setShown((n) => n + PAGE)} className={cx(OUTLINE, "mx-auto w-auto! px-4")}>Load More Orders <FiChevronDown /></button>
       )}
+      {feedback && <FeedbackModal items={feedback.items} initialRating={feedback.rating} onClose={() => setFeedback(null)} onSaved={(id, stars) => setReviewed((m) => new Map(m).set(id, stars))} />}
+      {returning && <ReturnRequestModal order={returning} onClose={() => setReturning(null)} />}
     </div>
-    {returnModalOpen && (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/35">
-        <div className="w-full max-w-lg rounded-2xl border border-amber-100 bg-white shadow-xl overflow-hidden">
-          <div className="px-5 py-4 bg-gradient-to-r from-amber-50 to-yellow-100 border-b border-amber-100">
-            <h3 className="text-sm font-bold text-amber-800">
-              {returnForm.requestType === "replace" ? "Replacement Request" : "Return Request"}
-            </h3>
-            <p className="text-xs text-amber-700 mt-1">Share reason and damage details for pickup processing.</p>
-          </div>
-          <div className="p-5 space-y-3">
-            <textarea
-              value={returnForm.reason}
-              onChange={(e) => setReturnForm((p) => ({ ...p, reason: e.target.value }))}
-              rows={3}
-              placeholder="Why are you requesting return/replacement?"
-              className="w-full rounded-xl border border-amber-200 bg-amber-50/30 px-3 py-2 text-sm"
-            />
-            <select
-              value={returnForm.damageType}
-              onChange={(e) => setReturnForm((p) => ({ ...p, damageType: e.target.value }))}
-              className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2 text-sm"
-            >
-              <option value="">Select damage type (optional)</option>
-              <option value="damaged">Damaged</option>
-              <option value="defective">Defective</option>
-              <option value="wrong_item">Wrong item</option>
-              <option value="size_issue">Size issue</option>
-              <option value="quality_issue">Quality issue</option>
-              <option value="other">Other</option>
-            </select>
-            <textarea
-              value={returnForm.damageDescription}
-              onChange={(e) => setReturnForm((p) => ({ ...p, damageDescription: e.target.value }))}
-              rows={2}
-              placeholder="Damage description (optional)"
-              className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2 text-sm"
-            />
-            <input
-              type="file"
-              multiple
-              accept="image/*"
-              onChange={(e) => setReturnForm((p) => ({ ...p, evidenceFiles: Array.from(e.target.files || []).slice(0, 5) }))}
-              className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2 text-sm"
-            />
-            {!!returnForm.evidenceFiles?.length && (
-              <p className="text-xs text-gray-500">{returnForm.evidenceFiles.length} file(s) selected</p>
-            )}
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                onClick={() => {
-                  if (returnSubmitting) return;
-                  setReturnModalOpen(false);
-                }}
-                className="px-4 py-2 rounded-lg border border-gray-200 bg-white text-sm font-semibold text-gray-600"
-              >
-                Close
-              </button>
-              <button
-                onClick={submitReturnRequest}
-                disabled={returnSubmitting}
-                className="px-4 py-2 rounded-lg bg-gradient-to-r from-amber-600 to-orange-600 text-white text-sm font-semibold disabled:opacity-60"
-              >
-                {returnSubmitting ? "Submitting..." : "Submit Request"}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    )}
-    </>
   );
 };
 

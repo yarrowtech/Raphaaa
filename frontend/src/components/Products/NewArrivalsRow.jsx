@@ -24,7 +24,7 @@ const Card = ({ product, bestseller, badge, width, wished, onToggleWish }) => {
       <Link to={url} className="block">
         <div className="relative aspect-square bg-gray-100 xl:aspect-[10/9]">
           <img src={photo(product)} alt="" loading="lazy" className="h-full w-full object-cover object-top" />
-          {bestseller ? <BestsellerTag size="sm" className="absolute left-0 top-2" /> : badge && <span className="absolute left-2 top-2 rounded-full bg-[#C2134B] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">{badge}</span>}
+          {bestseller ? <BestsellerTag size="sm" className="absolute left-0 top-2" /> : badge && <span className="bestseller-tag pointer-events-none absolute left-0 top-2 overflow-hidden rounded-none! bg-linear-to-r from-rose-700 to-pink-600 py-[3px] pl-2 pr-4 text-[9px] font-extrabold uppercase leading-tight tracking-wider text-white">{badge}</span>}
           {product.numReviews > 0 && product.rating > 0 && (
             <span className="absolute bottom-0 left-0 rounded-tr-lg bg-white px-2 pt-1 text-[11px] font-bold text-[#111111]">
               <span aria-hidden className="text-amber-500">★</span> {Number(product.rating).toFixed(1)} <span className="font-medium text-gray-500">({product.numReviews})</span>

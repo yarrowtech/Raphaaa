@@ -174,8 +174,8 @@ const App = () => {
             <Route path="/my-orders" element={
               <>
                 <div className="lg:hidden"><MobileMyOrders /></div>
-                <div className="hidden lg:block min-h-screen py-8">
-                  <div className="max-w-3xl mx-auto px-4">
+                <div className="hidden lg:block min-h-screen bg-white py-5">
+                  <div className="max-w-6xl mx-auto px-6">
                     <MyOrders />
                   </div>
                 </div>

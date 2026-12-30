@@ -42,7 +42,7 @@ const STAFF = {
   marketing: { role: "Marketing", panel: "Marketing Panel", to: "/admin" },
   delivery_boy: { role: "Delivery", panel: "Delivery Panel", to: "/admin/orders" },
 };
-const CUSTOMER_LINKS = [["/profile", "View Profile"], ["/my-orders", "My Orders"], ["/prebookings", "My Prebookings"]];
+const CUSTOMER_LINKS = [["/profile", "View Profile"], ["/profile?tab=orders", "My Orders"], ["/prebookings", "My Prebookings"]];
 
 const Navbar = () => {
   const { openCart } = useCartDrawer();

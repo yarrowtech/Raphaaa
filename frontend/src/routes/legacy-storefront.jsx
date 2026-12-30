@@ -41,7 +41,7 @@ export default function LegacyStorefront() {
         <Route path="cart" element={<CartPage />} />
         <Route path="checkout" element={<Checkout />} />
         <Route path="order/:id" element={<OrderDetailsPage />} />
-        <Route path="my-orders" element={<div className="min-h-screen py-8"><div className="max-w-3xl mx-auto px-4"><MyOrders /></div></div>} />
+        <Route path="my-orders" element={<div className="min-h-screen bg-white py-5"><div className="max-w-6xl mx-auto px-6"><MyOrders /></div></div>} />
         <Route path="prebookings" element={<ProtectedRoute><MyPrebookings /></ProtectedRoute>} />
         <Route path="review" element={<ReviewForm />} />
         <Route path="review/:productId" element={<ReviewForm />} />

@@ -206,3 +206,6 @@ html::-webkit-scrollbar {
 .bestseller-tag::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 25%; background: rgb(255 255 255 / 50%); filter: blur(2px); transform: translateX(-150%) skewX(-20deg); }
 @media (prefers-reduced-motion: no-preference) { .bestseller-tag::after { animation: bestseller-shine 3.5s ease-in-out infinite; } }
 @keyframes bestseller-shine { 0%,60% { transform: translateX(-150%) skewX(-20deg); } 100% { transform: translateX(500%) skewX(-20deg); } }
+
+/* Lets the desktop profile menu stay in view while the page scrolls. */
+@media (min-width: 1024px) { body:has(.profile-desktop) { overflow: visible; } }

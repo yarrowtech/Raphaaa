@@ -10,7 +10,6 @@ import {
 import { HiX } from "react-icons/hi";
 import { AiOutlineLogout } from "react-icons/ai";
 import { HiOutlineExclamationCircle, HiShoppingBag, HiHeart, HiTicket, HiMapPin } from "react-icons/hi2";
-import { MdVerified } from "react-icons/md";
 import { toast } from "sonner";
 import { useDispatch, useSelector } from "react-redux";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -21,16 +20,7 @@ import AddressForm from "../components/Cart/AddressForm";
 import { PenIcon } from "lucide-react";
 import Wishlist from "./Wishlist";
 import { cachedGet } from "../utils/httpCache";
-
-const NAV_ITEMS = [
-  { key: "orders",    label: "My Orders",    icon: FaBoxOpen },
-  { key: "wishlist",  label: "Wishlist",     icon: FaHeart },
-  { key: "wallet",    label: "Wallet",       icon: FaWallet },
-  { key: "coupons",   label: "Coupons",      icon: FaGift },
-  { key: "address",   label: "Addresses",    icon: FaMapMarkerAlt },
-  { key: "profile",   label: "Profile Info", icon: FaUserCircle },
-  { key: "complaint", label: "Complaints",   icon: HiOutlineExclamationCircle },
-];
+import { AccountOverview, ProfileSidebar } from "../components/Common/ProfileDesktop";
 
 const TAB_TITLES = {
   orders:    "My Orders",
@@ -148,7 +138,7 @@ export default function Profile() {
   const location  = useLocation();
   const dispatch  = useDispatch();
 
-  const [activeTab,       setActiveTab]      = useState(location.state?.tab === "wishlist" ? "orders" : location.state?.tab || "orders");
+  const [activeTab,       setActiveTab]      = useState(location.state?.tab === "wishlist" ? "orders" : location.state?.tab || "account");
   const [mobileShowMenu,  setMobileShowMenu] = useState(!location.state?.tab);
   const [orderId,         setOrderId]        = useState("");
   const [orderVerified,   setOrderVerified]  = useState(null);
@@ -193,7 +183,7 @@ export default function Profile() {
 
   // Fetch addresses for mobile address list
   useEffect(() => {
-    if (activeTab !== "address") return;
+    if (activeTab !== "address" && activeTab !== "account") return;
     setShowAddressForm(false);
     setExpandedAddrIdx(null);
     setMobileEditAddress(null);
@@ -386,9 +376,17 @@ export default function Profile() {
       setMobileShowMenu(false);
       window.scrollTo(0, 0);
     } else if (!location.state?.tab) {
+      setActiveTab("account");
       setMobileShowMenu(true);
     }
   }, [location.search]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Desktop menu: each section has its own address, so browser back works */
+  const openDesktopTab = (tab) => {
+    if (tab === "wishlist") { navigate("/wishlist"); return; }
+    setActiveTab(tab);
+    navigate(tab === "account" ? "/profile" : `/profile?tab=${tab}`);
+  };
 
   const handleWishlistBack = () => {
     setActiveTab("profile");
@@ -1218,73 +1216,14 @@ export default function Profile() {
       {/* ══════════════════════════════════════════
           DESKTOP  (≥ lg)
       ══════════════════════════════════════════ */}
-      <div className="hidden lg:block min-h-screen">
-        <div className="max-w-6xl mx-auto px-3 md:px-4 py-6">
-          <div className="flex flex-col lg:flex-row gap-5 items-start">
-
-            {/* ════ LEFT SIDEBAR ════ */}
-            <aside className="w-full lg:w-64 shrink-0 lg:sticky lg:top-4">
-              <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-
-                {/* User card */}
-                <div className="bg-linear-to-br from-sky-600 to-blue-700 px-5 py-6">
-                  <div className="flex items-center gap-4">
-                    <div className="w-14 h-14 rounded-xl bg-white/20 border-2 border-white/40 flex items-center justify-center text-white text-xl font-extrabold shrink-0 overflow-hidden">
-                      {user?.photo ? <img src={user.photo} alt="" className="w-full h-full object-cover" /> : initials}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <p className="text-white font-bold text-sm truncate">{user?.name}</p>
-                        <MdVerified className="text-sky-200 text-sm shrink-0" />
-                      </div>
-                      <p className="text-sky-100 text-xs truncate mt-0.5">{user?.email}</p>
-                      <span className="mt-2 inline-block bg-white/20 text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-full capitalize">
-                        {user?.role?.replace("_", " ") || "Customer"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Nav links */}
-                <nav className="p-2">
-                  {NAV_ITEMS.map(({ key, label, icon: _Icon }) => {
-                    void _Icon;
-                    const active = activeTab === key;
-                    return (
-                      <button
-                        key={key}
-                        onClick={() => (key === "wishlist" ? handleMobileNav("wishlist") : key === "refer" ? navigate("/refer") : setActiveTab(key))}
-                        className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all mb-0.5
-                          ${active ? "bg-sky-50 text-sky-700 font-semibold" : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"}`}
-                      >
-                        <_Icon className={`text-base shrink-0 ${active ? "text-sky-600" : "text-gray-400"}`} />
-                        <span>{label}</span>
-                        {active && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-sky-500" />}
-                      </button>
-                    );
-                  })}
-                </nav>
-
-                {/* Divider + logout */}
-                <div className="border-t border-gray-100 p-2">
-                  <button
-                    onClick={handleLogout}
-                    className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-red-500 hover:bg-red-50 transition"
-                  >
-                    <AiOutlineLogout className="text-base shrink-0" />
-                    Logout
-                  </button>
-                </div>
-              </div>
-            </aside>
-
-            {/* ════ MAIN CONTENT ════ */}
-            <main className="flex-1 min-w-0">
-              <div className="overflow-hidden">
-                <TabContent />
-              </div>
-            </main>
-          </div>
+      <div className="profile-desktop hidden lg:block min-h-screen bg-white">
+        <div className="flex min-h-screen items-start">
+          <ProfileSidebar user={user} activeTab={activeTab} onSelect={openDesktopTab} onLogout={handleLogout} />
+          <main className="flex-1 min-w-0 px-6 py-5">
+            {activeTab === "account"
+              ? <AccountOverview user={user} addresses={profileAddresses} addressesLoading={addrLoading} coupons={homeAllCoupons} onSelect={openDesktopTab} />
+              : activeTab === "orders" ? <MyOrders /> : <TabContent />}
+          </main>
         </div>
       </div>
     </>

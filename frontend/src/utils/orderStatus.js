@@ -1,0 +1,21 @@
+// Shared by the desktop account overview and My Orders.
+export const STOPPED = ["Cancelled", "Refunded", "RTO Initiated", "RTO Delivered"];
+export const isDelivered = (order) => order.status === "Delivered" || (order.isDelivered && !STOPPED.includes(order.status));
+
+export const shortDate = (d, year) =>
+  new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", year, hour: "2-digit", minute: "2-digit" });
+
+const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+
+/* Units left of the colour and size that were ordered. */
+export const stockOf = (product, item) => {
+  if (product.isPublished === false) return 0;
+  if (product.colorVariants?.length) {
+    const colour = product.colorVariants.find((c) => same(c.color, item.color) || same(c.colorName, item.color));
+    return Number(colour?.sizes?.find((s) => same(s.size, item.size))?.countInStock || 0);
+  }
+  if (product.variants?.length) {
+    return Number(product.variants.find((v) => same(v.color, item.color) && same(v.size, item.size))?.countInStock || 0);
+  }
+  return Number(product.countInStock || 0);
+};

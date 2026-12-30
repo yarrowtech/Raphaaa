@@ -4,6 +4,7 @@ const Order = require("../models/Order");
 const SHIPROCKET_BASE_URL = "https://apiv2.shiprocket.in/v1/external";
 let tokenCache = { token: null, expiresAt: 0 };
 const OPEN_SHIPMENT_STATUSES = [
+  "Transfer",
   "Shipped",
   "Pickup Scheduled",
   "Picked Up",
@@ -232,6 +233,14 @@ const getTrackingByAwb = async (awbCode) => {
   return data;
 };
 
+// The courier and AWB are usually assigned in Shiprocket after our order is
+// created there, so they have to be looked up by shipment first.
+const getTrackingByShipment = async (shipmentId) => {
+  const client = await shiprocketClient();
+  const { data } = await client.get(`/courier/track/shipment/${shipmentId}`);
+  return data?.[shipmentId] || data;
+};
+
 const toTitleCase = (value) =>
   String(value || "")
     .toLowerCase()
@@ -258,17 +267,21 @@ const mapTrackingToLocalStatus = (trackingStatus) => {
 };
 
 const syncOrderTrackingStatus = async (orderDoc) => {
-  if (!orderDoc?.shiprocket?.awbCode) return orderDoc;
+  const { awbCode, shipmentId } = orderDoc?.shiprocket || {};
+  if (!awbCode && !shipmentId) return orderDoc;
   if (["Delivered", "Cancelled", "RTO Delivered"].includes(orderDoc.status)) return orderDoc;
 
-  const tracking = await getTrackingByAwb(orderDoc.shiprocket.awbCode);
+  const tracking = await (awbCode ? getTrackingByAwb(awbCode) : getTrackingByShipment(shipmentId));
   const trackData = tracking?.tracking_data || {};
   const shipmentTrack = Array.isArray(trackData?.shipment_track) ? trackData.shipment_track : [];
   const latest = shipmentTrack.length ? shipmentTrack[0] : {};
+  if (!awbCode && !latest?.awb_code) return orderDoc; // no courier assigned yet
   const mapped = mapTrackingToLocalStatus(latest?.current_status || trackData?.current_status);
 
   orderDoc.shiprocket = {
     ...(orderDoc.shiprocket || {}),
+    awbCode: awbCode || latest.awb_code,
+    courierName: latest?.courier_name || orderDoc.shiprocket?.courierName,
     trackingStatus: latest?.current_status || trackData?.current_status || orderDoc.shiprocket?.trackingStatus,
     trackingStatusCode: latest?.current_status_code || null,
     trackingUpdatedAt: new Date(),
@@ -299,7 +312,7 @@ const syncOrderTrackingStatus = async (orderDoc) => {
 const syncShiprocketStatusesForOpenOrders = async (limit = 50) => {
   const candidates = await Order.find({
     status: { $in: OPEN_SHIPMENT_STATUSES },
-    "shiprocket.awbCode": { $exists: true, $ne: null },
+    $or: [{ "shiprocket.awbCode": { $ne: null } }, { "shiprocket.shipmentId": { $ne: null } }],
   })
     .sort({ updatedAt: -1 })
     .limit(limit);

@@ -36,8 +36,8 @@ export function buildOrderTimeline(orderDetails) {
     const t = String(text).toLowerCase();
     if (t.includes("cancel")) return "Cancelled";
     if (t.includes("rto")) return "RTO";
-    if (t.includes("deliver")) return "Delivered";
     if (t.includes("out for delivery")) return "Out For Delivery";
+    if (t.includes("deliver")) return "Delivered";
     if (t.includes("transit")) return "In Transit";
     if (t.includes("ship")) return "Shipped";
     if (t.includes("pickup")) return "Order Confirmed";

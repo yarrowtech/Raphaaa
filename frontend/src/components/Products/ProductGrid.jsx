@@ -530,7 +530,7 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
 
             {/* Rating pill */}
             {product.rating > 0 && product.numReviews > 0 && (
-              <div className="absolute bottom-2 left-2 px-2 py-1 bg-white/90 backdrop-blur-md rounded flex items-center gap-1 shadow-sm text-[11px] font-bold text-[#111111]">
+              <div className="absolute bottom-0 left-0 px-2 py-1 bg-white/90 backdrop-blur-md rounded-tr flex items-center gap-1 shadow-sm text-[11px] font-bold text-[#111111]">
                 <span>{Number(product.rating).toFixed(1)}</span>
                 <IoStar className="text-[12px] text-[#0D8275]" />
                 <span className="text-[#94969F] font-normal">|</span>
