@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import axios from "axios";
-import { cachedGet } from "../../utils/httpCache";
+import useBestsellers from "../../hooks/useBestsellers";
+import BestsellerTag from "../Common/BestsellerTag";
 import { displayColorName } from "../../utils/colorCatalog";
 
 const rupees = (n) => `₹${Math.floor(Number(n)).toLocaleString("en-IN")}`;
@@ -14,7 +14,7 @@ const photo = (p) => {
 const HALF = "lg:w-[calc((100%-12px)/2)] xl:w-[calc((100%-24px)/3)]";
 const FULL = "lg:w-[calc((100%-48px)/5)] xl:w-[calc((100%-60px)/6)]";
 
-const Card = ({ product, badge, width, wished, onToggleWish }) => {
+const Card = ({ product, bestseller, badge, width, wished, onToggleWish }) => {
   const mrp = Number(product.price);
   const price = Number(product.displayPrice || product.discountPrice || product.price);
   const off = price < mrp ? Math.round(((mrp - price) / mrp) * 100) : 0;
@@ -24,7 +24,7 @@ const Card = ({ product, badge, width, wished, onToggleWish }) => {
       <Link to={url} className="block">
         <div className="relative aspect-square bg-gray-100 xl:aspect-[10/9]">
           <img src={photo(product)} alt="" loading="lazy" className="h-full w-full object-cover object-top" />
-          {badge && <span className="absolute left-2 top-2 rounded-full bg-[#C2134B] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">{badge}</span>}
+          {bestseller ? <BestsellerTag size="sm" className="absolute left-0 top-2" /> : badge && <span className="absolute left-2 top-2 rounded-full bg-[#C2134B] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">{badge}</span>}
           {product.numReviews > 0 && product.rating > 0 && (
             <span className="absolute bottom-0 left-0 rounded-tr-lg bg-white px-2 pt-1 text-[11px] font-bold text-[#111111]">
               <span aria-hidden className="text-amber-500">★</span> {Number(product.rating).toFixed(1)} <span className="font-medium text-gray-500">({product.numReviews})</span>
@@ -62,7 +62,7 @@ const Card = ({ product, badge, width, wished, onToggleWish }) => {
 /* A titled row of product cards that slides sideways. `products` is null while loading. */
 export const ProductRow = ({ title, subtitle, viewAllTo, products, defaultBadge = "", fullWidth = false, wishlistItems = [], onToggleWish }) => {
   const width = fullWidth ? FULL : HALF;
-  const [bestSellers, setBestSellers] = useState([]);
+  const isBestseller = useBestsellers();
   const listRef = useRef(null);
   const [more, setMore] = useState({ before: false, after: false }); // cards hidden on either side
   const updateMore = () => {
@@ -75,13 +75,6 @@ export const ProductRow = ({ title, subtitle, viewAllTo, products, defaultBadge 
     window.addEventListener("resize", updateMore);
     return () => window.removeEventListener("resize", updateMore);
   }, [count]);
-  useEffect(() => {
-    let alive = true;
-    cachedGet("best-sellers", () => axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/products/best-seller`), 5 * 60_000)
-      .then((list) => { if (alive && Array.isArray(list)) setBestSellers(list.map((p) => String(p.productId))); })
-      .catch(() => {});
-    return () => { alive = false; };
-  }, []);
   const slide = (dir) => listRef.current?.scrollBy({ left: dir * listRef.current.clientWidth, behavior: "smooth" });
 
   return (
@@ -97,7 +90,7 @@ export const ProductRow = ({ title, subtitle, viewAllTo, products, defaultBadge 
         <div ref={listRef} onScroll={updateMore} className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {products === null
             ? Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-[270px] w-[156px] shrink-0 animate-pulse rounded-xl bg-gray-100 sm:w-[176px] lg:w-[calc((100%-24px)/3)]" />)
-            : products.map((p) => <Card key={p._id} product={p} badge={bestSellers.includes(String(p._id)) ? "Bestseller" : defaultBadge} width={width} wished={wishlistItems.some((w) => w._id === p._id)} onToggleWish={onToggleWish} />)}
+            : products.map((p) => <Card key={p._id} product={p} bestseller={isBestseller(p)} badge={defaultBadge} width={width} wished={wishlistItems.some((w) => w._id === p._id)} onToggleWish={onToggleWish} />)}
         </div>
         {[[-1, `Previous ${title.toLowerCase()}`, "-left-4", "M15 5l-7 7 7 7", more.before], [1, `Next ${title.toLowerCase()}`, "-right-4", "M9 5l7 7-7 7", more.after]].map(([dir, label, side, d, show]) => show && (
           <button key={label} type="button" aria-label={label} onClick={() => slide(dir)} className={`absolute ${side} top-[38%] hidden h-9 w-9 items-center justify-center rounded-full border border-gray-100 bg-white text-[#111111] shadow-md hover:bg-gray-50 lg:flex`}>

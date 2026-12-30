@@ -2,8 +2,7 @@ import { ALL_OCCASIONS, OCCASIONS, occasionCategories, occasionLabel } from "../
 import React, { useEffect, useRef, useState } from "react";
 import { FiSliders } from "react-icons/fi";
 import { HiX } from "react-icons/hi";
-import { MdOutlineTimer, MdGridView, MdViewComfy } from "react-icons/md";
-import LandingFooter from "../components/Layout/LandingFooter";
+import { MdOutlineTimer } from "react-icons/md";
 import FilterSidebar from "../components/Products/FilterSidebar";
 import ProductGrid from "../components/Products/ProductGrid";
 import CollectionMobileHeader from "../components/Products/CollectionMobileHeader";
@@ -58,7 +57,6 @@ const CollectionPage = () => {
   const sidebarRef = useRef(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const [wideView, setWideView] = useState(false);
 
   /* ── Meta options (shared by the quick-pick pills + FilterSidebar) ── */
   const [categories, setCategories] = useState([]);
@@ -179,6 +177,15 @@ const CollectionPage = () => {
     return () => document.removeEventListener("mousedown", fn);
   }, []);
 
+  // The sticky position depends on the sidebar's height, which changes as filters open and close.
+  useEffect(() => {
+    const el = sidebarRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => el.style.setProperty("--sidebar-height", `${el.offsetHeight}px`));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   useEffect(() => {
     if (!sidebarOpen) return;
     const previous = document.body.style.overflow;
@@ -256,10 +263,6 @@ const CollectionPage = () => {
               <p>{searchParams.get("search") ? `Results for “${searchParams.get("search")}”` : "Premium everyday styles, curated for you"}</p>
             </div>
             <div className="collection-controls">
-              <div className="collection-density" role="group" aria-label="Grid density">
-                <button aria-label="4-column grid" aria-pressed={!wideView} onClick={() => setWideView(false)}><MdGridView /></button>
-                <button aria-label="5-column grid" aria-pressed={wideView} onClick={() => setWideView(true)}><MdViewComfy /></button>
-              </div>
               <label className="collection-sort">Sort by:
                 <select aria-label="Sort products" value={searchParams.get("sortBy") || ""} onChange={handleSort}>
                   {SORT_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
@@ -295,7 +298,7 @@ const CollectionPage = () => {
               })}
               <button className="clear-filters" onClick={clearAll}>Clear all</button>
             </div>}
-            <ProductGrid products={flashProducts} loading={loading} error={error} variant="editorial" wide={wideView} />
+            <ProductGrid products={flashProducts} loading={loading} error={error} variant="editorial" wide infiniteScroll />
           </section>
         </div>
         <div className="collection-mobile-actions">
@@ -307,7 +310,6 @@ const CollectionPage = () => {
           <button onClick={() => setMobileFiltersOpen(true)} aria-expanded={mobileFiltersOpen}><FiSliders /> Filters {activeChips.length > 0 && `(${activeChips.length})`}</button>
         </div>
         <MobileFilterPanel open={mobileFiltersOpen} onClose={() => setMobileFiltersOpen(false)} />
-        <div className="hidden lg:block"><LandingFooter /></div>
       </div>
     </>
   );

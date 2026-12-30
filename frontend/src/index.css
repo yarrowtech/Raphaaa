@@ -200,3 +200,9 @@ html::-webkit-scrollbar {
 .mf-range::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 2px solid #0ea5e9; box-shadow: 0 1px 4px rgb(0 0 0 / 20%); cursor: pointer; }
 .mf-range::-moz-range-thumb { pointer-events: auto; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 2px solid #0ea5e9; cursor: pointer; }
 .mf-range::-webkit-slider-runnable-track { background: transparent; }
+
+/* Bestseller ribbon: notched end + light sweep */
+.bestseller-tag { clip-path: polygon(0 0, 100% 0, calc(100% - .8em) 50%, 100% 100%, 0 100%); border-radius: 5px 0 0 5px; }
+.bestseller-tag::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 25%; background: rgb(255 255 255 / 50%); filter: blur(2px); transform: translateX(-150%) skewX(-20deg); }
+@media (prefers-reduced-motion: no-preference) { .bestseller-tag::after { animation: bestseller-shine 3.5s ease-in-out infinite; } }
+@keyframes bestseller-shine { 0%,60% { transform: translateX(-150%) skewX(-20deg); } 100% { transform: translateX(500%) skewX(-20deg); } }

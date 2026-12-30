@@ -16,7 +16,7 @@ import useShippingConfig from "../../hooks/useShippingConfig";
 import { readSavedLocation, saveLocation } from "../Common/DeliveryLocationSheet";
 import Skeleton from "react-loading-skeleton";
 import "react-loading-skeleton/dist/skeleton.css";
-import { BsPatchCheckFill, BsSearch, BsCartPlus, BsCartCheck } from "react-icons/bs";
+import { BsCartPlus, BsCartCheck } from "react-icons/bs";
 import { AiOutlineHeart, AiFillHeart } from "react-icons/ai";
 import axios from "axios";
 import { FiShoppingCart, FiZap } from "react-icons/fi";
@@ -32,6 +32,9 @@ import { formatCountdown, isSaleLive, isSaleUpcoming } from "../../utils/offerCo
 import { cachedGet } from "../../utils/httpCache";
 import { trackEvent } from "../Common/SiteTracker";
 import CollectionMobileHeader from "./CollectionMobileHeader";
+import BestsellerTag from "../Common/BestsellerTag";
+import useBestsellers from "../../hooks/useBestsellers";
+import ProductDetailsDesktop from "./ProductDetailsDesktop";
 import AddressForm from "../Cart/AddressForm";
 import { useSecureImage, proxyImageUrl } from "../../utils/secureImages";
 import { HiScale } from "react-icons/hi2";
@@ -94,7 +97,6 @@ const ProductDetails = () => {
   const [ratingFilter, setRatingFilter] = useState(null);
   const [withPhotosFilter, setWithPhotosFilter] = useState(false);
   const [] = useState({});
-  const [showAllReviews, setShowAllReviews] = useState(false);
 
   const [showModal, setShowModal] = useState(false);
   const [modalImage, setModalImage] = useState("");
@@ -112,7 +114,6 @@ const ProductDetails = () => {
   const [wishlistItems, setWishlistItems] = useState([]);
   const [isBuyingNow, setIsBuyingNow] = useState(false);
   const [isBuyNowDisabled, setIsBuyNowDisabled] = useState(false);
-  const [displayCount, setDisplayCount] = useState(8);
 
   const [, setFeaturedCollab] = useState(null);
   const [zoom, setZoom] = useState({ active: false, x: 50, y: 50 });
@@ -122,7 +123,6 @@ const ProductDetails = () => {
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [publicOffers, setPublicOffers] = useState([]);
-  const [showFullDescription, setShowFullDescription] = useState(false);
   const [catalogProducts, setCatalogProducts] = useState([]);
   const [fbtProducts, setFbtProducts] = useState([]);
   const [ctlProducts, setCtlProducts] = useState([]);
@@ -130,8 +130,6 @@ const ProductDetails = () => {
   const [sizeChartTab, setSizeChartTab] = useState("chart");
   const [isNotifySubmitting, setIsNotifySubmitting] = useState(false);
   const [isNotifySubscribed, setIsNotifySubscribed] = useState(false);
-  const [thumbAtTop, setThumbAtTop] = useState(true);
-  const [thumbAtBottom, setThumbAtBottom] = useState(false);
   const modalTouchRef = useRef({
     mode: null,
     startX: 0,
@@ -143,6 +141,7 @@ const ProductDetails = () => {
   });
 
   const cart = useSelector((state) => state.cart);
+  const isBestseller = useBestsellers();
 
   useEffect(() => {
     const styleTag = document.createElement("style");
@@ -402,7 +401,6 @@ const ProductDetails = () => {
         : "")
     : "";
   const saleLive = salePhase === "live";
-  const saleUpcoming = salePhase === "upcoming";
   const originalPrice = Number(selectedProduct?.price || 0);
   const apiDisplayPrice = Number(
     selectedProduct?.displayPrice ??
@@ -464,14 +462,44 @@ const ProductDetails = () => {
     return () => { document.body.style.overflow = ""; };
   }, [dealSheetOpen]);
 
-  const isCouponApplied = (code) =>
-    appliedCoupons.includes(String(code || "").trim().toUpperCase());
+  /* Why a coupon can't be used on the current cart yet ("" when it qualifies).
+     Mirrors the checks the checkout pricing makes. */
+  const couponBlockReason = (offer) => {
+    const items = cart?.cart?.products || [];
+    if (!items.some((it) => String(it?.productId) === String(selectedProduct?._id))) {
+      return "Add this product to your cart to use this coupon";
+    }
+    const onSale = (it) => {
+      const p = String(it?.productId) === String(selectedProduct?._id)
+        ? selectedProduct
+        : catalogProducts.find((c) => String(c?._id) === String(it?.productId));
+      return Number(p?.activeSalePrice || 0) > 0 || Boolean(p?.activeSaleOfferId);
+    };
+    if (items.some(onSale)) return "Coupons can't be combined with sale items in your cart";
+    const subtotal = items.reduce((sum, it) => sum + Number(it.price || 0) * Number(it.quantity || 0), 0);
+    const short = Number(offer?.minCartSubtotal || 0) - subtotal;
+    if (short > 0) return `Add ₹${Math.ceil(short).toLocaleString("en-IN")} more to use this coupon`;
+    if (offer?.newUserOnly && !user) return "Log in to use this first-order coupon";
+    if (offer?.paymentMethods?.length) {
+      return `Apply at checkout with ${offer.paymentMethods.map((m) => PM_LABELS[m] || m).join(" / ")}`;
+    }
+    return "";
+  };
+
+  // "Applied" means chosen by the shopper AND valid for what is in the cart now.
+  const isCouponApplied = (offer) =>
+    appliedCoupons.includes(String(offer?.couponCode || "").trim().toUpperCase()) && !couponBlockReason(offer);
 
   const handleApplyCouponOffer = (offer) => {
     if (!offer?.couponCode) return;
-    if (isCouponApplied(offer.couponCode)) {
+    if (isCouponApplied(offer)) {
       setAppliedCoupons(removePendingCoupon(offer.couponCode));
       toast.success(`Removed ${offer.couponCode}`);
+      return;
+    }
+    const blocked = couponBlockReason(offer);
+    if (blocked) {
+      toast.error(blocked);
       return;
     }
     setAppliedCoupons(addPendingCoupon(offer.couponCode));
@@ -541,10 +569,15 @@ const ProductDetails = () => {
   const [sizeShake, setSizeShake] = React.useState(0);
   const [sizeSheetOpen, setSizeSheetOpen] = React.useState(false);
   const needsSize = () => !isOutOfStock && (effectiveSizes?.length || 0) > 0 && !selectedSize;
+  // The mobile and desktop layouts each have a size selector; only one is visible.
+  const scrollToSizes = () =>
+    [...document.querySelectorAll("[data-size-selector]")]
+      .find((el) => el.offsetParent)
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
   const handleInlineAddToCart = () => {
     if (needsSize()) {
       setSizeShake((n) => n + 1);
-      document.getElementById("size-selector")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      scrollToSizes();
       if (navigator.vibrate) navigator.vibrate(60);
       toast.error("Please select a size", { duration: 1500 });
       return;
@@ -562,7 +595,7 @@ const ProductDetails = () => {
   const handleInlineBuyNow = () => {
     if (needsSize()) {
       setSizeShake((n) => n + 1);
-      document.getElementById("size-selector")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      scrollToSizes();
       if (navigator.vibrate) navigator.vibrate(60);
       toast.error("Please select a size", { duration: 1500 });
       return;
@@ -806,15 +839,6 @@ const ProductDetails = () => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
     const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
-    setZoom((prev) => ({ ...prev, x, y }));
-  };
-
-  const handleZoomTouchMove = (e) => {
-    const t = e.touches?.[0];
-    if (!t) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(0, Math.min(100, ((t.clientX - rect.left) / rect.width) * 100));
-    const y = Math.max(0, Math.min(100, ((t.clientY - rect.top) / rect.height) * 100));
     setZoom((prev) => ({ ...prev, x, y }));
   };
 
@@ -1352,10 +1376,6 @@ const ProductDetails = () => {
     }
   }, [productFetchId]);
 
-  useEffect(() => {
-    setShowFullDescription(false);
-  }, [productFetchId]);
-
   const handleQuantityChange = (action) => {
     if (action === "plus") {
       setQuantity((prev) => prev + 1);
@@ -1606,8 +1626,9 @@ const ProductDetails = () => {
                           >
                             {wished ? <AiFillHeart className="text-xs" /> : <AiOutlineHeart className="text-xs" />}
                           </button>
+                          {isBestseller(product) && <BestsellerTag size="xs" className="absolute bottom-1 left-0" />}
                           {Number(product.rating) > 0 && (
-                            <span className="absolute bottom-1 left-1 flex items-center gap-0.5 bg-white/90 rounded px-1 py-[1px] text-[9px] font-bold text-[#17181A]">
+                            <span className={cx("absolute left-1 flex items-center gap-0.5 bg-white/90 rounded px-1 py-[1px] text-[9px] font-bold text-[#17181A]", isBestseller(product) ? "bottom-6" : "bottom-1")}>
                               {Number(product.rating).toFixed(1)} <span className="text-[#0D8275]">★</span>
                             </span>
                           )}
@@ -1635,6 +1656,74 @@ const ProductDetails = () => {
   const bestSellerCards = (bestSellers || [])
     .filter((b) => b && b.productId && String(b.productId) !== String(selectedProduct?._id) && b.isPublished !== false)
     .map((b) => ({ _id: b.productId, name: b.name, brand: b.brand, rating: b.rating, price: b.price, discountPrice: b.discountPrice, images: [{ url: b.image }] }));
+
+  const prebookBanners = (
+    <>
+      {selectedProduct?.prebooking?.enabled && selectedProduct.prebooking.status === "open" && (
+        <div className="rounded border border-violet-200 bg-violet-50 px-4 py-3.5 text-sm text-violet-800 space-y-2.5">
+          <p className="font-semibold">You can prebook it here.</p>
+          {myPrebooking && myPrebooking.status === "booked" ? (
+            <p className="text-xs font-semibold text-[#0D8275]">
+              🎉 You've reserved a spot
+              {(myPrebooking.color || myPrebooking.size) && (
+                <> — {[myPrebooking.color, myPrebooking.size].filter(Boolean).join(", ")}</>
+              )}
+              ! You will be notified when it's ready.
+            </p>
+          ) : Number(selectedProduct.prebooking.bookedCount) >= Number(selectedProduct.prebooking.limit) ? (
+            <p className="text-xs font-semibold text-[#bb0013]">All prebooking slots are full.</p>
+          ) : (
+            <button
+              type="button"
+              onClick={handlePrebook}
+              disabled={prebookSubmitting}
+              className="inline-flex items-center justify-center px-4 py-2 rounded text-sm font-bold text-white bg-violet-600 hover:bg-violet-700 transition disabled:opacity-50"
+            >
+              {prebookSubmitting ? "Reserving…" : "Prebook Now"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {selectedProduct?.prebooking?.enabled &&
+        selectedProduct.prebooking.status === "ready" &&
+        myPrebooking &&
+        ["ready", "fulfilled"].includes(myPrebooking.status) && (
+          <div className="rounded border border-[#0D8275]/30 bg-[#e6f6f3] px-4 py-3.5 text-sm text-[#0D8275]">
+            <p className="font-semibold">✅ Your prebooked item is ready — proceed to buy it below.</p>
+          </div>
+        )}
+    </>
+  );
+
+  const toggleWish = (product) =>
+    isInWishlist(product._id) ? handleRemoveFromWishlist(product._id) : handleAddToWishlist(product);
+
+  const getCardPrice = (product) => {
+    const timed = getCardTimedOffer(product);
+    const mrp = Number(product.price || 0);
+    const price = Number((isSaleLive(timed) && timed?.discountPrice) || product.discountPrice || mrp);
+    return { price, mrp, percent: price < mrp ? Math.round((1 - price / mrp) * 100) : 0 };
+  };
+
+  const selectColor = (color) => {
+    setSelectedColor(color);
+    // Keep the chosen size if this colour has it; otherwise a default is picked.
+    if (getSizeStock(selectedSize, color) <= 0) setSelectedSize("");
+  };
+  const desktopColors = effectiveColors.map((color) => {
+    const variant = hasColorVariants ? selectedProduct.colorVariants.find((cv) => cv.color === color) : null;
+    return {
+      value: color,
+      label: hasColorVariants ? displayColorName(variant?.colorName, color) : prettyColorLabel(color),
+      image: variant?.images?.[0]?.url,
+      active: selectedColor.toLowerCase() === color.toLowerCase(),
+      onSelect: () => selectColor(color),
+    };
+  });
+  const discountPercent = showDiscount ? Math.round((1 - displayPrice / originalPrice) * 100) : 0;
+  const isNewArrival = Date.now() - new Date(selectedProduct.createdAt) < 2 * 24 * 60 * 60 * 1000;
+  const desktopImage = effectiveMainImage || selectedProduct.images?.[0]?.url;
 
   return (
     <div
@@ -1893,7 +1982,7 @@ const ProductDetails = () => {
 
                 <div className="px-4 space-y-3">
                   {couponOffers.map((offer) => {
-                    const applied = isCouponApplied(offer.couponCode);
+                    const applied = isCouponApplied(offer);
                     const saving = estimateOfferSaving(offer);
                     return (
                       <div key={offer._id} className="rounded-2xl border border-gray-200 p-4">
@@ -2008,7 +2097,89 @@ const ProductDetails = () => {
             </div>
           )}
 
-          <div className="max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 pt-0 lg:pt-5">
+          {/* Laptop / desktop page */}
+          <ProductDetailsDesktop
+            key={selectedProduct._id}
+            product={{
+              ...selectedProduct,
+              totalSold: bestSellers.find((b) => String(b?.productId) === String(selectedProduct._id))?.totalSold || 0,
+            }}
+            gallery={{
+              images: displayImages,
+              mainImage: desktopImage,
+              onSelect: setMainImage,
+              onOpen: () => handleImageClick(desktopImage, Math.max(0, modalImages.indexOf(desktopImage))),
+              zoom,
+              zoomHandlers: { onMouseEnter: handleZoomEnter, onMouseLeave: handleZoomLeave, onMouseMove: handleZoomMove },
+              badges: [
+                discountPercent > 0 && { label: `${discountPercent}% OFF`, className: "bg-red-600" },
+                timedOfferBadge && { label: timedOfferBadge, className: saleLive ? "bg-emerald-700" : "bg-amber-500" },
+                isNewArrival && { label: "New", className: "bg-[#17181A]" },
+              ].filter(Boolean),
+              wished: isInWishlist(selectedProduct._id),
+              onToggleWish: () => toggleWish(selectedProduct),
+              onShare: () => setShareOpen(true),
+            }}
+            pricing={{ price: displayPrice, original: originalPrice, discounted: showDiscount, percent: discountPercent }}
+            offers={{
+              coupons: couponOffers,
+              auto: autoOffers,
+              bankCount: paymentOffers.length,
+              isApplied: isCouponApplied,
+              onApply: handleApplyCouponOffer,
+              onBankOffers: () => setBankOffersOpen(true),
+            }}
+            colors={desktopColors}
+            sizes={effectiveSizes.map((size) => ({ size, soldOut: !isPrebookOpenMode && getSizeStock(size) <= 0 }))}
+            sizeShake={sizeShake}
+            selectedSize={selectedSize}
+            onSelectSize={setSelectedSize}
+            onSizeGuide={openSizeChart}
+            designName={matchedColorSizeEntry?.designName}
+            stock={{ out: isOutOfStock, left: selectedVariantStock }}
+            prebookSlot={prebookBanners}
+            purchase={{
+              hidden: isPrebookOpenMode,
+              quantity,
+              onQuantity: handleQuantityChange,
+              onCart: inCart ? goToCart : handleInlineAddToCart,
+              cartDisabled: !inCart && isButtonDisabled,
+              cartLabel: isAddingToCart ? "Adding…" : inCart ? "Go to Cart" : "Add to Cart",
+              onBuy: handleInlineBuyNow,
+              buyDisabled: isBuyNowDisabled || maxLimitReached,
+              buyLabel: isBuyingNow ? "Processing…" : "Buy Now",
+              onNotify: handleNotifyMe,
+              notifyDisabled: isNotifySubmitting || isNotifySubscribed || !selectedVariantSku,
+              notifyLabel: isNotifySubscribed ? "Subscribed" : isNotifySubmitting ? "Submitting..." : "Notify Me",
+            }}
+            delivery={{
+              pincode,
+              onPincode: setPincode,
+              onCheck: handleDeliveryCheck,
+              checking: isCheckingDelivery,
+              info: deliveryInfo,
+              date: deliveryInfo?.isDeliverable ? etaDate : null,
+              returnBy: returnByDate,
+              feeText: deliveryFeeText,
+              isReturnable,
+              returnDays,
+            }}
+            reviewProps={{
+              reviews,
+              sorted: sortedReviews,
+              ratingCounts,
+              sort: sortOption,
+              setSort: setSortOption,
+              rating: ratingFilter,
+              setRating: setRatingFilter,
+              withPhotos: withPhotosFilter,
+              setWithPhotos: setWithPhotosFilter,
+              onImage: (url) => handleImageClick(url, -1),
+            }}
+            similar={{ products: resolvedSimilarProducts, getCardPrice, isWished: isInWishlist, isBestseller, onToggleWish: toggleWish }}
+          />
+
+          <div className="lg:hidden max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 pt-0 lg:pt-5">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
               {/* LEFT: Image Gallery */}
               <div className="lg:col-span-5">
@@ -2083,191 +2254,6 @@ const ProductDetails = () => {
                     </div>
                   )}
                 </div>
-
-                <div className="hidden lg:block lg:sticky lg:top-20">
-                  <div className="flex gap-3 relative">
-                    {/* Thumbnails (desktop) */}
-                    <div className="hidden md:flex flex-col items-center gap-1.5 flex-shrink-0 w-[68px]">
-                    {displayImages.length > 5 && !thumbAtTop && (
-                      <button
-                        type="button"
-                        aria-label="Previous images"
-                        onClick={(e) =>
-                          e.currentTarget.parentElement
-                            .querySelector("[data-thumbs]")
-                            .scrollBy({ top: -200, behavior: "smooth" })
-                        }
-                        className="w-[68px] h-6 flex items-center justify-center rounded-md border border-[#E6E3DC] bg-white text-[#17181A] hover:bg-[#F3F1EC] transition"
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M18 15l-6-6-6 6" /></svg>
-                      </button>
-                    )}
-                    <div
-                      data-thumbs
-                      className="flex flex-col gap-2.5 w-[68px] max-h-[490px] overflow-y-auto overscroll-contain [&::-webkit-scrollbar]:hidden"
-                      style={{ scrollbarWidth: "none" }}
-                      onScroll={(e) => {
-                        const el = e.currentTarget;
-                        setThumbAtTop(el.scrollTop <= 2);
-                        setThumbAtBottom(el.scrollTop + el.clientHeight >= el.scrollHeight - 2);
-                      }}
-                    >
-                      {displayImages.map((img, i) => (
-                        <button
-                          key={i}
-                          onClick={() => setMainImage(img.url)}
-                          className={cx(
-                            "w-[68px] h-[90px] rounded-[10px] overflow-hidden transition-all flex-shrink-0 bg-[#ECEAE4]",
-                            effectiveMainImage === img.url
-                              ? "border-2 border-[#17181A]"
-                              : "border border-[#E6E3DC] opacity-80 hover:opacity-100"
-                          )}
-                        >
-                          <img
-                            src={img.url}
-                            alt={img.altText || `View ${i + 1}`}
-                            className="w-full h-full object-cover"
-                          />
-                        </button>
-                      ))}
-                    </div>
-                    {displayImages.length > 5 && !thumbAtBottom && (
-                      <button
-                        type="button"
-                        aria-label="Next images"
-                        onClick={(e) =>
-                          e.currentTarget.parentElement
-                            .querySelector("[data-thumbs]")
-                            .scrollBy({ top: 200, behavior: "smooth" })
-                        }
-                        className="w-[68px] h-6 flex items-center justify-center rounded-md border border-[#E6E3DC] bg-white text-[#17181A] hover:bg-[#F3F1EC] transition"
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-                      </button>
-                    )}
-                    </div>
-
-                    {/* Main image */}
-                    <div className="flex-1 relative">
-                      <div className="absolute top-3.5 left-3.5 z-10 flex flex-col gap-1.5 items-start">
-                        {saleUpcoming && (
-                          <span className="bg-[#e0a526] text-white text-[10px] font-bold tracking-wide uppercase px-2 py-0.5 rounded-sm">
-                            {timedOfferBadge}
-                          </span>
-                        )}
-                        {saleLive && (
-                          <span className="bg-[#0D8275] text-white text-[10px] font-bold tracking-wide uppercase px-2 py-0.5 rounded-sm">
-                            {timedOfferBadge}
-                          </span>
-                        )}
-                        {!timedOffer && selectedProduct.offerPercentage > 0 && (
-                          <span className="bg-[#bb0013] text-white text-[10px] font-bold tracking-wide uppercase px-2 py-0.5 rounded-sm">
-                            {selectedProduct.offerPercentage}% off
-                          </span>
-                        )}
-                        {new Date() - new Date(selectedProduct.createdAt) < 2 * 24 * 60 * 60 * 1000 && (
-                          <span className="bg-[#17181A] text-white text-[11px] font-bold tracking-[0.08em] uppercase px-2.5 py-1 rounded-full">
-                            New
-                          </span>
-                        )}
-                      </div>
-
-                      <div
-                        className={cx(
-                          "relative w-full aspect-[302/451] overflow-hidden select-none rounded-2xl bg-[#ECEAE4]",
-                          zoom.active ? "cursor-crosshair" : "cursor-zoom-in"
-                        )}
-                        onMouseEnter={handleZoomEnter}
-                        onMouseLeave={handleZoomLeave}
-                        onMouseMove={handleZoomMove}
-                        onTouchStart={() => setZoom((s) => ({ ...s, active: true }))}
-                        onTouchEnd={handleZoomLeave}
-                        onTouchMove={handleZoomTouchMove}
-                        onClick={() =>
-                          handleImageClick(
-                            effectiveMainImage,
-                            Math.max(0, modalImages.findIndex((url) => url === effectiveMainImage))
-                          )
-                        }
-                      >
-                        <img
-                          src={effectiveMainImage || selectedProduct.images?.[0]?.url}
-                          alt="Main Product"
-                          className="w-full h-full object-contain select-none"
-                          draggable={false}
-                        />
-
-                        {zoom.active && (
-                          <div
-                            className="hidden md:block absolute pointer-events-none border-2 border-[#7DD3FC] bg-[#7DD3FC]/15"
-                            style={{
-                              width: "33.33%",
-                              height: "33.33%",
-                              left: `calc(${zoom.x}% - 16.67%)`,
-                              top: `calc(${zoom.y}% - 16.67%)`,
-                            }}
-                          />
-                        )}
-                      </div>
-
-                      {/* Action buttons */}
-                      <div className="absolute top-3 right-3 flex flex-col gap-2 z-10">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            isInWishlist(selectedProduct._id)
-                              ? handleRemoveFromWishlist(selectedProduct._id)
-                              : handleAddToWishlist(selectedProduct);
-                          }}
-                          aria-label="Add to wishlist"
-                          className={cx(
-                            "w-11 h-11 flex items-center justify-center rounded-full bg-white transition-all hover:scale-105",
-                            isInWishlist(selectedProduct._id) ? "text-[#E11B22]" : "text-[#17181A]"
-                          )}
-                        >
-                          {isInWishlist(selectedProduct._id) ? (
-                            <AiFillHeart className="text-lg" />
-                          ) : (
-                            <AiOutlineHeart className="text-lg" />
-                          )}
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setShareOpen(true);
-                          }}
-                          aria-label="Share"
-                          className="w-11 h-11 flex items-center justify-center rounded-full bg-white text-[#17181A] hover:scale-105 transition"
-                        >
-                          <FiShare2 className="text-base" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Mobile thumbnails */}
-                  <div className="flex md:hidden mt-3 gap-2 overflow-x-auto pb-1">
-                    {displayImages.map((img, i) => (
-                      <button
-                        key={i}
-                        onClick={() => setMainImage(img.url)}
-                        className={cx(
-                          "w-16 h-16 rounded-[10px] overflow-hidden flex-shrink-0 transition-all bg-[#ECEAE4]",
-                          effectiveMainImage === img.url
-                            ? "border-2 border-[#17181A]"
-                            : "border border-[#E6E3DC] opacity-80 hover:opacity-100"
-                        )}
-                      >
-                        <img src={img.url} alt={img.altText || `View ${i + 1}`} className="w-full h-full object-cover" />
-                      </button>
-                    ))}
-                  </div>
-
-                  <p className="hidden md:flex items-center justify-center gap-1.5 mt-3 text-[11px] text-[#5E605F]">
-                    <BsSearch size={10} />
-                    Move mouse over image to zoom
-                  </p>
-                </div>
               </div>
 
               {/* RIGHT — Buy box */}
@@ -2275,11 +2261,6 @@ const ProductDetails = () => {
                 <div className="min-w-0 space-y-5">
                   {/* Brand + Title */}
                   <div>
-                    {selectedProduct.brand && (
-                      <p className="hidden lg:block text-xs font-bold tracking-[0.16em] text-[#5E605F] uppercase">
-                        {selectedProduct.brand}
-                      </p>
-                    )}
                     <div className="flex items-start gap-3">
                       <div className="flex-1 min-w-0">
                         <h1 className="mt-1 mb-0 text-[17px] leading-snug font-bold text-[#17181A] lg:mt-1.5 lg:mb-1 lg:text-[30px] lg:leading-[1.15] lg:font-extrabold lg:text-[#17181A] lg:tracking-[-0.01em]">
@@ -2297,21 +2278,6 @@ const ProductDetails = () => {
                       </button>
                     </div>
                   </div>
-
-                  {/* Rating row */}
-                  {selectedProduct.rating > 0 && selectedProduct.numReviews > 0 && (
-                    <div className="hidden lg:flex items-center gap-3 flex-wrap">
-                      <div className="flex items-center gap-1 bg-[#0D8275] text-white text-xs font-bold px-2 py-0.5 rounded">
-                        {selectedProduct.rating.toFixed(1)} ★
-                      </div>
-                      <span className="text-[#5E605F] text-xs font-medium">
-                        {selectedProduct.numReviews} ratings
-                      </span>
-                      <span className="ml-auto flex items-center gap-1 text-[#5E605F] text-[11px] font-medium">
-                        <BsPatchCheckFill className="text-[#0D8275]" /> Raphaaa Assured
-                      </span>
-                    </div>
-                  )}
 
                   {/* Price — mobile / tablet */}
                   <div className="lg:hidden -mt-3 space-y-1.5">
@@ -2366,43 +2332,6 @@ const ProductDetails = () => {
                       </div>
                     </button>
                   )}
-
-                  {/* Price */}
-                  <div className="hidden lg:block space-y-1">
-                    <div className="flex items-baseline gap-2.5 flex-wrap">
-                      <span className="text-[28px] font-extrabold text-[#17181A]">
-                        ₹{Math.floor(displayPrice).toLocaleString("en-IN")}
-                      </span>
-                      <span className="text-[13px] text-[#5E605F]">Incl. of all taxes</span>
-                    </div>
-                    {showDiscount && (
-                      <div className="flex items-baseline gap-2.5 flex-wrap">
-                        <span className="text-sm text-[#5E605F] line-through">
-                          ₹{Math.floor(originalPrice).toLocaleString("en-IN")}
-                        </span>
-                        <span className="text-[#bb0013] font-bold text-xs">
-                          ({resolvedOfferPercentage || selectedProduct.offerPercentage || 0}% OFF)
-                        </span>
-                        <span className="text-[#0D8275] text-xs font-semibold">
-                          You save ₹{Math.floor(Math.max(0, originalPrice - displayPrice)).toLocaleString("en-IN")}
-                        </span>
-                      </div>
-                    )}
-                    {selectedProduct.mrp && selectedProduct.mrp > (displayPrice || selectedProduct.price) && (
-                      <p className="text-xs text-[#5E605F]">
-                        MRP: <span className="line-through">₹{Math.floor(selectedProduct.mrp).toLocaleString("en-IN")}</span>
-                        <span className="ml-1.5 text-[#0D8275] font-semibold">
-                          {Math.round(100 - ((displayPrice || selectedProduct.price) / selectedProduct.mrp) * 100)}% off on MRP
-                        </span>
-                      </p>
-                    )}
-                    {finalPrice && (
-                      <div className="mt-2 inline-flex items-center gap-2 bg-[#e6f6f3] border border-[#0D8275]/30 px-3 py-1.5 rounded text-sm text-[#0D8275]">
-                        <span className="font-bold">Coupon price: ₹{finalPrice}</span>
-                        <span className="text-[#0D8275] text-xs">Applied!</span>
-                      </div>
-                    )}
-                  </div>
 
                   {/* Colour */}
                   {effectiveColors.length > 0 && (
@@ -2508,7 +2437,7 @@ const ProductDetails = () => {
                           <FaRulerHorizontal size={13} /> Size guide
                         </button>
                       </div>
-                      <div id="size-selector" key={`sizes-${sizeShake}`} className={cx("flex flex-wrap items-start gap-2 scroll-mt-24", sizeShake > 0 && "otp-shake")}>
+                      <div data-size-selector key={`sizes-${sizeShake}`} className={cx("flex flex-wrap items-start gap-2 scroll-mt-24", sizeShake > 0 && "otp-shake")}>
                         {effectiveSizes.map((size) => {
                           const sizeStock = getSizeStock(size);
                           const outOfStock = !isPrebookOpenMode && sizeStock <= 0;
@@ -2560,40 +2489,7 @@ const ProductDetails = () => {
                   </div>
 
                   {/* Prebooking banners */}
-                  {selectedProduct?.prebooking?.enabled && selectedProduct.prebooking.status === "open" && (
-                    <div className="rounded border border-violet-200 bg-violet-50 px-4 py-3.5 text-sm text-violet-800 space-y-2.5">
-                      <p className="font-semibold">You can prebook it here.</p>
-                      {myPrebooking && myPrebooking.status === "booked" ? (
-                        <p className="text-xs font-semibold text-[#0D8275]">
-                          🎉 You've reserved a spot
-                          {(myPrebooking.color || myPrebooking.size) && (
-                            <> — {[myPrebooking.color, myPrebooking.size].filter(Boolean).join(", ")}</>
-                          )}
-                          ! You will be notified when it's ready.
-                        </p>
-                      ) : Number(selectedProduct.prebooking.bookedCount) >= Number(selectedProduct.prebooking.limit) ? (
-                        <p className="text-xs font-semibold text-[#bb0013]">All prebooking slots are full.</p>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handlePrebook}
-                          disabled={prebookSubmitting}
-                          className="inline-flex items-center justify-center px-4 py-2 rounded text-sm font-bold text-white bg-violet-600 hover:bg-violet-700 transition disabled:opacity-50"
-                        >
-                          {prebookSubmitting ? "Reserving…" : "Prebook Now"}
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {selectedProduct?.prebooking?.enabled &&
-                    selectedProduct.prebooking.status === "ready" &&
-                    myPrebooking &&
-                    ["ready", "fulfilled"].includes(myPrebooking.status) && (
-                      <div className="rounded border border-[#0D8275]/30 bg-[#e6f6f3] px-4 py-3.5 text-sm text-[#0D8275]">
-                        <p className="font-semibold">✅ Your prebooked item is ready — proceed to buy it below.</p>
-                      </div>
-                    )}
+                  {prebookBanners}
 
                   {/* Actions: quantity + CTA */}
                   {selectedProduct?.prebooking?.enabled && selectedProduct.prebooking.status === "open" ? null : !isOutOfStock ? (
@@ -2818,257 +2714,8 @@ const ProductDetails = () => {
                     </div>
                   )}
 
-                  {/* Delivery Check (+ offers) */}
-                  <div className="hidden lg:block border border-[#E6E3DC] bg-white rounded-xl p-3.5 space-y-3">
-                    {(couponOffers.length > 0 || autoOffers.length > 0 || paymentOffers.length > 0) && (
-                      <div className="hidden lg:block space-y-3">
-                        <div className="flex flex-col gap-2">
-                          {couponOffers.map((offer, i) => {
-                            const applied = isCouponApplied(offer.couponCode);
-                            const saving = estimateOfferSaving(offer);
-                            return (
-                              <React.Fragment key={offer._id}>
-                                {i > 0 && <div className="h-px bg-[#EFECE6]" />}
-                                <div className="flex items-center gap-3 flex-wrap">
-                                  <span className="text-xs font-extrabold text-[#0D8275] border border-dashed border-[#0D8275] rounded px-2 py-1 font-mono shrink-0">
-                                    {offer.couponCode}
-                                  </span>
-                                  <span className="flex-1 min-w-[120px] text-[13px] text-[#17181A]">
-                                    {offer.title}
-                                    {offer.minCartSubtotal
-                                      ? ` · min ₹${Number(offer.minCartSubtotal).toLocaleString("en-IN")}`
-                                      : ""}
-                                    {offer.newUserOnly ? " · first order only" : ""}
-                                    {applied && saving > 0 ? ` · saves ~₹${saving.toLocaleString("en-IN")}` : ""}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleApplyCouponOffer(offer)}
-                                    className={cx(
-                                      "shrink-0 border-0 bg-transparent font-bold text-[13px] min-h-[36px] px-1",
-                                      applied ? "text-[#0D8275]" : "text-[#7dd3fc]"
-                                    )}
-                                  >
-                                    {applied ? "Applied ✓" : "Apply"}
-                                  </button>
-                                </div>
-                              </React.Fragment>
-                            );
-                          })}
-                          {autoOffers.map((offer, i) => (
-                            <React.Fragment key={offer._id}>
-                              {(i > 0 || couponOffers.length > 0) && <div className="h-px bg-[#EFECE6]" />}
-                              <div className="flex items-center gap-3 flex-wrap">
-                                <span className="text-[#0D8275] shrink-0">✓</span>
-                                <span className="flex-1 min-w-[120px] text-[13px] text-[#17181A]">{offer.title}</span>
-                                <span className="shrink-0 text-[11px] font-semibold text-[#0D8275]">Auto-applied</span>
-                              </div>
-                            </React.Fragment>
-                          ))}
-                          {paymentOffers.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => setBankOffersOpen(true)}
-                              className="text-[12px] font-semibold text-left"
-                            >
-                              +{paymentOffers.length} bank cashback offer{paymentOffers.length > 1 ? "s" : ""}
-                            </button>
-                          )}
-                        </div>
-                        <div className="h-px bg-[#EFECE6]" />
-                      </div>
-                    )}
-                    <label htmlFor="pin" className="block text-[13px] font-bold text-[#17181A]">
-                      Check delivery
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        id="pin"
-                        type="text"
-                        placeholder="Enter 6-digit pincode"
-                        value={pincode}
-                        onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                        maxLength={6}
-                        className="flex-1 min-w-0 h-11 px-3 text-sm border border-[#D6D2C9] bg-white rounded-[10px] outline-none focus:border-[#7dd3fc] transition"
-                      />
-                      <button
-                        onClick={handleDeliveryCheck}
-                        disabled={isCheckingDelivery}
-                        className="h-11 px-5 text-sm font-bold rounded-[10px] border-0 text-[#17181A] bg-[#7dd3fc] hover:brightness-95 transition disabled:opacity-50"
-                      >
-                        {isCheckingDelivery ? "Checking…" : "Check"}
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 text-xs text-[#3F4140]">
-                      {[
-                        ...(deliveryFeeText ? [{ icon: "🚚", label: deliveryFeeText }] : []),
-                        { icon: "↩", label: isReturnable ? `${returnDays}-day returns` : "No returns" },
-                        { icon: "✔", label: "100% authentic" },
-                      ].map(({ icon, label }) => (
-                        <div key={label} className="flex items-center gap-1.5">
-                          <span className="text-[#1F4D3A]">{icon}</span>
-                          <span>{label}</span>
-                        </div>
-                      ))}
-                    </div>
-                    {(selectedProduct?.deliveryPromise?.text || selectedProduct?.returnPolicy?.text) && (
-                      <div className="pt-1 space-y-1 text-xs text-[#3F4140]">
-                        {selectedProduct?.deliveryPromise?.text && (
-                          <p>
-                            <span className="font-semibold text-[#17181A]">Delivery promise:</span>{" "}
-                            {selectedProduct.deliveryPromise.text}
-                          </p>
-                        )}
-                        {selectedProduct?.returnPolicy?.text && (
-                          <p>
-                            <span className="font-semibold text-[#17181A]">Return policy:</span>{" "}
-                            {selectedProduct.returnPolicy.text}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                    {deliveryInfo && (
-                      <div
-                        className={cx(
-                          "p-3 rounded-lg text-sm border",
-                          deliveryInfo.isDeliverable
-                            ? "bg-[#e6f6f3] border-[#0D8275]/30 text-[#0D8275]"
-                            : "bg-[#ffe9ec] border-[#bb0013]/20 text-[#bb0013]"
-                        )}
-                      >
-                        <p className="font-semibold">{deliveryInfo.message}</p>
-                        {deliveryInfo.isDeliverable && deliveryInfo.deliveryDate && (
-                          <p className="mt-0.5 text-xs">
-                            Get it by <strong>{etaDate}</strong>
-                            {Number(deliveryInfo.deliveryDays) > 0 && ` (${deliveryInfo.deliveryDays} day${Number(deliveryInfo.deliveryDays) > 1 ? "s" : ""})`}
-                          </p>
-                        )}
-                        {returnByDate && (
-                          <p className="mt-0.5 text-xs">
-                            Return until: <strong>{returnByDate}</strong> ({returnDays} days after delivery)
-                          </p>
-                        )}
-                        {deliveryInfo.isDeliverable && deliveryFeeText && (
-                          <p className="mt-0.5 text-xs">
-                            <strong>{deliveryFeeText}</strong>
-                          </p>
-                        )}
-                        {deliveryInfo.isDeliverable && deliveryInfo.courierName && (
-                          <p className="mt-0.5 text-xs">
-                            Courier: <strong>{deliveryInfo.courierName}</strong>
-                            {deliveryInfo.courierCount > 1 ? ` +${deliveryInfo.courierCount - 1} more` : ""}
-                          </p>
-                        )}
-                        {deliveryInfo.isDeliverable && (
-                          <p className="mt-0.5 text-xs">
-                            COD: <strong>{deliveryInfo.codAvailable ? "Available" : "Not available"}</strong>
-                          </p>
-                        )}
-                        {deliveryInfo.location && (
-                          <p className="mt-0.5 text-xs text-[#5E605F]">{deliveryInfo.location}</p>
-                        )}
-                      </div>
-                    )}
-                  </div>
                 </div>
               </div>
-            </div>
-          </div>
-
-          {/* Product Details + Specs (accordion) */}
-          <div className="hidden lg:block max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 py-6">
-            <div className="border-t border-[#E6E3DC]">
-              <details open className="border-b border-[#E6E3DC] py-3.5 group">
-                <summary className="font-bold text-sm text-[#17181A] cursor-pointer list-none flex items-center justify-between">
-                  Product details
-                  <span className="text-[#5E605F] text-xs group-open:rotate-180 transition-transform">▾</span>
-                </summary>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4">
-                  {selectedProduct.description && (
-                    <div>
-                      <h4 className="font-bold text-[#17181A] text-sm mb-3 tracking-wide">Description</h4>
-                      <p className="text-sm text-[#3F4140] leading-relaxed whitespace-pre-line">
-                        {(() => {
-                          const description = String(selectedProduct.description || "");
-                          const previewLength = 260;
-                          const isLong = description.length > previewLength;
-                          if (!isLong || showFullDescription) return description;
-                          return `${description.slice(0, previewLength)}...`;
-                        })()}
-                      </p>
-                      {String(selectedProduct.description || "").length > 260 && (
-                        <button
-                          type="button"
-                          onClick={() => setShowFullDescription((prev) => !prev)}
-                          className="mt-2 text-sm font-semibold text-[#0D8275] hover:text-[#0D8275]/80"
-                        >
-                          {showFullDescription ? "See less" : "See more"}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  <div>
-                    <h4 className="font-bold text-[#17181A] text-sm mb-3 tracking-wide">Specifications</h4>
-                    <table className="w-full text-sm border border-[#E6E3DC] rounded-lg overflow-hidden">
-                      <tbody>
-                        {[
-                          ["Brand", selectedProduct.brand],
-                          ["Material", selectedProduct.material],
-                          ["Material Composition", selectedProduct.materialComposition],
-                          ["Gender", selectedProduct.gender],
-                          ["Country of Origin", selectedProduct.countryOfOrigin],
-                          ["Wash Care", selectedProduct.washCare],
-                          ["Manufacturer", selectedProduct.manufacturerInfo],
-                          // Only when at least one real measurement was entered (skip "0 × 0 × 0")
-                          (() => {
-                            const d = selectedProduct.dimensions || {};
-                            const parts = [d.length, d.width, d.height].map((v) => Number(v) || 0);
-                            return parts.some((v) => v > 0) && ["Dimensions", `${parts.join(" × ")} cm`];
-                          })(),
-                          Number(selectedProduct.weight) > 0 && ["Weight", `${selectedProduct.weight} gm`],
-                        ]
-                          .filter((row) => row && row[1])
-                          .map(([label, value], i) => (
-                            <tr key={label} className={i % 2 === 0 ? "bg-[#FAF9FB]" : "bg-white"}>
-                              <td className="px-3 py-2.5 text-[#5E605F] font-medium w-[40%] border-r border-[#E6E3DC]">
-                                {label}
-                              </td>
-                              <td className="px-3 py-2.5 text-[#17181A]">{value}</td>
-                            </tr>
-                          ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </details>
-
-              {selectedProduct?.sizeChart && (
-                <details className="border-b border-[#E6E3DC] py-3.5 group">
-                  <summary className="font-bold text-sm text-[#17181A] cursor-pointer list-none flex items-center justify-between">
-                    Size &amp; fit
-                    <span className="text-[#5E605F] text-xs group-open:rotate-180 transition-transform">▾</span>
-                  </summary>
-                  <p className="mt-3 text-sm text-[#3F4140]">
-                    {selectedProduct.sizeChart?.title || "See the size guide for measurements and fit notes."}
-                  </p>
-                </details>
-              )}
-
-              <details className="border-b border-[#E6E3DC] py-3.5 group">
-                <summary className="font-bold text-sm text-[#17181A] cursor-pointer list-none flex items-center justify-between">
-                  Delivery &amp; returns
-                  <span className="text-[#5E605F] text-xs group-open:rotate-180 transition-transform">▾</span>
-                </summary>
-                <div className="mt-3 text-sm text-[#3F4140] space-y-1.5">
-                  <p>{[deliveryFeeText && `${deliveryFeeText}.`, etaDate && `Get it by ${etaDate} at ${etaPin}.`, selectedProduct?.deliveryPromise?.text].filter(Boolean).join(" ")}</p>
-                  <p>
-                    {isReturnable
-                      ? `${returnDays}-day easy returns${returnByDate ? `, until ${returnByDate}` : ""}.`
-                      : "Not eligible for return."}{" "}
-                    {selectedProduct?.returnPolicy?.text || ""}
-                  </p>
-                </div>
-              </details>
             </div>
           </div>
 
@@ -3165,216 +2812,16 @@ const ProductDetails = () => {
             );
           })()}
 
-          {/* Ratings & Reviews — desktop */}
-          {reviews.length > 0 && (
-          <div className="hidden lg:block max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 py-6">
-            <h2 className="text-lg font-bold text-[#111111] mb-4 pb-2 border-b border-[#7DD3FC]">
-              Ratings &amp; Reviews
-            </h2>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              {(() => {
-                const LABELS = { 5: "Excellent", 4: "Very Good", 3: "Good", 2: "Average", 1: "Poor" };
-                const BAR_COLOR = (star) =>
-                  star >= 4 ? "bg-[#0D8275]" : star === 3 ? "bg-[#e0a526]" : star === 2 ? "bg-[#e0a526]" : "bg-[#bb0013]";
-                const totalRatings =
-                  selectedProduct?.numRatings ?? ratingCounts.reduce((sum, r) => sum + (r.count || 0), 0);
-                const avg = selectedProduct?.rating || 0;
-                const totalReviewCount = selectedProduct?.numReviews || 0;
-                return (
-                  <div className="bg-[#f5f3f5] rounded p-5 self-start border border-[#EEEEEE]">
-                    <div className="mb-4">
-                      <p className="text-4xl font-extrabold text-[#111111]">{avg.toFixed(1)}</p>
-                      <div className="flex gap-0.5 mt-1">
-                        {[1, 2, 3, 4, 5].map((s) => (
-                          <span
-                            key={s}
-                            className={cx(
-                              "text-lg",
-                              s <= Math.round(avg) ? "text-[#0D8275]" : "text-[#D4D5D9]"
-                            )}
-                          >
-                            ★
-                          </span>
-                        ))}
-                      </div>
-                      <p className="text-xs text-[#707072] mt-1">
-                        {totalRatings} Ratings · {totalReviewCount} Reviews
-                      </p>
-                    </div>
-                    <div className="space-y-2">
-                      {[5, 4, 3, 2, 1].map((star) => {
-                        const count = ratingCounts.find((r) => r.star === star)?.count || 0;
-                        const pct = totalRatings ? (count / totalRatings) * 100 : 0;
-                        return (
-                          <div key={star} className="flex items-center gap-2 text-xs text-[#707072]">
-                            <span className="w-16 shrink-0">{LABELS[star]}</span>
-                            <div className="flex-1 h-1.5 bg-[#EEEEEE] rounded-full overflow-hidden">
-                              <div
-                                className={cx("h-full rounded-full transition-all duration-500", BAR_COLOR(star))}
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
-                            <span className="w-5 text-right">{count}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              <div className="lg:col-span-2">
-                <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-                  <p className="font-semibold text-[#111111] text-sm">
-                    {sortedReviews.length} Review{sortedReviews.length !== 1 ? "s" : ""}
-                    {(ratingFilter !== null || withPhotosFilter) && (
-                      <span className="ml-2 text-xs text-[#0D8275] font-normal">(filtered)</span>
-                    )}
-                  </p>
-                  <select
-                    value={sortOption}
-                    onChange={(e) => setSortOption(e.target.value)}
-                    className="text-xs border border-[#D4D5D9] rounded px-2 py-1.5 text-[#111111] bg-white outline-none focus:border-[#7DD3FC]"
-                  >
-                    <option value="newest">Newest First</option>
-                    <option value="highest">Highest Rating</option>
-                    <option value="lowest">Lowest Rating</option>
-                  </select>
-                </div>
-                <div className="flex flex-wrap gap-2 mb-4">
-                  {[5, 4, 3, 2, 1].map((star) => {
-                    const count = reviews.filter((r) => r.rating === star).length;
-                    return (
-                      <button
-                        key={star}
-                        onClick={() => setRatingFilter(ratingFilter === star ? null : star)}
-                        className={cx(
-                          "flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full border transition",
-                          ratingFilter === star
-                            ? "bg-[#111111] border-[#111111] text-white"
-                            : "bg-white border-[#D4D5D9] text-[#111111] hover:border-[#7DD3FC]"
-                        )}
-                      >
-                        {star}★ <span className="opacity-60">({count})</span>
-                      </button>
-                    );
-                  })}
-                  <button
-                    onClick={() => setWithPhotosFilter((v) => !v)}
-                    className={cx(
-                      "flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full border transition",
-                      withPhotosFilter
-                        ? "bg-[#111111] border-[#111111] text-white"
-                        : "bg-white border-[#D4D5D9] text-[#111111] hover:border-[#7DD3FC]"
-                    )}
-                  >
-                    📷 With Photos
-                  </button>
-                  {(ratingFilter !== null || withPhotosFilter) && (
-                    <button
-                      onClick={() => {
-                        setRatingFilter(null);
-                        setWithPhotosFilter(false);
-                      }}
-                      className="text-xs text-[#bb0013] px-3 py-1.5 rounded-full border border-[#bb0013]/30 hover:bg-[#ffe9ec] transition"
-                    >
-                      Clear filters
-                    </button>
-                  )}
-                </div>
-                {sortedReviews.length > 0 ? (
-                  <>
-                    <div className="space-y-3">
-                      {(showAllReviews ? sortedReviews : sortedReviews.slice(0, 3)).map((review, index) => (
-                        <div
-                          key={index}
-                          className="p-4 rounded border border-[#EEEEEE] bg-white hover:bg-[#faf9fb] transition"
-                        >
-                          <div className="flex items-start gap-3">
-                            <div className="w-10 h-10 bg-[#7DD3FC]/30 text-[#0D8275] rounded-full flex items-center justify-center font-bold text-base flex-shrink-0">
-                              {review.user?.name?.charAt(0).toUpperCase() || "U"}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <div>
-                                  <p className="font-semibold text-[#111111] text-sm">
-                                    {review.user?.name || "Anonymous"}
-                                  </p>
-                                  <p className="text-xs text-[#707072] mt-0.5">
-                                    {new Date(review.createdAt).toLocaleDateString("en-IN", {
-                                      day: "numeric",
-                                      month: "long",
-                                      year: "numeric",
-                                    })}
-                                  </p>
-                                </div>
-                                <span
-                                  className={cx(
-                                    "text-white text-xs font-bold px-2 py-0.5 rounded",
-                                    review.rating >= 4
-                                      ? "bg-[#0D8275]"
-                                      : review.rating === 3
-                                      ? "bg-[#e0a526]"
-                                      : review.rating === 2
-                                      ? "bg-[#e0a526]"
-                                      : "bg-[#bb0013]"
-                                  )}
-                                >
-                                  {review.rating} ★
-                                </span>
-                              </div>
-                              <p className="text-[#444748] text-sm mt-2 leading-relaxed">{review.comment}</p>
-                              {review.image && review.image.length > 0 && (
-                                <div className="mt-3 flex flex-wrap gap-2">
-                                  {review.image.map((imgUrl, idx) => (
-                                    <img
-                                      key={idx}
-                                      src={imgUrl}
-                                      alt={`Review ${idx + 1}`}
-                                      onClick={() => handleImageClick(imgUrl)}
-                                      className="w-16 h-16 rounded object-cover cursor-zoom-in border border-[#EEEEEE] hover:border-[#7DD3FC] transition"
-                                    />
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    {sortedReviews.length > 3 && (
-                      <div className="text-center mt-4">
-                        <button
-                          onClick={() => setShowAllReviews((v) => !v)}
-                          className="px-5 py-2 text-sm font-semibold text-[#111111] border border-[#D4D5D9] rounded bg-white hover:bg-[#f5f3f5] transition"
-                        >
-                          {showAllReviews ? "Show Less" : `View All ${sortedReviews.length} Reviews`}
-                        </button>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="text-center py-10 text-[#707072]">
-                    <p className="text-3xl mb-2">💬</p>
-                    <p className="font-medium text-[#111111]">No reviews yet</p>
-                    <p className="text-sm mt-1">Be the first to review this product</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-          )}
-
           {/* Product Q&A */}
           
 
           {/* Frequently Bought Together */}
           {Array.isArray(fbtProducts) && fbtProducts.length > 0 && (
-            <div className="max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 border-t border-[#EEEEEE] mt-8 pt-8 pb-4">
-              <h3 className="text-[11px] font-bold tracking-[0.15em] text-[#707072] uppercase mb-6">
+            <div className="max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 border-t border-[#EEEEEE] mt-8 pt-8 pb-4 lg:mt-3 lg:pt-4 lg:pb-3">
+              <h3 className="text-[11px] font-bold tracking-[0.15em] text-[#707072] uppercase mb-6 lg:mb-3">
                 Frequently Bought Together
               </h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5 lg:grid-cols-6 lg:gap-4">
                 {fbtProducts.slice(0, 8).map((product) => {
                   const cardTimedOffer = getCardTimedOffer(product);
                   const cardSaleLive = isSaleLive(cardTimedOffer);
@@ -3438,6 +2885,7 @@ const ProductDetails = () => {
                             {product.offerPercentage}% off
                           </div>
                         )}
+                        {isBestseller(product) && <BestsellerTag size="sm" className="absolute bottom-2 left-0" />}
                         {colorVariantCount > 0 && (
                           <div className="absolute bottom-2 right-2 z-10 rounded-full bg-black/75 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] text-white border border-white/10">
                             {colorVariantCount === 2
@@ -3459,8 +2907,8 @@ const ProductDetails = () => {
 
           {/* Complete the Look */}
           {Array.isArray(ctlProducts) && ctlProducts.length > 0 && (
-            <div className="max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 border-t border-[#EEEEEE] mt-8 pt-8 pb-4">
-              <div className="flex items-center gap-3 mb-6">
+            <div className="max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 border-t border-[#EEEEEE] mt-8 pt-8 pb-4 lg:mt-3 lg:pt-4 lg:pb-3">
+              <div className="flex items-center gap-3 mb-6 lg:mb-3">
                 <h3 className="text-[11px] font-bold tracking-[0.15em] text-[#707072] uppercase">
                   Complete the Look
                 </h3>
@@ -3538,6 +2986,7 @@ const ProductDetails = () => {
                             -{product.offerPercentage}%
                           </span>
                         )}
+                        {isBestseller(product) && <BestsellerTag size="sm" className="absolute bottom-2 left-0" />}
                         {colorVariantCount > 0 && (
                           <span className="absolute bottom-1.5 right-1.5 z-10 rounded-full bg-black/75 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] text-white border border-white/10">
                             {colorVariantCount === 2
@@ -3573,112 +3022,6 @@ const ProductDetails = () => {
             </div>
           )}
 
-          {/* Similar Products */}
-          {resolvedSimilarProducts.length > 0 && (
-            <div id="similar-products" className="hidden lg:block scroll-mt-16 max-w-[1436px] mx-auto px-4 md:px-8 lg:px-20 border-t border-[#7DD3FC] mt-8 pt-8 pb-4">
-              <h3 className="text-[11px] font-bold tracking-[0.15em] text-[#707072] uppercase mb-6">
-                You May Also Like
-              </h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5">
-                {resolvedSimilarProducts.slice(0, displayCount).map((product) => {
-                  const cardTimedOffer = getCardTimedOffer(product);
-                  const cardSaleLive = isSaleLive(cardTimedOffer);
-                  const cardSaleSoon = isSaleUpcoming(cardTimedOffer);
-                  const colorVariantCount = getColorVariantCount(product);
-                  const cardPrice = cardSaleLive
-                    ? Number(cardTimedOffer?.discountPrice || product.price || 0)
-                    : Number(product.discountPrice || product.price || 0);
-                  const cardHasDiscount = cardSaleLive
-                    ? Number(cardTimedOffer?.discountPrice || 0) < Number(product.price || 0)
-                    : !cardTimedOffer && product.discountPrice && product.discountPrice < product.price;
-                  const cardBadgeText = cardSaleLive
-                    ? "Sale is live now"
-                    : cardSaleSoon
-                    ? `💥 Sale starts in ${formatCountdown(cardTimedOffer?.startsAt, now)}`
-                    : "";
-
-                  return (
-                    <div
-                      key={product._id}
-                      onClick={() =>
-                        navigate(
-                          `/product/${product.name.toLowerCase().replace(/\s+/g, "-")}/p/${encodeURIComponent(product._id)}`
-                        )
-                      }
-                      className="cursor-pointer group bg-white rounded border border-[#EEEEEE] p-3 hover:border-[#7DD3FC] transition"
-                    >
-                      <div className="relative overflow-hidden bg-[#f5f3f5] aspect-[3/4] rounded mb-2.5">
-                        <img
-                          src={product.colorVariants?.[0]?.images?.[0]?.url || product.images?.[0]?.url || "/no-image.png"}
-                          alt={product.name}
-                          className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500"
-                        />
-                        {cardSaleSoon && (
-                          <div className="absolute top-2 left-2 bg-[#e0a526] text-white text-[9px] font-bold tracking-wide uppercase px-1.5 py-0.5 rounded-sm">
-                            {cardBadgeText}
-                          </div>
-                        )}
-                        {cardSaleLive && (
-                          <div className="absolute top-2 left-2 bg-[#0D8275] text-white text-[9px] font-bold tracking-wide uppercase px-1.5 py-0.5 rounded-sm">
-                            {cardBadgeText}
-                          </div>
-                        )}
-                        {!cardTimedOffer && product.offerPercentage > 0 && (
-                          <div className="absolute top-2 left-2 bg-[#bb0013] text-white text-[9px] font-bold tracking-wide uppercase px-1.5 py-0.5 rounded-sm">
-                            {product.offerPercentage}% off
-                          </div>
-                        )}
-                        {colorVariantCount > 0 && (
-                          <div className="absolute bottom-2 right-2 z-10 rounded-full bg-black/75 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] text-white border border-white/10">
-                            {colorVariantCount === 2
-                              ? "2 variants"
-                              : colorVariantCount > 2
-                              ? "2+ variants available"
-                              : "1 variant"}
-                          </div>
-                        )}
-                      </div>
-                      <div className="pt-0.5">
-                        {product.brand && (
-                          <p className="text-[10px] font-bold tracking-[0.12em] text-[#707072] uppercase mb-0.5 truncate">
-                            {product.brand}
-                          </p>
-                        )}
-                        <h4 className="text-sm font-medium text-[#111111] line-clamp-1">{product.name}</h4>
-                        <div className="flex items-baseline gap-1.5 mt-1">
-                          <span className="font-bold text-sm text-[#111111]">
-                            ₹{Math.floor(cardPrice).toLocaleString("en-IN")}
-                          </span>
-                          {cardHasDiscount && (
-                            <span className="text-xs line-through text-[#707072]">
-                              ₹{Math.floor(product.price).toLocaleString("en-IN")}
-                            </span>
-                          )}
-                          {cardHasDiscount && (
-                            <span className="text-[#0D8275] text-[10px] font-semibold">
-                              {cardSaleLive
-                                ? `${cardTimedOffer?.offerPercentage || 0}% off`
-                                : `${product.offerPercentage}% off`}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              {resolvedSimilarProducts.length > displayCount && (
-                <div className="flex justify-center mt-6">
-                  <button
-                    onClick={() => setDisplayCount((prev) => prev + 4)}
-                    className="px-6 py-2.5 text-xs font-bold tracking-widest uppercase border border-[#111111] text-[#111111] hover:bg-[#111111] hover:text-white transition rounded"
-                  >
-                    Load More
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
           
 
           {/* Zoom panel */}

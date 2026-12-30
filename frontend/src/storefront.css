@@ -36,9 +36,6 @@
 .collection-toolbar h1 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; letter-spacing: -.01em; }
 .collection-toolbar p { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: #444748; }
 .collection-controls { display: flex; align-items: center; gap: 12px; }
-.collection-density { display: flex; gap: 2px; padding: 3px; background: #f5f3f5; border-radius: 6px; }
-.collection-density button { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 4px; font-size: 18px; color: #444748; }
-.collection-density button[aria-pressed="true"] { background: white; color: black; box-shadow: 0 1px 2px rgb(0 0 0 / 8%); }
 .collection-sort { display: flex; align-items: center; gap: 4px; height: 38px; padding: 0 10px 0 14px; border: 1px solid #e9e8ea; border-radius: 6px; font-size: 12px; white-space: nowrap; }
 .collection-sort select { font-weight: 700; max-width: 170px; }
 .collection-picks { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -46,7 +43,11 @@
 .collection-picks button { padding: 5px 14px; border: 1px solid #7dd3fc; border-radius: 999px; font-size: 11px; font-weight: 600; }
 .collection-picks button[aria-pressed="true"] { background: #111; color: white; }
 .collection-body { display: flex; align-items: flex-start; gap: 20px; padding: 16px 32px 40px; }
-.collection-sidebar { width: 256px; flex-shrink: 0; }
+/* Scrolls with the page, then stays put once its end is reached (a short sidebar
+   stays below the header). --sidebar-height is set in CollectionPage. */
+/* index.css makes both html and body scroll containers, which stops position: sticky. */
+body:has(.reference-collection) { overflow: visible; }
+.collection-sidebar { width: 256px; flex-shrink: 0; position: sticky; top: min(88px, calc(100vh - var(--sidebar-height, 0px) - 16px)); }
 .collection-results { min-width: 0; flex: 1; }
 .collection-applied { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .collection-applied button { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: white; border: 1px solid #e9e8ea; border-radius: 4px; font-size: 11px; }
@@ -77,6 +78,10 @@
 .fit-shop { display: block; margin-top: 20px; padding: 14px; background: #38b6f1; color: #111; border-radius: 8px; text-align: center; font-size: 13px; font-weight: 700; }
 .reference-home button:not(:disabled), .reference-collection button:not(:disabled), .storefront-header button { cursor: pointer; }
 .reference-home :focus-visible, .reference-collection :focus-visible, .storefront-header :focus-visible, .fit-finder :focus-visible { outline: 2px solid #0d8275; outline-offset: 3px; }
+/* Browsers also show the focus ring on a clicked select, so mark the whole sort control softly instead. */
+.reference-collection :is(.collection-sort, .collection-mobile-actions) select:focus-visible { outline: none; }
+.collection-sort:focus-within { border-color: #0ea5e9; }
+.collection-mobile-actions label:focus-within { background: #f0f9ff; }
 @media (min-width: 1600px) {
   .reference-home .landing-hero, .reference-home .landing-product-section, .storefront-nav { padding-left: max(80px, calc((100vw - 1436px)/2 + 80px)) !important; padding-right: max(80px, calc((100vw - 1436px)/2 + 80px)) !important; }
 }
@@ -95,7 +100,6 @@
   .landing-product-card .landing-card-image { height: 320px !important; }
   .landing-product-card .landing-card-details { padding: 12px !important; }
   .collection-product-grid, .collection-product-grid.is-wide { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .collection-density { display: none; }
 }
 @media (max-width: 1023px) {
   .storefront-nav, .is-collection .storefront-nav { padding: 0 24px; gap: 20px; }

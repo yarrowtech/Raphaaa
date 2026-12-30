@@ -11,13 +11,15 @@ const HeartIcon = ({ wished }) => (
   </svg>
 );
 import { HiChevronLeft, HiChevronRight, HiSparkles } from "react-icons/hi2";
-import { BsHourglassSplit } from "react-icons/bs";
 import { IoStar } from "react-icons/io5";
 import axios from "axios";
 import { useSelector } from "react-redux";
 import { toast } from "sonner";
 import { formatCountdown, isSaleLive, isSaleUpcoming } from "../../utils/offerCountdown";
 import { cachedGet } from "../../utils/httpCache";
+import useBestsellers from "../../hooks/useBestsellers";
+import BestsellerTag from "../Common/BestsellerTag";
+import PrebookTag from "../Common/PrebookTag";
 import { displayColorName } from "../../utils/colorCatalog";
 
 /* ── Skeleton ── */
@@ -32,7 +34,8 @@ const Skeleton = () => (
 
 const jakarta = { fontFamily: "'Plus Jakarta Sans', sans-serif" };
 
-const ProductGrid = ({ products = [], loading, error, variant = "default", wide = false }) => {
+const ProductGrid = ({ products = [], loading, error, variant = "default", wide = false, infiniteScroll = false }) => {
+  const isBestseller = useBestsellers();
   const [page,          setPage]          = useState(1);
   /* Real Shiprocket ETA for the logged-in user's default address pincode */
   const authUser = useSelector((st) => st.auth?.user);
@@ -65,8 +68,6 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
   const searchTerm = useMemo(() => new URLSearchParams(search).get("search") || "", [search]);
   const editorial  = variant === "editorial";
 
-  const PER_PAGE = 12;
-
   const shuffle = (arr) => {
     const a = [...arr];
     for (let i = a.length - 1; i > 0; i--) {
@@ -79,15 +80,17 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
   const safe = useMemo(() => Array.isArray(products) ? products : [], [products]);
   const doShuffle = !editorial && (!sortBy || sortBy === "default" || sortBy === "none");
   const source    = useMemo(() => (doShuffle ? shuffle(safe) : safe), [safe, doShuffle]);
-  const totalPages = Math.ceil(source.length / PER_PAGE);
-  const [infinite, setInfinite] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches);
+  const [smallScreen, setSmallScreen] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches);
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 1023px)");
-    const on = () => setInfinite(mq.matches);
+    const on = () => setSmallScreen(mq.matches);
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
   }, []);
-  const scrollMode = editorial && infinite;
+  // Phones and tablets always load more on scroll; desktop only when asked to.
+  const scrollMode = editorial && (infiniteScroll || smallScreen);
+  const PER_PAGE   = scrollMode && !smallScreen ? 20 : 12; // 20 fills whole rows of five
+  const totalPages = Math.ceil(source.length / PER_PAGE);
   const list       = scrollMode ? source.slice(0, page * PER_PAGE) : source.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const sentinelRef = useRef(null);
   useEffect(() => {
@@ -384,19 +387,10 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
               )}
             </div>
 
-            {/* "Prebook" ribbon badge — bottom-left corner */}
-            {isPrebooking && (
-              <div className="absolute bottom-3 left-0 z-10 drop-shadow-md">
-                <span
-                  className="flex items-center gap-1 bg-violet-600 text-white text-[10px] font-bold pl-2.5 pr-4 py-1"
-                  style={{ clipPath: "polygon(0 0, 100% 0, 86% 50%, 100% 100%, 0 100%)" }}
-                >
-                  <BsHourglassSplit className="text-[10px] shrink-0" />
-                  Prebook
-                </span>
-                <span className="absolute -top-1.25 left-0 w-0 h-0 border-b-[5px] border-b-violet-800 border-r-[5px] border-r-transparent" />
-              </div>
-            )}
+            {isBestseller(product) && <BestsellerTag size="sm" className="absolute bottom-3 left-0" />}
+
+            {/* Sits above the colour swatches in the same corner */}
+            {isPrebooking && <PrebookTag className="bottom-9" />}
 
             {/* Color swatches — tight white pill in bottom-right corner */}
             {productColors.length > 0 && (
@@ -485,8 +479,8 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
       ? { text: "Sale Live", bg: "#0D8275" }
       : saleSoon
       ? { text: "Sale Soon", bg: "#E11B22" }
-      : product.isFeatured
-      ? { text: "BESTSELLER", bg: "#6D3FD9" }
+      : isBestseller(product)
+      ? { bestseller: true }
       : isNew || ageDays < 14
       ? { text: "Just Launched", bg: "#6D3FD9" }
       : Number(product.rating) >= 4.2 && Number(product.numReviews) >= 3
@@ -511,7 +505,8 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
               className={`w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500 ${outOfStock ? "opacity-60 grayscale-[30%]" : ""}`}
             />
 
-            {topBadge && (
+            {topBadge?.bestseller && <BestsellerTag size="sm" className="absolute top-2 left-0" />}
+            {topBadge?.text && (
               <span
                 className="absolute top-2 left-0 pl-2 pr-4 py-[3px] text-white font-bold text-[10px] sm:text-[11px] leading-tight"
                 style={{ background: topBadge.bg, clipPath: "polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%)", borderRadius: "0 0 0 0" }}
@@ -520,13 +515,7 @@ const ProductGrid = ({ products = [], loading, error, variant = "default", wide 
               </span>
             )}
 
-            {isPrebooking && (
-              <div className="absolute top-2 left-2" style={{ marginTop: topBadge ? "28px" : 0 }}>
-                <span className="px-2 py-1 bg-[#111111]/90 text-white font-bold text-[10px] uppercase tracking-wider rounded">
-                  Prebook
-                </span>
-              </div>
-            )}
+            {isPrebooking && <PrebookTag className="bottom-2" />}
 
             {/* Wishlist */}
             <button

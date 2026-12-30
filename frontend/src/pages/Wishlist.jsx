@@ -13,6 +13,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { addToCart } from "../redux/slices/cartSlice";
+import BestsellerTag from "../components/Common/BestsellerTag";
+import useBestsellers from "../hooks/useBestsellers";
 import useCartDrawer from "../hooks/useCartDrawer";
 import { displayColorName } from "../utils/colorCatalog";
 
@@ -65,6 +67,7 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
   const { user } = useSelector((state) => state.auth);
   const { cart } = useSelector((state) => state.cart);
   const cartCount = cart?.products?.reduce((n, p) => n + Number(p.quantity || 0), 0) || 0;
+  const isBestseller = useBestsellers();
   const [wishlistItems, setWishlistItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [removingId, setRemovingId] = useState(null);
@@ -312,6 +315,8 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
                             <Trash2 size={17} strokeWidth={1.9} />
                           )}
                         </button>
+
+                        {!outOfStock && isBestseller(item) && <BestsellerTag size="sm" className="absolute bottom-2 left-0" />}
 
                         {outOfStock && (
                           <div className="absolute inset-x-0 bottom-0 bg-[#111111]/80 px-3 py-2 text-center text-[10px] font-bold uppercase tracking-[0.16em] text-white backdrop-blur-sm">

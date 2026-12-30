@@ -168,7 +168,7 @@ router.get("/complete-the-look/:productId", async (req, res) => {
       ],
       ...(product.gender && product.gender !== "Unisex" ? { gender: { $in: [product.gender, "Unisex"] } } : {}),
     })
-      .select("name category price discountPrice offerPercentage colorVariants images skuCode")
+      .select("name category price discountPrice offerPercentage colorVariants images skuCode isFeatured")
       .limit(limit * 3);
 
     // Shuffle and cap to the limit for variety
