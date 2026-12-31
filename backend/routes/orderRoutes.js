@@ -70,7 +70,9 @@ const { buildAttribution } = require("../utils/attribution");
 const { registerCampaignConversion } = require("../utils/campaignTracking");
 const { getJson, setJson, deleteJson } = require("../utils/redisCache");
 const { priceQuote } = require("../services/pricingService");
-const { getAvailableCredits, redeem } = require("../services/walletService");
+const { splitWithWallet, redeem, lockWallet } = require("../services/walletService");
+const { refundCancelledOrder } = require("../services/returnService");
+const mongoose = require("mongoose");
 const { creditReferrerOnFirstOrder } = require("./referralRoutes");
 const { fulfillPrebookingsForOrder } = require("../utils/prebooking");
 
@@ -174,7 +176,8 @@ const applyStockDeduction = (product, item) => {
   return { ok: true };
 };
 
-// @desc    Create Cash on Delivery Order
+// @desc    Create an order without an online payment: Cash on Delivery, or
+//          paymentMethod "wallet" when the wallet covers all of it
 // @route   POST /api/orders/cod
 // @access  Private
 router.post("/cod", protect, async (req, res) => {
@@ -188,6 +191,7 @@ router.post("/cod", protect, async (req, res) => {
       orderNote,
       trackingInfo,
     } = req.body;
+    const byWallet = req.body.paymentMethod === "wallet";
 
     if (idempotencyKey) {
       const existingOrder = await Order.findOne({
@@ -290,15 +294,21 @@ router.post("/cod", protect, async (req, res) => {
     const quote = await priceQuote({
       items: orderItems,
       userId: req.user._id,
-      paymentMethod: "cash_on_delivery",
+      paymentMethod: byWallet ? "Razorpay" : "cash_on_delivery", // no COD charge when paid by wallet
       couponCodes,
       shippingAddress,
     });
-    const walletBalance = await getAvailableCredits(req.user._id);
-    const requested = Math.max(0, Number(walletRedeem || 0));
-    const walletApplied = Math.min(walletBalance, requested, quote.total);
-    order.totalPrice = Math.max(0, Number(quote.total) - walletApplied);
+    const { applied: walletApplied, totalAfterWallet } = await splitWithWallet({
+      userId: req.user._id, total: quote.total, walletRedeem, exact: true,
+    });
+    if (byWallet && totalAfterWallet > 0) {
+      return res.status(409).json({ message: "Your wallet no longer covers this order. Please check the total and try again." });
+    }
+    order.totalPrice = totalAfterWallet;
     order.walletApplied = walletApplied;
+    if (walletApplied > 0 && totalAfterWallet === 0) {
+      Object.assign(order, { paymentMethod: "Wallet", isPaid: true, paidAt: new Date(), paymentStatus: "paid" });
+    }
     order.couponSnapshot = {
       codes: Array.isArray(couponCodes) ? couponCodes : [],
       appliedOffers: Array.isArray(quote?.appliedOffers)
@@ -318,46 +328,48 @@ router.post("/cod", protect, async (req, res) => {
       if (resolved != null) oi.price = resolved;
     });
 
-    // Reserve stock BEFORE persisting the order or notifying the customer.
+    // Stock, order and wallet are saved together or not at all.
     // Each product is loaded once and every matching line is deducted from that
     // same in-memory doc, so a cart with two variants of one product can't lose
-    // a deduction on save. (A DB transaction would be stronger — kept simple.)
-    const stockDocByProduct = new Map();
-    for (const item of orderItems) {
-      const pid = String(item.productId);
-      let product = stockDocByProduct.get(pid);
-      if (!product) {
-        product = await Product.findById(item.productId);
+    // a deduction on save.
+    const refuse = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
+    let duplicate = null;
+    await mongoose.connection.transaction(async (session) => {
+      // One order at a time per customer, so a double tap finds the first one.
+      await lockWallet(req.user._id, session);
+      duplicate = idempotencyKey ? await Order.findOne({ user: req.user._id, idempotencyKey }).session(session) : null;
+      if (duplicate) return;
+
+      const stockDocByProduct = new Map();
+      for (const item of orderItems) {
+        const pid = String(item.productId);
+        let product = stockDocByProduct.get(pid);
         if (!product) {
-          return res.status(400).json({ message: `Product not found: ${item.name || item.productId}` });
+          product = await Product.findById(item.productId).session(session);
+          if (!product) refuse(`Product not found: ${item.name || item.productId}`);
+          stockDocByProduct.set(pid, product);
         }
-        stockDocByProduct.set(pid, product);
+        const check = applyStockDeduction(product, item);
+        if (!check.ok) refuse(check.message);
       }
-      const check = applyStockDeduction(product, item);
-      if (!check.ok) {
-        return res.status(400).json({ message: check.message });
-      }
-    }
-    await Promise.all([...stockDocByProduct.values()].map((p) => p.save()));
-
-    const createdOrder = await order.save();
-
-    // Essential writes to finish before responding: wallet redemption, coupon
-    // cache bust and cart clear (so the confirmation page shows an empty cart).
-    // None of these should fail the order if they hiccup.
-    if (walletApplied > 0) {
-      try {
+      for (const product of stockDocByProduct.values()) await product.save({ session });
+      await order.save({ session });
+      if (walletApplied > 0) {
         await redeem({
           userId: req.user._id,
           amount: walletApplied,
           refType: "order_cod",
-          refId: String(createdOrder._id),
-          note: `Redeemed for COD order ${createdOrder.orderId}`,
+          refId: String(order._id),
+          note: `Redeemed for order ${order.orderId}`,
+          session,
         });
-      } catch (walletErr) {
-        console.error("COD wallet redeem failed:", walletErr?.message || walletErr);
       }
-    }
+    });
+    if (duplicate) return res.status(200).json(duplicate);
+    const createdOrder = order;
+
+    // Finish before responding: coupon cache bust and cart clear (so the
+    // confirmation page shows an empty cart). Neither should fail the order.
     await Promise.all([
       deleteJson("users", `user:${req.user._id}:my-coupon`),
       deleteJson("users", `user:${req.user._id}:my-coupons`),
@@ -453,7 +465,7 @@ router.post("/cod", protect, async (req, res) => {
         subject: "🛍️ Your Order Has Been Placed Successfully!",
         message: `
       <p>Hi ${req.user.name},</p>
-      <p>Thank you for shopping with us. Your Cash on Delivery order has been placed successfully on <strong>${orderDate}</strong>.</p>
+      <p>Thank you for shopping with us. Your ${createdOrder.paymentMethod === "Wallet" ? "order, paid from your Raphaaa Wallet," : "Cash on Delivery order"} has been placed successfully on <strong>${orderDate}</strong>.</p>
       ${message}
       ${gifHtml}
       <p>We'll notify you once your order is on the way!</p>
@@ -490,6 +502,7 @@ router.post("/cod", protect, async (req, res) => {
       );
     });
   } catch (error) {
+    if (error.status && !res.headersSent) return res.status(error.status).json({ message: error.message });
     console.error("COD Order creation error:", error);
     if (!res.headersSent) {
       res.status(500).json({
@@ -635,6 +648,7 @@ router.get("/:id", protect, async (req, res) => {
     const withinCancelWindow =
       Date.now() - createdAtMs <= USER_CANCEL_WINDOW_HOURS * 60 * 60 * 1000;
     const canCancelByUser =
+      !order.replacement?.returnRequest &&
       !order.cancellation?.isCancelledByUser &&
       USER_CANCELLABLE_STATUSES.has(order.status) &&
       withinCancelWindow;
@@ -787,6 +801,7 @@ router.post("/:id/cancel", protect, async (req, res) => {
     const withinCancelWindow =
       Date.now() - createdAtMs <= USER_CANCEL_WINDOW_HOURS * 60 * 60 * 1000;
     const canCancel =
+      !order.replacement?.returnRequest &&
       !order.cancellation?.isCancelledByUser &&
       USER_CANCELLABLE_STATUSES.has(order.status) &&
       withinCancelWindow;
@@ -815,7 +830,18 @@ router.post("/:id/cancel", protect, async (req, res) => {
         note: "Refund initiated due to customer cancellation",
       };
     }
-    const updated = await order.save();
+    let updated = await order.save();
+
+    // Money that came only from the wallet goes straight back to it. If that fails,
+    // the order waits for the admin under "Cancelled Orders to Refund".
+    const walletOnly = order.walletApplied > 0 && (order.isPaid ? order.totalPrice === 0 : order.paymentMethod === "cash_on_delivery");
+    if (walletOnly) {
+      try {
+        updated = await refundCancelledOrder(order._id);
+      } catch (refundErr) {
+        console.error("Wallet refund of cancelled order failed:", refundErr.message);
+      }
+    }
 
     res.json(updated);
   } catch (error) {

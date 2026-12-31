@@ -144,7 +144,8 @@ const Checkout = ({ asModal = false, onClose }) => {
   }, []);
   const [couponError, setCouponError] = useState("");
   const [couponChecking, setCouponChecking] = useState(false);
-  const [walletRedeem] = useState(0);
+  const [useWallet, setUseWallet] = useState(false);
+  const walletRedeem = useWallet ? 1e7 : 0; // as much as the server finds in the wallet
   const [orderNote, setOrderNote] = useState("");
   const [shippingAddress, setShippingAddress] = useState({
     firstName: "",
@@ -203,6 +204,15 @@ const Checkout = ({ asModal = false, onClose }) => {
   const displayTotal     = Number(quote?.totalAfterWallet ?? (computedSubtotal + netShipping));
   const zoneCharge       = Number(quote?.zoneCharge ?? 0);
   const zoneName         = quote?.zoneName || null;
+
+  // The wallet covers the whole order: nothing is left to pay online or on delivery.
+  const priced = quote || lastQuote.current;
+  const walletBalance = Number(priced?.wallet?.balance || 0);
+  const walletCovers = useWallet && priced?.wallet?.applied > 0 && priced.totalAfterWallet - Number(priced.codCharge || 0) <= 0;
+  useEffect(() => {
+    if (walletCovers && paymentMethod === "cash_on_delivery") setPaymentMethod("razorpay"); // no COD charge
+  }, [walletCovers, paymentMethod]);
+  const placeByWallet = walletCovers && paymentMethod === "razorpay" && Number(quote?.totalAfterWallet) === 0;
 
   // Mobile price breakdown helpers
   const discountsTotal = Number(quote?.itemDiscountTotal || 0) + Number(quote?.cartDiscount || 0);
@@ -494,7 +504,7 @@ const Checkout = ({ asModal = false, onClose }) => {
       phone:      shippingAddress.phone,
     },
     couponCodes,
-    walletRedeem,
+    walletRedeem: Number(quote?.wallet?.applied || 0),
     orderNote: orderNote.trim() || undefined,
     trackingInfo: buildOrderAttribution({
       customerName: user?.name || fullUser?.name || "",
@@ -513,7 +523,10 @@ const Checkout = ({ asModal = false, onClose }) => {
       toast.success("Payment received. Order placed successfully!");
       navigate(`/order/${paidOrderId}`);
     },
-    onError: (message) => alert(message || "Couldn't start the UPI payment. Please try again."),
+    onError: (message) => {
+      setQuoteAttempt((n) => n + 1); // the price or wallet balance may have changed
+      alert(message || "Couldn't start the UPI payment. Please try again.");
+    },
   });
 
   const handleCreateOrder = async (e) => {
@@ -533,7 +546,7 @@ const Checkout = ({ asModal = false, onClose }) => {
     }
     if (!validatePhone(shippingAddress.phone)) return;
     if (orderInitiated || submitDisabled) return;
-    if (asModal && paymentMethod === "razorpay" && payKey === "upi") { upi.start(); return; }
+    if (!placeByWallet && asModal && paymentMethod === "razorpay" && payKey === "upi") { upi.start(); return; }
 
     if (cart && cart.products.length > 0) {
       setOrderProcessing(true);
@@ -542,13 +555,13 @@ const Checkout = ({ asModal = false, onClose }) => {
 
       const orderData = {
         ...getOrderDetails(),
-        paymentMethod,
+        paymentMethod: placeByWallet ? "wallet" : paymentMethod,
         totalPrice:    displayTotal,
         idempotencyKey: uuidv4(),
       };
 
       try {
-        if (paymentMethod === "cash_on_delivery") {
+        if (placeByWallet || paymentMethod === "cash_on_delivery") {
           const result = await dispatch(createCODOrder(orderData));
           if (result.type === "checkout/createCODOrder/fulfilled") {
             upi.cancel();
@@ -560,7 +573,9 @@ const Checkout = ({ asModal = false, onClose }) => {
             navigate(`/order/${result.payload._id}`);
           } else {
             console.error("[ERROR] COD Order Creation Failed:", result.error);
-            alert(result.payload || result.error?.message || "Failed to create COD order. Please try again.");
+            alert(result.payload || result.error?.message || "Failed to place the order. Please try again.");
+            dispatch(clearCheckout());
+            setQuoteAttempt((n) => n + 1);
             setOrderInitiated(false);
             setOrderProcessing(false);
           }
@@ -578,6 +593,8 @@ const Checkout = ({ asModal = false, onClose }) => {
           } else {
             console.error("[ERROR] Razorpay Order Creation Failed:", result.error);
             alert(result.payload || result.error?.message || "Failed to create Razorpay order. Please try again.");
+            dispatch(clearCheckout());
+            setQuoteAttempt((n) => n + 1);
             setOrderInitiated(false);
             setOrderProcessing(false);
           }
@@ -772,6 +789,7 @@ const Checkout = ({ asModal = false, onClose }) => {
     ? new Date(mEta.deliveryDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
     : deliveryDate.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
   const inr = (n) => `₹${Math.round(Number(n || 0)).toLocaleString("en-IN")}`;
+  const inr2 = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
   const goToPayment = () => {
     if (!hasAddress) { toast.error("Please add a delivery address"); setMAddPage(true); return; }
@@ -814,7 +832,7 @@ const Checkout = ({ asModal = false, onClose }) => {
   const payBtnCls = "w-full h-12 rounded-xl text-white text-[16px] font-bold bg-linear-to-r from-[#0284C7] to-[#4F46E5] shadow-md shadow-sky-200 disabled:from-gray-300 disabled:to-gray-300 disabled:shadow-none flex items-center justify-center gap-2";
   const payLabel = loading || orderProcessing || quoteLoading
     ? <><span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" /> {quoteLoading ? "Updating…" : "Processing…"}</>
-    : paymentMethod === "cash_on_delivery" ? "Place Order" : `Pay ${inr(displayTotal)}`;
+    : walletCovers || paymentMethod === "cash_on_delivery" ? "Place Order" : `Pay ${inr(displayTotal)}`;
 
   const onlineOptions = [
     { key: "upi", label: "UPI (Pay via any App)", icon: "M4 17l4-10h3l-4 10zM11 17l4-10h3l-4 10z" },
@@ -928,8 +946,31 @@ const Checkout = ({ asModal = false, onClose }) => {
             </div>
           </div>
 
+          {/* Raphaaa Wallet */}
+          {walletBalance > 0 && (
+            <div className="px-4 pt-5">
+              <p className="text-[16px] font-bold text-[#535766] mb-2">Raphaaa Wallet</p>
+              <div className="bg-white rounded-2xl p-4 shadow-sm">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input type="checkbox" checked={useWallet} disabled={orderProcessing || orderInitiated} onChange={(e) => setUseWallet(e.target.checked)} className="w-5 h-5 shrink-0 accent-[#0284C7]" />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[15px] font-bold">Use wallet balance</span>
+                    <span className="block text-[13px] text-[#5E605F]">Balance: {inr2(walletBalance)}</span>
+                  </span>
+                  {useWallet && priced?.wallet?.applied > 0 && <span className="text-[15px] font-bold text-[#16A34A]">- {inr2(priced.wallet.applied)}</span>}
+                </label>
+                {walletCovers && (
+                  <>
+                    <p className="mt-3 text-[13px] text-[#5E605F]">Your wallet covers this order. There is nothing more to pay.</p>
+                    <button type="button" onClick={handleCreateOrder} disabled={isContinueDisabled || !placeByWallet} className={`mt-3 ${payBtnCls}`}>{payLabel}</button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Recommended: COD */}
-          <div className="px-4 pt-5">
+          {!walletCovers && <div className="px-4 pt-5">
             <p className="text-[16px] font-bold text-[#535766] mb-2">Recommended Payment Options</p>
             <div className="bg-white rounded-2xl p-4 shadow-sm">
               <button type="button" onClick={() => setPaymentMethod("cash_on_delivery")} className="w-full flex items-start gap-3 text-left">
@@ -946,10 +987,10 @@ const Checkout = ({ asModal = false, onClose }) => {
                 <button type="button" onClick={handleCreateOrder} disabled={isContinueDisabled} className={`mt-4 ${payBtnCls}`}>{payLabel}</button>
               )}
             </div>
-          </div>
+          </div>}
 
           {/* Other: online via Razorpay */}
-          <div className="px-4 pt-5 pb-28">
+          {walletCovers ? <div className="h-28" /> : <div className="px-4 pt-5 pb-28">
             <p className="text-[16px] font-bold text-[#535766] mb-2">Other Payment Options</p>
             <div className="bg-white rounded-2xl shadow-sm divide-y divide-gray-100">
               {onlineOptions.map((o) => {
@@ -975,7 +1016,7 @@ const Checkout = ({ asModal = false, onClose }) => {
                 );
               })}
             </div>
-          </div>
+          </div>}
 
           {/* Bottom price bar */}
           <button type="button" onClick={() => setMPriceSheet(true)} className="fixed bottom-0 inset-x-0 z-40 bg-white rounded-t-2xl px-5 pt-4 flex items-center gap-2 shadow-[0_-4px_14px_rgba(0,0,0,0.08)] text-left" style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
@@ -1152,7 +1193,15 @@ const Checkout = ({ asModal = false, onClose }) => {
         },
         onRemove: (code) => { removePendingCoupon(code); setCouponCodes((prev) => prev.filter((c) => c !== code)); },
       },
+      wallet: {
+        balance: walletBalance,
+        applied: Number(shown?.wallet?.applied || 0),
+        on: useWallet,
+        onToggle: setUseWallet,
+      },
       payments: {
+        walletCovers,
+        onWallet: () => startPay("razorpay"),
         method: paymentMethod,
         onlineKey: payKey,
         confirming: upi.status === "confirming",

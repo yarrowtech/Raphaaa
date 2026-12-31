@@ -1,3 +1,4 @@
+import ReturnPolicyFields, { cleanReturnPolicy, DEFAULT_RETURN_POLICY } from "./ReturnPolicyFields";
 import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { useDispatch, useSelector } from "react-redux";
@@ -120,6 +121,7 @@ const getInitialProductData = () => ({
   netQuantity: "1 Piece",
   manufacturerInfo: "",
   images: [],
+  returnPolicy: DEFAULT_RETURN_POLICY,
   prebookingEnabled: false,
   prebookingLimit: "",
 });
@@ -262,6 +264,7 @@ const AddProduct = () => {
       washCare: normalizedProductData.washCare || undefined,
       netQuantity: normalizedProductData.netQuantity || undefined,
       manufacturerInfo: normalizedProductData.manufacturerInfo || undefined,
+      returnPolicy: cleanReturnPolicy(normalizedProductData.returnPolicy),
       prebooking: {
         enabled: Boolean(normalizedProductData.prebookingEnabled),
         limit: normalizedProductData.prebookingLimit === "" || normalizedProductData.prebookingLimit == null
@@ -328,6 +331,7 @@ const AddProduct = () => {
       washCare: normalizedProductData.washCare || undefined,
       netQuantity: normalizedProductData.netQuantity || undefined,
       manufacturerInfo: normalizedProductData.manufacturerInfo || undefined,
+      returnPolicy: cleanReturnPolicy(normalizedProductData.returnPolicy),
       prebooking: {
         enabled: Boolean(normalizedProductData.prebookingEnabled),
         limit: normalizedProductData.prebookingLimit === "" || normalizedProductData.prebookingLimit == null
@@ -436,6 +440,7 @@ const AddProduct = () => {
             sizeChart: data.sizeChart || { imageUrl: "", title: "Size Chart" },
             isFeatured: data.isFeatured || false,
             isPublished: data.isPublished || false,
+            returnPolicy: data.returnPolicy || DEFAULT_RETURN_POLICY,
             prebookingEnabled: data.prebooking?.enabled || false,
             prebookingLimit: data.prebooking?.limit || "",
             tags: Array.isArray(data.tags) ? data.tags.join(", ") : (data.tags || ""),
@@ -1013,6 +1018,11 @@ const AddProduct = () => {
               </label>
             ))}
           </div>
+        </SectionCard>
+
+        {/* Returns */}
+        <SectionCard title="Returns" subtitle="How long customers can return or exchange this product">
+          <ReturnPolicyFields value={productData.returnPolicy} onChange={(returnPolicy) => setProductData((p) => ({ ...p, returnPolicy }))} />
         </SectionCard>
 
         {/* Prebooking */}

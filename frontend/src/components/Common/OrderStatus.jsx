@@ -29,7 +29,7 @@ export const StoppedNote = ({ order }) => {
   const money =
     refund === "completed" ? "Your refund is complete."
       : refund === "initiated" || refund === "processed" ? `Your refund has started${expected ? ` and is expected by ${new Date(expected).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}.`
-      : !order.isPaid && !order.walletApplied ? "No payment was taken for this order."
+      : !order.isPaid && !(order.paymentMethod === "cash_on_delivery" && order.walletApplied) ? "No payment was taken for this order."
       : "";
   return (
     <div className="flex w-full items-start gap-2.5 rounded-lg bg-red-50 px-3.5 py-3">

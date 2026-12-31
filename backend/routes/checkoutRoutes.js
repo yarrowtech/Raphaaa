@@ -8,7 +8,7 @@ const Product = require("../models/Product");
 const Order = require("../models/Order");
 const { protect, optionalAuth } = require("../middleware/authMiddleware");
 const { priceQuote } = require("../services/pricingService");
-const { getAvailableCredits, redeem } = require("../services/walletService");
+const { splitWithWallet, redeem } = require("../services/walletService");
 const { buildAttribution } = require("../utils/attribution");
 const { registerCampaignConversion } = require("../utils/campaignTracking");
 const sendOrderWhatsApp = require("../utils/sendOrderWhatsApp");
@@ -34,10 +34,7 @@ router.post("/quote", protect, async (req, res) => {
       shippingAddress,
     });
 
-    const walletBalance = await getAvailableCredits(req.user._id);
-    const requested = Math.max(0, Number(walletRedeem || 0));
-    const walletApplied = Math.min(walletBalance, requested, quote.total);
-    const totalAfterWallet = Math.max(0, Number(quote.total) - walletApplied);
+    const { balance: walletBalance, requested, applied: walletApplied, totalAfterWallet } = await splitWithWallet({ userId: req.user._id, total: quote.total, walletRedeem });
 
     res.json({
       success: true,
@@ -77,10 +74,7 @@ router.post("/", protect, async (req, res) => {
                 shippingAddress,
             });
 
-            const walletBalance = await getAvailableCredits(req.user._id);
-            const requested = Math.max(0, Number(walletRedeem || 0));
-            const walletApplied = Math.min(walletBalance, requested, quote.total);
-            const totalAfterWallet = Math.max(0, Number(quote.total) - walletApplied);
+            const { balance: walletBalance, requested, applied: walletApplied, totalAfterWallet } = await splitWithWallet({ userId: req.user._id, total: quote.total, walletRedeem });
 
             // Create a new checkout session
             const newCheckout = await Checkout.create({

@@ -328,7 +328,7 @@ const Payment = require("../models/payment");
 const Order = require("../models/Order");
 const Cart = require("../models/Cart");
 const Product = require("../models/Product");
-const { protect } = require("../middleware/authMiddleware");
+const { protect, roleCheck } = require("../middleware/authMiddleware");
 const mongoose = require("mongoose");
 const { sendMail } = require("../utils/sendMail");
 const { ensureInvoice } = require("../utils/invoice");
@@ -449,7 +449,7 @@ async function priceCheckout({ orderItems, shippingAddress, couponCodes, walletR
   // Server-side pricing (promos + wallet). Unit prices are resolved from the
   // DB inside priceQuote — the client-sent item.price is ignored.
   const { priceQuote } = require("../services/pricingService");
-  const { getAvailableCredits } = require("../services/walletService");
+  const { splitWithWallet } = require("../services/walletService");
   const quote = await priceQuote({
     items: orderItems,
     userId: userId,
@@ -457,10 +457,9 @@ async function priceCheckout({ orderItems, shippingAddress, couponCodes, walletR
     couponCodes,
     shippingAddress,
   });
-  const walletBalance = await getAvailableCredits(userId);
-  const requested = Math.max(0, Number(walletRedeem || 0));
-  const walletApplied = Math.min(walletBalance, requested, quote.total);
-  const calculatedTotal = Math.max(0, Number(quote.total) - walletApplied);
+  const { applied: walletApplied, totalAfterWallet: calculatedTotal } = await splitWithWallet({
+    userId, total: quote.total, walletRedeem, exact: true,
+  });
   return { quote, walletApplied, calculatedTotal };
 }
 
@@ -583,6 +582,10 @@ router.post("/create-order", protect, async (req, res) => {
       const { quote, walletApplied, calculatedTotal } = await priceCheckout({
         orderItems, shippingAddress, couponCodes, walletRedeem, userId: req.user._id,
       });
+
+      if (calculatedTotal <= 0) {
+        throw Object.assign(new Error("Your wallet covers this order. Please place it without an online payment."), { status: 409 });
+      }
 
       // The customer is always charged the server-computed total, never the
       // client-sent `amount` (which is only used for a sanity log).
@@ -714,6 +717,10 @@ router.post("/create-order", protect, async (req, res) => {
       });
     }
     
+    if (error.status) {
+      return res.status(error.status).json({ success: false, message: error.message });
+    }
+
     res.status(500).json({ 
       success: false, 
       message: "Error creating order", 
@@ -770,8 +777,9 @@ const verifyPayment = async (req, res) => {
         throw new Error("Order ID does not match payment record");
       }
 
-      // Check if payment already processed
-      if (payment.status === "captured") {
+      // Check if payment already processed. The webhook may have marked only the payment
+      // as captured, in which case the order still has to be confirmed.
+      if (payment.status === "captured" && (await Order.exists({ _id: payment.orderId, isPaid: true }).session(session))) {
         console.log("Payment already processed for order:", payment.orderId);
         return res.status(200).json({
           success: true,
@@ -830,7 +838,13 @@ const verifyPayment = async (req, res) => {
         update_time: new Date(),
         email_address: req.user.email,
       };
+      const { settleOnlineOrder } = require("../services/walletService");
+      const goesAhead = await settleOnlineOrder(order, session);
       await order.save({ session });
+      if (!goesAhead) {
+        console.error(`Order ${order._id} is paid online, but its wallet balance is gone. It waits for a refund.`);
+        return res.status(409).json({ success: false, message: order.refundTimeline.note });
+      }
       if (order?.attribution?.campaignClickId) {
         await registerCampaignConversion({
           campaignClickId: order.attribution.campaignClickId,
@@ -841,23 +855,6 @@ const verifyPayment = async (req, res) => {
         deleteJson("users", `user:${req.user._id}:my-coupon`),
         deleteJson("users", `user:${req.user._id}:my-coupons`),
       ]);
-
-      // Redeem wallet only after payment is captured
-      try {
-        const { redeem } = require("../services/walletService");
-        const walletApplied = Number(order.walletApplied || 0);
-        if (walletApplied > 0) {
-          await redeem({
-            userId: order.user,
-            amount: walletApplied,
-            refType: "order_razorpay",
-            refId: String(order._id),
-            note: `Redeemed for Razorpay order ${order.orderId}`,
-          });
-        }
-      } catch (walletErr) {
-        console.error("Wallet redeem after capture failed:", walletErr?.message || walletErr);
-      }
 
       // Update product stock
       for (const item of order.orderItems) {
@@ -1235,7 +1232,8 @@ router.get("/payment-history", protect, async (req, res) => {
 });
 
 // 🔹 6. Refund Payment
-router.post("/refund/:paymentId", protect, async (req, res) => {
+// Full refund of a payment. Admin only: customers ask for a return instead.
+router.post("/refund/:paymentId", protect, roleCheck("admin"), async (req, res) => {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
@@ -1247,11 +1245,6 @@ router.post("/refund/:paymentId", protect, async (req, res) => {
         throw new Error("Payment not found");
       }
 
-      // Check if user owns this payment
-      if (payment.userId.toString() !== req.user._id.toString()) {
-        throw new Error("Unauthorized access");
-      }
-
       // Check if payment is eligible for refund
       if (payment.status !== "captured") {
         throw new Error("Payment not eligible for refund");
@@ -1259,7 +1252,7 @@ router.post("/refund/:paymentId", protect, async (req, res) => {
 
       // Create refund request with Razorpay
       const refundOptions = {
-        amount: payment.amount * 100, // Convert to paise
+        amount: Math.round(payment.amount * 100), // Convert to paise
         notes: {
           reason: reason || "Customer requested refund",
           order_id: payment.orderId.toString(),
@@ -1349,7 +1342,7 @@ router.post("/webhook", async (req, res) => {
         await handlePaymentFailed(paymentEntity);
         break;
       case "refund.created":
-        await handleRefundCreated(req.body.payload.refund.entity);
+        await handleRefundCreated(req.body.payload.refund.entity, paymentEntity);
         break;
       default:
         console.log("Unhandled webhook event:", event);
@@ -1418,12 +1411,18 @@ async function cleanupPendingOrders() {
   try {
     await session.withTransaction(async () => {
       const timeout = new Date(Date.now() - 30 * 60 * 1000); // 30 minutes timeout
+      // Online payments that were never made. Cash on delivery orders are also "pending"
+      // until they are delivered, and must stay.
       const pendingOrders = await Order.find({
         paymentStatus: "pending",
+        paymentMethod: "RazorPay",
+        isPaid: { $ne: true },
         createdAt: { $lt: timeout },
       }).session(session);
 
       for (const order of pendingOrders) {
+        // Paid, but not confirmed yet: never throw that away.
+        if (await Payment.exists({ orderId: order._id, status: "captured" }).session(session)) continue;
         await Payment.deleteOne({ orderId: order._id }).session(session);
         await order.deleteOne({ session });
         console.log(`Cleaned up pending order: ${order._id}`);
@@ -1498,13 +1497,15 @@ async function handlePaymentFailed(paymentEntity) {
   }
 }
 
-async function handleRefundCreated(refundEntity) {
+async function handleRefundCreated(refundEntity, paymentEntity) {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
       const payment = await Payment.findOne({ razorpayPaymentId: refundEntity.payment_id }).session(session);
       if (payment) {
-        payment.status = "refunded";
+        // A return can refund only part of a payment.
+        payment.refundedAmount = Number(paymentEntity?.amount_refunded || refundEntity.amount) / 100;
+        if (payment.refundedAmount >= payment.amount - 0.01) payment.status = "refunded";
         payment.refundId = refundEntity.id;
         payment.refundedAt = new Date();
         await payment.save({ session });

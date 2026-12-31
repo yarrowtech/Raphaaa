@@ -95,6 +95,10 @@ const paymentSchema = new mongoose.Schema({
   failedAt: {
     type: Date,
   },
+  refundedAmount: {
+    type: Number,
+    default: 0,
+  },
   refundId: {
     type: String,
   },

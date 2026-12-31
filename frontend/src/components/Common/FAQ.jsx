@@ -25,7 +25,7 @@ const faqData = [
   {
     question: "What is Raphaaa’s return and exchange policy?",
     answer:
-      "Products can be returned or exchanged within 15 days of delivery if they are unused, unworn, and in original packaging.",
+      "Products can be returned or exchanged within 7 days of delivery, unless the product page says otherwise. They must be unused, unworn, and in original packaging.",
   },
   {
     question: "How do I stay updated about upcoming drops?",

@@ -1,390 +1,151 @@
 const express = require("express");
 const multer = require("multer");
-const cloudinary = require("../config/cloudinary");
 const fs = require("fs");
+const mongoose = require("mongoose");
+const cloudinary = require("../config/cloudinary");
 const ReturnRequest = require("../models/ReturnRequest");
 const Order = require("../models/Order");
-const Product = require("../models/Product");
 const { protect, roleCheck } = require("../middleware/authMiddleware");
-const {
-  createShiprocketReturnOrder,
-  getTrackingByAwb,
-  mapTrackingToLocalStatus,
-} = require("../utils/shiprocket");
+const { getTrackingByAwb, mapTrackingToLocalStatus } = require("../utils/shiprocket");
+const returns = require("../services/returnService");
 
 const router = express.Router();
-const upload = multer({ dest: "uploads/returns/" });
+const staff = roleCheck("admin", "merchantise", "marketing");
+const adminOnly = roleCheck("admin"); // money
 
-const ACTIVE_RETURN_STATUSES = [
-  "requested",
-  "approved",
-  "pickup_scheduled",
-  "picked_up",
-  "in_transit_to_warehouse",
-  "received_at_warehouse",
-  "replacement_dispatched",
-];
+const photos = multer({
+  dest: "uploads/returns/",
+  limits: { files: 5, fileSize: 8 * 1024 * 1024 },
+  fileFilter: (_req, file, done) => done(file.mimetype.startsWith("image/") ? null : returns.fail("Only photos can be added"), true),
+}).array("evidence", 5);
+const readPhotos = (req, res, next) =>
+  photos(req, res, (err) => (err ? res.status(400).json({ message: err.code === "LIMIT_FILE_SIZE" ? "Each photo can be up to 8 MB" : err.message }) : next()));
 
-const pushTimeline = (doc, status, note, by) => {
-  doc.timeline.push({ status, note: note || "", by: by || undefined, at: new Date() });
-};
-
-const mapReverseTrackingToReturnStatus = (trackingStatus, requestType) => {
-  const mapped = mapTrackingToLocalStatus(trackingStatus);
-  if (!mapped) return null;
-
-  if (mapped === "Pickup Scheduled") return "pickup_scheduled";
-  if (mapped === "Picked Up") return "picked_up";
-  if (mapped === "In Transit") return "in_transit_to_warehouse";
-  if (mapped === "Delivered") {
-    return requestType === "replace" ? "replacement_dispatched" : "received_at_warehouse";
-  }
-  return null;
-};
-
-const syncSingleReturnRequest = async (requestDoc) => {
-  const awb = requestDoc?.shiprocketReverse?.awbCode;
-  if (!awb) return requestDoc;
-
-  const tracking = await getTrackingByAwb(awb);
-  const trackData = tracking?.tracking_data || {};
-  const shipmentTrack = Array.isArray(trackData?.shipment_track) ? trackData.shipment_track : [];
-  const latest = shipmentTrack.length ? shipmentTrack[0] : {};
-  const currentStatus = latest?.current_status || trackData?.current_status || "";
-
-  requestDoc.shiprocketReverse = {
-    ...(requestDoc.shiprocketReverse || {}),
-    trackingStatus: currentStatus,
-    trackingUpdatedAt: new Date(),
-    lastSyncAt: new Date(),
-    rawTracking: trackData,
-    syncError: "",
-  };
-
-  const next = mapReverseTrackingToReturnStatus(currentStatus, requestDoc.requestType);
-  if (next && next !== requestDoc.status) {
-    requestDoc.status = next;
-    pushTimeline(requestDoc, next, `Auto-updated from Shiprocket: ${currentStatus}`, undefined);
-  }
-
-  await requestDoc.save();
-  return requestDoc;
-};
-
-// Create return/replace request
-router.post("/", protect, upload.array("evidence", 5), async (req, res) => {
+const route = (action) => async (req, res) => {
   try {
-    const {
-      orderId,
-      requestType = "return",
-      reason,
-      itemProductIds,
-      itemReason,
-      damageType,
-      damageDescription,
-    } = req.body;
-
-    if (!orderId || !reason) {
-      return res.status(400).json({ message: "orderId and reason are required" });
-    }
-
-    const order = await Order.findById(orderId).populate("user", "name email");
-    if (!order) return res.status(404).json({ message: "Order not found" });
-    if (String(order.user?._id || order.user) !== String(req.user._id)) {
-      return res.status(403).json({ message: "Not authorized" });
-    }
-    if (order.status !== "Delivered") {
-      return res.status(400).json({ message: "Return/replace is allowed only for delivered orders" });
-    }
-
-    const existingOpen = await ReturnRequest.findOne({
-      order: order._id,
-      user: req.user._id,
-      status: { $in: ACTIVE_RETURN_STATUSES },
-    });
-    if (existingOpen) {
-      return res.status(400).json({ message: "An active return request already exists for this order" });
-    }
-
-    const selectedProductIds = String(itemProductIds || "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const chosenOrderItems = order.orderItems.filter((it) => {
-      if (!selectedProductIds.length) return true;
-      return selectedProductIds.includes(String(it.productId));
-    });
-
-    if (!chosenOrderItems.length) {
-      return res.status(400).json({ message: "No valid order items selected" });
-    }
-
-    const productIds = [...new Set(chosenOrderItems.map((it) => String(it.productId)))];
-    const products = await Product.find({ _id: { $in: productIds } }).select("_id name returnPolicy");
-    const productMap = new Map(products.map((p) => [String(p._id), p]));
-
-    const deliveredAt = order.deliveredAt || order.updatedAt || order.createdAt;
-    const now = new Date();
-    let minPolicyDays = Number.MAX_SAFE_INTEGER;
-
-    for (const it of chosenOrderItems) {
-      const p = productMap.get(String(it.productId));
-      const rp = p?.returnPolicy || {};
-      const eligible = rp.eligible !== false;
-      const days = Number.isFinite(Number(rp.days)) ? Number(rp.days) : 7;
-
-      if (!eligible) {
-        return res.status(400).json({
-          message: `Return not allowed for product: ${p?.name || it.name}`,
-        });
-      }
-
-      const deadline = new Date(deliveredAt);
-      deadline.setDate(deadline.getDate() + Math.max(0, days));
-      if (now > deadline) {
-        return res.status(400).json({
-          message: `Return window expired for product: ${p?.name || it.name}. Allowed till ${deadline.toDateString()}`,
-        });
-      }
-
-      minPolicyDays = Math.min(minPolicyDays, Math.max(0, days));
-    }
-
-    const items = chosenOrderItems.map((it) => ({
-      orderItemId: `${it.productId}-${it.sku || ""}-${it.size || ""}-${it.color || ""}`,
-      productId: it.productId,
-      name: it.name,
-      quantity: it.quantity,
-      reason: itemReason || reason,
-      sku: it.sku || "",
-      price: Number(it.price || 0),
-    }));
-
-    const evidenceImages = [];
-    if (req.files?.length) {
-      for (const file of req.files) {
-        const result = await cloudinary.uploader.upload(file.path, {
-          folder: "returns",
-          transformation: [{ width: 800, crop: "limit" }],
-        });
-        evidenceImages.push(result.secure_url);
-        fs.unlinkSync(file.path);
-      }
-    }
-
-    const expectedResolutionDate = new Date();
-    expectedResolutionDate.setDate(expectedResolutionDate.getDate() + 7);
-
-    const policyDeadlineAt = new Date(deliveredAt);
-    policyDeadlineAt.setDate(policyDeadlineAt.getDate() + (minPolicyDays === Number.MAX_SAFE_INTEGER ? 7 : minPolicyDays));
-
-    const requestDoc = new ReturnRequest({
-      order: order._id,
-      user: req.user._id,
-      requestType: requestType === "replace" ? "replace" : "return",
-      reason,
-      damageType: String(damageType || "").trim(),
-      damageDescription: String(damageDescription || "").trim(),
-      items,
-      evidenceImages,
-      policyWindowDays: minPolicyDays === Number.MAX_SAFE_INTEGER ? 7 : minPolicyDays,
-      policyDeadlineAt,
-      expectedResolutionDate,
-      timeline: [
-        {
-          status: "requested",
-          note: "Request created by customer",
-          by: req.user._id,
-          at: new Date(),
-        },
-      ],
-    });
-
-    // Auto-approve and auto-create Shiprocket reverse pickup where possible.
-    requestDoc.status = "approved";
-    pushTimeline(requestDoc, "approved", "Auto-approved after return policy validation", undefined);
-
-    try {
-      const reverse = await createShiprocketReturnOrder({ order, returnRequest: requestDoc });
-      requestDoc.shiprocketReverse = {
-        returnOrderId: reverse.returnOrderId,
-        shipmentId: reverse.shipmentId,
-        awbCode: reverse.awbCode,
-        courierName: reverse.courierName,
-        rawResponse: reverse.rawResponse,
-      };
-      if (reverse.awbCode) {
-        requestDoc.status = "pickup_scheduled";
-        pushTimeline(requestDoc, "pickup_scheduled", "Pickup auto-scheduled with Shiprocket", undefined);
-      }
-    } catch (shipErr) {
-      requestDoc.adminNote = `Shiprocket reverse pickup not auto-created: ${shipErr.message}`;
-      pushTimeline(requestDoc, "approved", `Awaiting manual reverse setup. ${shipErr.message}`, undefined);
-    }
-
-    await requestDoc.save();
-    res.status(201).json(requestDoc);
+    if (req.params.id && !mongoose.isValidObjectId(req.params.id)) throw returns.fail("Not found", 404);
+    res.json(await action(req));
   } catch (error) {
-    console.error("Create return request error:", error);
-    res.status(500).json({ message: "Failed to create return request" });
-  }
-});
-
-// List my requests
-router.get("/my", protect, async (req, res) => {
-  try {
-    const requests = await ReturnRequest.find({ user: req.user._id })
-      .populate("order", "orderId totalPrice status createdAt")
-      .sort({ createdAt: -1 });
-    res.json(requests);
-  } catch (error) {
-    res.status(500).json({ message: "Failed to fetch return requests" });
-  }
-});
-
-// Admin list
-router.get("/", protect, roleCheck("admin", "merchantise", "marketing"), async (_req, res) => {
-  try {
-    const requests = await ReturnRequest.find({})
-      .populate("order", "orderId totalPrice status createdAt deliveredAt")
-      .populate("user", "name email")
-      .sort({ createdAt: -1 })
-      .limit(500);
-    res.json(requests);
-  } catch (error) {
-    res.status(500).json({ message: "Failed to fetch return requests" });
-  }
-});
-
-// Get single request
-router.get("/:id", protect, async (req, res) => {
-  try {
-    const requestDoc = await ReturnRequest.findById(req.params.id)
-      .populate("order", "orderId totalPrice status createdAt deliveredAt")
-      .populate("user", "name email");
-    if (!requestDoc) return res.status(404).json({ message: "Return request not found" });
-
-    const isOwner = String(requestDoc.user?._id || requestDoc.user) === String(req.user._id);
-    const isAdmin = ["admin", "merchantise", "marketing"].includes(req.user.role);
-    if (!isOwner && !isAdmin) return res.status(403).json({ message: "Not authorized" });
-
-    res.json(requestDoc);
-  } catch (error) {
-    res.status(500).json({ message: "Failed to fetch return request" });
-  }
-});
-
-const adminUpdate = async (req, res, nextStatus, defaultNote) => {
-  try {
-    const requestDoc = await ReturnRequest.findById(req.params.id);
-    if (!requestDoc) return res.status(404).json({ message: "Return request not found" });
-
-    requestDoc.status = nextStatus;
-    if (req.body?.adminNote) requestDoc.adminNote = req.body.adminNote;
-    if (req.body?.expectedResolutionDate) {
-      requestDoc.expectedResolutionDate = new Date(req.body.expectedResolutionDate);
-    }
-    pushTimeline(requestDoc, nextStatus, req.body?.note || defaultNote, req.user._id);
-    await requestDoc.save();
-
-    res.json(requestDoc);
-  } catch (error) {
-    console.error("Update return request error:", error);
-    res.status(500).json({ message: "Failed to update return request" });
+    const status = error.status || 500;
+    if (status >= 500) console.error("Return request error:", error);
+    res.status(status).json({ message: status === 500 ? "Something went wrong. Please try again." : error.message });
   }
 };
 
-router.post("/:id/approve", protect, roleCheck("admin", "merchantise", "marketing"), (req, res) =>
-  adminUpdate(req, res, "approved", "Request approved")
-);
+const ownOrder = async (id, userId) => {
+  const order = mongoose.isValidObjectId(id) && (await Order.findOne({ _id: id, user: userId }));
+  if (!order) throw returns.fail("Order not found", 404);
+  return order;
+};
+const withDetails = (query) =>
+  query
+    .populate("order", "orderId totalPrice walletApplied status createdAt deliveredAt paymentMethod shippingAddress")
+    .populate("user", "name email mobile")
+    .populate("replacementOrder", "orderId status")
+    .select("-shiprocketReverse.rawResponse -shiprocketReverse.rawTracking");
 
-router.post("/:id/reject", protect, roleCheck("admin", "merchantise", "marketing"), (req, res) =>
-  adminUpdate(req, res, "rejected", "Request rejected")
-);
+/* ── Customer ──────────────────────────────────────────── */
 
-router.post("/:id/pickup", protect, roleCheck("admin", "merchantise", "marketing"), (req, res) =>
-  adminUpdate(req, res, "pickup_scheduled", "Pickup scheduled")
-);
+// What can be returned or exchanged from an order
+router.get("/eligibility/:id", protect, route(async (req) => returns.getEligibility(await ownOrder(req.params.id, req.user._id))));
 
-router.post("/:id/picked-up", protect, roleCheck("admin", "merchantise", "marketing"), (req, res) =>
-  adminUpdate(req, res, "picked_up", "Item picked up")
-);
-
-router.post("/:id/received", protect, roleCheck("admin", "merchantise", "marketing"), (req, res) =>
-  adminUpdate(req, res, "received_at_warehouse", "Return parcel received at warehouse")
-);
-
-router.post("/:id/replacement-dispatched", protect, roleCheck("admin", "merchantise", "marketing"), (req, res) =>
-  adminUpdate(req, res, "replacement_dispatched", "Replacement dispatched")
-);
-
-router.post("/:id/replacement-delivered", protect, roleCheck("admin", "merchantise", "marketing"), (req, res) =>
-  adminUpdate(req, res, "replacement_delivered", "Replacement delivered")
-);
-
-router.post("/:id/sync-shiprocket", protect, roleCheck("admin", "merchantise", "marketing"), async (req, res) => {
+// Ask for a return or an exchange. "items" and "refundAccount" are sent as JSON text.
+router.post("/", protect, readPhotos, route(async (req) => {
+  const files = req.files || [];
   try {
-    const requestDoc = await ReturnRequest.findById(req.params.id);
-    if (!requestDoc) return res.status(404).json({ message: "Return request not found" });
-
-    await syncSingleReturnRequest(requestDoc);
-    res.json(requestDoc);
-  } catch (error) {
-    console.error("Return Shiprocket sync failed:", error);
-    res.status(500).json({ message: "Failed to sync return request status" });
+    const parse = (value) => { try { return JSON.parse(value || "null"); } catch { return null; } };
+    const body = { ...req.body, items: parse(req.body.items), refundAccount: parse(req.body.refundAccount) };
+    const order = await ownOrder(body.orderId, req.user._id);
+    const doc = await returns.prepareRequest({ order, user: req.user, body, photoCount: files.length });
+    const uploads = await Promise.all(files.map((file) => cloudinary.uploader.upload(file.path, { folder: "returns", transformation: [{ width: 1000, crop: "limit" }] })));
+    doc.evidenceImages = uploads.map((u) => u.secure_url);
+    return await returns.saveRequest(doc, order);
+  } finally {
+    files.forEach((file) => fs.unlink(file.path, () => {}));
   }
+}));
+
+router.get("/my", protect, route((req) =>
+  ReturnRequest.find({ user: req.user._id })
+    .select("-shiprocketReverse.rawResponse -shiprocketReverse.rawTracking -shiprocketReverse.syncError -timeline.by")
+    .populate("order", "orderId totalPrice status createdAt")
+    .populate("replacementOrder", "orderId status")
+    .sort({ createdAt: -1 })
+));
+
+router.post("/:id/cancel", protect, route((req) => returns.cancelByCustomer(req.params.id, req.user._id)));
+
+/* ── Admin ─────────────────────────────────────────────── */
+
+router.get("/", protect, staff, route(async () => {
+  await returns.syncReplacements();
+  return withDetails(ReturnRequest.find({})).sort({ createdAt: -1 }).limit(500);
+}));
+
+// Cancelled orders that were paid and still wait for their refund
+router.get("/cancelled-orders", protect, staff, route(() => returns.cancelledToRefund()));
+router.post("/cancelled-orders/:id/refund", protect, adminOnly, route((req) => returns.refundCancelledOrder(req.params.id, req.body)));
+
+const reply = (action) => route(async (req) => {
+  await action(req);
+  return withDetails(ReturnRequest.findById(req.params.id));
 });
+for (const action of Object.keys(returns.STEPS)) {
+  router.post(`/:id/${action}`, protect, staff, reply((req) => returns.step(req.params.id, action, req.body, req.user._id)));
+}
+router.post("/:id/book-pickup", protect, staff, reply((req) => returns.bookPickup(req.params.id, req.user._id)));
+router.post("/:id/replacement", protect, staff, reply((req) => returns.createReplacement(req.params.id, req.user._id)));
+router.post("/:id/refund", protect, adminOnly, reply((req) => returns.refundRequest(req.params.id, req.body, req.user._id)));
+router.post("/:id/sync-shiprocket", protect, staff, reply(async (req) => {
+  const doc = await ReturnRequest.findById(req.params.id);
+  if (!doc) throw returns.fail("Return request not found", 404);
+  if (!doc.shiprocketReverse?.awbCode) throw returns.fail("This return has no tracking number yet");
+  await syncPickup(doc).catch((err) => { throw returns.fail(`Shiprocket: ${err.response?.data?.message || err.message}`, 502); });
+}));
 
-router.post("/:id/refund-complete", protect, roleCheck("admin", "merchantise", "marketing"), async (req, res) => {
-  try {
-    const requestDoc = await ReturnRequest.findById(req.params.id);
-    if (!requestDoc) return res.status(404).json({ message: "Return request not found" });
+/* ── Courier updates ───────────────────────────────────── */
 
-    requestDoc.status = "refund_completed";
-    if (req.body?.adminNote) requestDoc.adminNote = req.body.adminNote;
-    pushTimeline(requestDoc, "refund_completed", req.body?.note || "Refund completed", req.user._id);
-    await requestDoc.save();
+const PICKUP_ORDER = ["approved", "pickup_scheduled", "picked_up", "in_transit_to_warehouse", "received_at_warehouse"];
+const PICKUP_STATUS = {
+  "Pickup Scheduled": "pickup_scheduled",
+  "Picked Up": "picked_up",
+  Shipped: "in_transit_to_warehouse",
+  "In Transit": "in_transit_to_warehouse",
+  "Out For Delivery": "in_transit_to_warehouse",
+  Delivered: "received_at_warehouse",
+};
 
-    const order = await Order.findById(requestDoc.order);
-    if (order) {
-      order.refundTimeline = {
-        status: "completed",
-        initiatedAt: order.refundTimeline?.initiatedAt || new Date(),
-        processedAt: order.refundTimeline?.processedAt || new Date(),
-        completedAt: new Date(),
-        expectedDate: order.refundTimeline?.expectedDate,
-        note: req.body?.note || "Refund completed",
-      };
-      await order.save();
-    }
+const syncPickup = async (doc) => {
+  const tracking = (await getTrackingByAwb(doc.shiprocketReverse.awbCode))?.tracking_data || {};
+  const current = tracking.shipment_track?.[0]?.current_status || tracking.current_status || "";
+  const now = new Date();
+  await ReturnRequest.updateOne({ _id: doc._id }, { $set: {
+    "shiprocketReverse.trackingStatus": current,
+    "shiprocketReverse.trackingUpdatedAt": now,
+    "shiprocketReverse.lastSyncAt": now,
+    "shiprocketReverse.rawTracking": tracking,
+    "shiprocketReverse.syncError": "",
+  } });
+  // Only ever forwards: a late update must not undo a step the admin took.
+  const next = /undeliver|not deliver/i.test(current) ? "" : PICKUP_STATUS[mapTrackingToLocalStatus(current)];
+  const at = PICKUP_ORDER.indexOf(next);
+  if (at < 1 || at <= PICKUP_ORDER.indexOf(doc.status) || !PICKUP_ORDER.includes(doc.status)) return;
+  const moved = await returns.move(doc._id, PICKUP_ORDER.slice(0, at), next, { note: `Courier update: ${current}` });
+  await returns.notify(moved, next);
+};
 
-    res.json(requestDoc);
-  } catch (error) {
-    console.error("Refund complete update failed:", error);
-    res.status(500).json({ message: "Failed to complete refund" });
-  }
-});
-
-// Internal utility used by scheduler in server.js
+// Run by the scheduler in server.js
 const syncShiprocketStatusesForOpenReturns = async (limit = 100) => {
+  await returns.syncReplacements();
   const docs = await ReturnRequest.find({
-    status: { $in: ["approved", "pickup_scheduled", "picked_up", "in_transit_to_warehouse"] },
-    "shiprocketReverse.awbCode": { $exists: true, $ne: null },
-  })
-    .sort({ updatedAt: -1 })
-    .limit(limit);
-
+    status: { $in: PICKUP_ORDER.slice(0, -1) },
+    "shiprocketReverse.awbCode": { $nin: ["", null] },
+  }).sort({ "shiprocketReverse.lastSyncAt": 1 }).limit(limit);
   for (const doc of docs) {
     try {
-      await syncSingleReturnRequest(doc);
+      await syncPickup(doc);
     } catch (error) {
-      doc.shiprocketReverse = {
-        ...(doc.shiprocketReverse || {}),
-        syncError: error?.message || "Sync failed",
-        lastSyncAt: new Date(),
-      };
-      await doc.save();
+      await ReturnRequest.updateOne({ _id: doc._id }, { $set: { "shiprocketReverse.syncError": error?.message || "Sync failed", "shiprocketReverse.lastSyncAt": new Date() } });
     }
   }
 };

@@ -165,6 +165,13 @@ const orderSchema = new mongoose.Schema(
       expectedDate: { type: Date },
       note: { type: String, default: "" },
     },
+    // Set on the free order that replaces an exchanged item.
+    replacement: {
+      returnRequest: { type: mongoose.Schema.Types.ObjectId, ref: "ReturnRequest" },
+      originalOrder: { type: mongoose.Schema.Types.ObjectId, ref: "Order" },
+      value: { type: Number }, // worth of the goods, for the courier
+    },
+    refundStartedAt: { type: Date }, // while the refund of a cancelled order is being sent
     // Saved tax invoice — number/date are assigned once and never change.
     invoice: {
       number: { type: String, unique: true, sparse: true },

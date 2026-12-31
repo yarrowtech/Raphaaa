@@ -98,8 +98,8 @@ const sendOrderWhatsApp = async (order, customerName) => {
 
     const paymentLabel = /cash|cod/i.test(String(order.paymentMethod || ""))
       ? "Cash on Delivery"
-      : "Online Payment";
-    const totalAmount = `₹${Number(order.totalPrice || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+      : order.paymentMethod === "Wallet" ? "Raphaaa Wallet" : "Online Payment";
+    const totalAmount = `₹${Number(order.paymentMethod === "Wallet" ? order.walletApplied : order.totalPrice || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
     // Image header (AISENSY_ORDER_WITH_IMAGE=true). WhatsApp needs a public
     // https JPG/PNG; fall back to a default image if the product has none.

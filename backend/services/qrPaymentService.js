@@ -6,6 +6,7 @@ const Payment = require("../models/payment");
 const Order = require("../models/Order");
 const Cart = require("../models/Cart");
 const User = require("../models/User");
+const { settleOnlineOrder } = require("./walletService");
 
 const REUSE_MS = 30 * 60 * 1000;
 // A scanned QR can still be paid for a while after the page is gone.
@@ -67,6 +68,7 @@ module.exports = ({ priceCheckout, buildOrder, verifyPayment }) => {
       console.error(`QR order ${order._id} is paid (${paymentId}) but could not be confirmed normally. Check its stock.`);
       const now = new Date();
       Object.assign(order, { isPaid: true, paidAt: now, paymentStatus: "paid", paymentResult: { id: paymentId, status: "captured", update_time: now, email_address: user.email } });
+      await settleOnlineOrder(order);
       await order.save();
       await Payment.updateOne({ _id: record._id }, { razorpayPaymentId: paymentId, status: "captured", capturedAt: now });
       await Cart.updateOne({ user: user._id }, { $set: { products: [], totalPrice: 0 } });

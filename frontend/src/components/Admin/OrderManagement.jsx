@@ -259,7 +259,8 @@ const OrderManagement = () => {
 
                     {/* Amount */}
                     <td className="px-4 py-3 font-bold text-gray-900">
-                      ₹{order.totalPrice?.toLocaleString("en-IN") || "0"}
+                      ₹{((order.totalPrice || 0) + (order.walletApplied || 0)).toLocaleString("en-IN")}
+                      {order.walletApplied > 0 && <span className="block text-[11px] font-medium text-gray-500">₹{order.walletApplied.toLocaleString("en-IN")} from wallet</span>}
                     </td>
 
                     {/* Coupon */}
@@ -421,7 +422,11 @@ const OrderManagement = () => {
                       label: "Discount",
                       value: `₹${Number(selectedOrder?.couponSnapshot?.totalDiscount || 0).toLocaleString("en-IN")}`,
                     },
-                    { label: "Total",      value: `₹${selectedOrder.totalPrice?.toLocaleString("en-IN")}`, bold: true },
+                    ...(selectedOrder.walletApplied > 0 ? [
+                      { label: "From Wallet", value: `₹${selectedOrder.walletApplied.toLocaleString("en-IN")}` },
+                      { label: selectedOrder.paymentMethod === "cash_on_delivery" ? "Collect in Cash" : "Paid Online", value: `₹${selectedOrder.totalPrice.toLocaleString("en-IN")}` },
+                    ] : []),
+                    { label: "Total",      value: `₹${((selectedOrder.totalPrice || 0) + (selectedOrder.walletApplied || 0)).toLocaleString("en-IN")}`, bold: true },
                   ].map(({ label, value, bold }) => (
                     <div key={label} className="flex items-start justify-between gap-3">
                       <span className="text-xs text-gray-400 shrink-0">{label}</span>

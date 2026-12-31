@@ -182,7 +182,7 @@ async function buildInvoicePDF(order, pricing = null) {
         ["Invoice Date", fmtDate(order.invoice?.date || order.createdAt)],
         ["Order ID", `#${safe(order.orderId || order._id)}`],
         ["Order Date", fmtDate(order.createdAt)],
-        ["Payment Mode", /cash|cod/i.test(String(order.paymentMethod)) ? "Cash on Delivery" : "Prepaid (Online)"],
+        ["Payment Mode", /cash|cod/i.test(String(order.paymentMethod)) ? "Cash on Delivery" : order.paymentMethod === "Wallet" ? "Raphaaa Wallet" : "Prepaid (Online)"],
         ...(order?.paymentResult?.id || order?.razorpayPaymentId
           ? [["Transaction ID", safe(order?.paymentResult?.id || order?.razorpayPaymentId)]] : []),
         ["Place of Supply", customerState ? `${customerState}` : "-"],

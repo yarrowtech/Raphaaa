@@ -9,6 +9,12 @@ const returnItemSchema = new mongoose.Schema(
     sku: { type: String, default: "" },
     price: { type: Number, default: 0, min: 0 },
     reason: { type: String, required: true, trim: true },
+    size: { type: String, default: "" },
+    color: { type: String, default: "" },
+    image: { type: String, default: "" },
+    // Exchange: what the customer wants instead.
+    exchangeSize: { type: String, default: "" },
+    exchangeColor: { type: String, default: "" },
   },
   { _id: false }
 );
@@ -34,10 +40,14 @@ const returnRequestSchema = new mongoose.Schema(
         "requested",
         "approved",
         "rejected",
+        "cancelled", // by the customer
         "pickup_scheduled",
         "picked_up",
         "in_transit_to_warehouse",
         "received_at_warehouse",
+        "inspection_passed",
+        "inspection_failed",
+        "replacement_processing",
         "replacement_dispatched",
         "replacement_delivered",
         "refund_completed",
@@ -64,6 +74,31 @@ const returnRequestSchema = new mongoose.Schema(
       rawResponse: { type: mongoose.Schema.Types.Mixed },
       syncError: { type: String, default: "" },
     },
+    // Damage, defect or wrong item reported later than the policy allows.
+    lateReport: { type: Boolean, default: false },
+    // Where to send the money when there is no online payment to refund (COD).
+    refundAccount: {
+      method: { type: String, enum: ["", "upi", "bank"], default: "" },
+      upiId: { type: String, default: "" },
+      accountName: { type: String, default: "" },
+      accountNumber: { type: String, default: "" },
+      ifsc: { type: String, default: "" },
+    },
+    refund: {
+      status: { type: String, enum: ["none", "processing", "failed", "completed"], default: "none" },
+      expectedAmount: { type: Number, default: 0 }, // worked out when it was requested
+      amount: { type: Number, default: 0 },
+      onlineAmount: { type: Number, default: 0 },
+      walletAmount: { type: Number, default: 0 },
+      manualAmount: { type: Number, default: 0 },
+      reference: { type: String, default: "" }, // Razorpay refund id, or the UPI / bank reference
+      note: { type: String, default: "" },
+      error: { type: String, default: "" },
+      startedAt: { type: Date },
+      completedAt: { type: Date },
+    },
+    restocked: { type: Boolean, default: false },
+    replacementOrder: { type: mongoose.Schema.Types.ObjectId, ref: "Order" },
     adminNote: { type: String, default: "" },
     expectedResolutionDate: { type: Date },
     timeline: { type: [returnTimelineSchema], default: [] },

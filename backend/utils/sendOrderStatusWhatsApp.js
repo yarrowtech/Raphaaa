@@ -129,7 +129,7 @@ const sendDeliveredWhatsApp = async (order) => {
   }
   const c = await buildCommon(order);
   if (!c) return false;
-  const paymentLabel = /cash|cod/i.test(String(order.paymentMethod || "")) ? "Cash on Delivery" : "Online Payment";
+  const paymentLabel = /cash|cod/i.test(String(order.paymentMethod || "")) ? "Cash on Delivery" : order.paymentMethod === "Wallet" ? "Raphaaa Wallet" : "Online Payment";
   const totalAmount = `₹${Number(order.totalPrice || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
   const templateParams = [
     clean(c.firstName, 60), //                     {{1}}

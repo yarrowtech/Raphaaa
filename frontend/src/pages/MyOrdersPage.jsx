@@ -13,6 +13,7 @@ import { StatusPill, StoppedNote } from "../components/Common/OrderStatus";
 import FeedbackModal from "../components/Common/FeedbackModal";
 import StarInput from "../components/Common/StarInput";
 import ReturnRequestModal from "../components/Common/ReturnRequestModal";
+import { canAskReturn, returnLabel } from "../utils/returns";
 import { isDelivered, shortDate, stockOf, STOPPED } from "../utils/orderStatus";
 
 const cx = (...c) => c.filter(Boolean).join(" ");
@@ -76,7 +77,7 @@ const DeliveredRow = ({ order, reviewed, onFeedback }) => {
   );
 };
 
-const OrderCard = ({ order, returnRequest, reviewed, onReturn, onFeedback }) => {
+const OrderCard = ({ order, returnRequest, canReturn, reviewed, onReturn, onFeedback }) => {
   const dispatch = useDispatch();
   const { openCart } = useCartDrawer();
   const [adding, setAdding] = useState(false);
@@ -115,12 +116,12 @@ const OrderCard = ({ order, returnRequest, reviewed, onReturn, onFeedback }) => 
           {!delivered && <StatusPill order={order} />}
           {returnRequest && (
             <span className="rounded-md bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">
-              {returnRequest.requestType === "replace" ? "Exchange" : "Return"}: <span className="capitalize">{String(returnRequest.status).replaceAll("_", " ")}</span>
+              {returnRequest.requestType === "replace" ? "Exchange" : "Return"}: {returnLabel(returnRequest.status)}
             </span>
           )}
         </div>
         <div className="text-right">
-          <p className="text-sm font-extrabold">₹{Math.round(order.totalPrice || 0).toLocaleString("en-IN")}</p>
+          <p className="text-sm font-extrabold">₹{Math.round((order.totalPrice || 0) + (order.walletApplied || 0)).toLocaleString("en-IN")}</p>
           <p className="text-[11px] text-gray-500">{count} item{count > 1 ? "s" : ""}</p>
         </div>
       </header>
@@ -137,7 +138,7 @@ const OrderCard = ({ order, returnRequest, reviewed, onReturn, onFeedback }) => 
         <div className="shrink-0 space-y-1.5 border-gray-200 lg:w-40 lg:border-l lg:pl-4">
           {!delivered && !stopped && <Link to={`/track/${order._id}`} className={PRIMARY}><FiTruck /> Track Order</Link>}
           <Link to={`/order/${order._id}`} className={OUTLINE}>View Details <FiChevronRight /></Link>
-          {delivered && (!returnRequest || returnRequest.status === "rejected") && <button type="button" onClick={onReturn} className={OUTLINE}><FiRefreshCw /> Return / Exchange</button>}
+          {canReturn && <button type="button" onClick={onReturn} className={OUTLINE}><FiRefreshCw /> Return / Exchange</button>}
           {(delivered || stopped) && <button type="button" disabled={adding} onClick={buyAgain} className={OUTLINE}><FiShoppingBag /> {adding ? "Adding…" : delivered ? "Buy Again" : "Order Again"}</button>}
           {delivered && <MoreActions order={order} />}
         </div>
@@ -222,7 +223,7 @@ const MyOrders = () => {
         </p>
       ) : (
         <div className="space-y-3">
-          {list.slice(0, shown).map((o) => <OrderCard key={o._id} order={o} returnRequest={returnOf.get(String(o._id))} reviewed={reviewed} onReturn={() => setReturning(o)} onFeedback={(items, rating) => setFeedback({ items, rating })} />)}
+          {list.slice(0, shown).map((o) => <OrderCard key={o._id} order={o} returnRequest={returnOf.get(String(o._id))} canReturn={canAskReturn(o, returnRequests)} reviewed={reviewed} onReturn={() => setReturning(o)} onFeedback={(items, rating) => setFeedback({ items, rating })} />)}
         </div>
       )}
       {list.length > shown && (

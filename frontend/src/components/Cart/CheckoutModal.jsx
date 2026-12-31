@@ -340,11 +340,19 @@ const BestSellers = ({ cartIds, userId, disabled }) => {
   );
 };
 
+const WalletBalance = ({ balance, applied, on, onToggle, disabled }) => (
+  <label className={`${card} mt-2 flex cursor-pointer items-center gap-2.5 px-3 py-2 text-[12px]`}>
+    <input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} className="h-3.5 w-3.5 shrink-0 accent-[#0284C7]" />
+    <span className="flex-1"><b>Use wallet balance</b> <span className="text-gray-500">({inr(balance)})</span></span>
+    {on && applied > 0 && <span className="font-bold text-emerald-600">- {inr(applied)}</span>}
+  </label>
+);
+
 const Ribbon = ({ children }) => (
   <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 rounded-b-md rounded-t-sm bg-[#0FA958] px-2 text-[10px] leading-[14px] font-bold text-white whitespace-nowrap">{children}</span>
 );
 
-const Payments = ({ method, onlineKey, confirming, totals, disabled, busy, failed, onOnline, onCod, onPlaceCod }) => {
+const Payments = ({ walletCovers, onWallet, method, onlineKey, confirming, totals, disabled, busy, failed, onOnline, onCod, onPlaceCod }) => {
   const online = totals.razorpay;
   const cod = totals.cash_on_delivery;
   // Only claimed when the store's real prices differ between the two.
@@ -353,6 +361,16 @@ const Payments = ({ method, onlineKey, confirming, totals, disabled, busy, faile
   const isCod = method === "cash_on_delivery";
   const waiting = (key) => busy && !isCod && onlineKey === key;
   const row = "relative w-full flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-3 h-10 text-left text-[13px] font-bold shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition hover:border-gray-400 disabled:opacity-60";
+  if (walletCovers) {
+    return (
+      <div className={`${card} p-3`}>
+        <p className="text-[12px] text-gray-600">Your wallet covers this order. There is nothing more to pay.</p>
+        <button type="button" disabled={disabled} onClick={onWallet} className="mt-2 w-full h-9 rounded-lg bg-[#38B6F1] text-[13px] font-bold text-black hover:bg-[#25a8e6] disabled:opacity-60">
+          {busy ? <Spinner /> : "Place Order"}
+        </button>
+      </div>
+    );
+  }
   return (
     <>
       {saving > 0 && <p className="mb-3 rounded-md bg-gray-200/80 px-2.5 py-1 text-[12px]">Save {inr(saving)} when you pay online</p>}
@@ -400,7 +418,7 @@ const ExitConfirm = ({ onStay, onExit }) => (
   </Sheet>
 );
 
-const CheckoutModal = ({ onClose, confirmingExit, onStay, onExit, trapFocus, busy, loading, error, onRetry, items, user, summary, delivery, offers, payments, onLogout, children }) => {
+const CheckoutModal = ({ onClose, confirmingExit, onStay, onExit, trapFocus, busy, loading, error, onRetry, items, user, summary, delivery, offers, wallet, payments, onLogout, children }) => {
   const [openSheet, setOpenSheet] = useState(""); // "order" | "address" | "coupons"
   const [closing, setClosing] = useState(false);
   useEffect(() => {
@@ -489,6 +507,7 @@ const CheckoutModal = ({ onClose, confirmingExit, onStay, onExit, trapFocus, bus
 
             <Title>Offers &amp; rewards</Title>
             <Offers available={availableCoupons} {...offers} onViewAll={() => setOpenSheet("coupons")} />
+            {wallet.balance > 0 && <WalletBalance {...wallet} disabled={busy || loading} />}
             <BestSellers cartIds={cartIds} userId={user?._id} disabled={busy || loading} />
 
             <Title>Payment options</Title>

@@ -114,6 +114,9 @@ const userSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Changed with every wallet movement, so that two at once can't use the same money.
+userSchema.add({ walletVersion: { type: Number, select: false } });
+
 // Password Hash middleware
 userSchema.pre("save", async function (next) {
   if (!this.isModified("password")) return next();

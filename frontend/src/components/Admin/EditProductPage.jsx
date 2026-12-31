@@ -1,3 +1,4 @@
+import ReturnPolicyFields, { cleanReturnPolicy, DEFAULT_RETURN_POLICY } from "./ReturnPolicyFields";
 import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, useParams, Link } from "react-router-dom";
@@ -128,7 +129,7 @@ const EditProductPage = () => {
     offerPercentage: 0, discountPrice: 0,
     isFeatured: false, isPublished: false, tags: "",
     dimensions: { length: "", width: "", height: "" }, weight: "",
-    prebookingEnabled: false, prebookingLimit: "",
+    prebookingEnabled: false, prebookingLimit: "", returnPolicy: DEFAULT_RETURN_POLICY,
   });
 
   const [colorVariants, setColorVariants] = useState([]);
@@ -211,6 +212,7 @@ const EditProductPage = () => {
       discountPrice:  savedProductData.discountPrice ?? selectedProduct.discountPrice ?? 0,
       isFeatured:     savedProductData.isFeatured ?? selectedProduct.isFeatured ?? false,
       isPublished:    savedProductData.isPublished ?? selectedProduct.isPublished ?? false,
+      returnPolicy: savedProductData.returnPolicy ?? selectedProduct.returnPolicy ?? DEFAULT_RETURN_POLICY,
       prebookingEnabled: savedProductData.prebookingEnabled ?? selectedProduct.prebooking?.enabled ?? false,
       prebookingLimit:   savedProductData.prebookingLimit ?? selectedProduct.prebooking?.limit ?? "",
       tags:           Array.isArray(savedProductData.tags)
@@ -532,6 +534,7 @@ const EditProductPage = () => {
         title: productData.sizeChart?.title || "Size Chart",
         audience: productData.sizeChart?.audience || "Unisex",
       },
+      returnPolicy: cleanReturnPolicy(productData.returnPolicy),
       prebooking: {
         enabled: Boolean(productData.prebookingEnabled),
         limit: productData.prebookingLimit === "" || productData.prebookingLimit == null
@@ -842,6 +845,11 @@ const EditProductPage = () => {
               </label>
             ))}
           </div>
+        </SectionCard>
+
+        {/* ── Returns ── */}
+        <SectionCard title="Returns" subtitle="How long customers can return or exchange this product">
+          <ReturnPolicyFields value={productData.returnPolicy} onChange={(returnPolicy) => setProductData((p) => ({ ...p, returnPolicy }))} />
         </SectionCard>
 
         {/* ── Prebooking ── */}

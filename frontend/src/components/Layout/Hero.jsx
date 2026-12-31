@@ -356,7 +356,7 @@ const Hero = () => {
           <div className="flex items-center justify-between sm:justify-around gap-4 overflow-x-auto scrollbar-hide">
             {[
               { icon: "🚚", text: "Free Shipping ₹999+" },
-              { icon: "↩️", text: "15-Day Returns" },
+              { icon: "↩️", text: "7-Day Returns" },
               { icon: "🔒", text: "Secure Payments" },
               { icon: "✅", text: "100% Authentic" },
               { icon: "🎁", text: "First Order Free" },
