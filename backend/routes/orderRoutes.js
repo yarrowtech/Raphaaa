@@ -52,7 +52,7 @@ const Order = require("../models/Order");
 const Cart = require("../models/Cart");
 const Product = require("../models/Product");
 const Payment = require("../models/payment");
-const { protect, adminOrMerchantise } = require("../middleware/authMiddleware");
+const { protect, adminOrMerchantise, roleCheck } = require("../middleware/authMiddleware");
 const {
   getWeeklyRevenue,
   getMonthlyRevenue,
@@ -516,7 +516,7 @@ router.post("/cod", protect, async (req, res) => {
 // @desc    Update order status (Admin only)
 // @route   PUT /api/orders/:id/status
 // @access  Private (Admin)
-router.put("/:id/status", protect, async (req, res) => {
+router.put("/:id/status", protect, roleCheck("admin", "merchantise", "delivery_boy"), async (req, res) => {
   try {
     const { status, paymentStatus } = req.body;
     const order = await Order.findById(req.params.id);

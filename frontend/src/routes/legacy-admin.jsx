@@ -42,6 +42,8 @@ const pages = {
   sizeCharts: lazy(() => import("../pages/AdminSizeCharts")),
   shipping: lazy(() => import("../pages/AdminShippingSettings")),
   legal: lazy(() => import("../pages/AdminLegalSettings")),
+  fulfillment: lazy(() => import("../pages/fulfillment/AdminFulfillment")),
+  fulfillmentOrder: lazy(() => import("../pages/fulfillment/AdminFulfillmentOrder")),
 };
 
 const routes = [
@@ -66,6 +68,7 @@ const routes = [
   ["campaigns", "campaigns", ["admin", "marketing"]], ["button-analytics", "analytics", ["admin", "marketing"]],
   ["size-charts", "sizeCharts", ["admin", "merchantise"]], ["shipping-settings", "shipping", ["admin"]],
   ["legal-settings", "legal", ["admin"]],
+  ["fulfillment", "fulfillment", ["admin", "merchantise"]], ["fulfillment/orders/:id", "fulfillmentOrder", ["admin"]],
 ];
 
 export const meta = () => [{ title: "Raphaaa Administration" }, { name: "robots", content: "noindex,nofollow" }];

@@ -16,13 +16,13 @@ const productIdFromPath = (path) => {
   return m ? m[1] : null;
 };
 
-const isExcludedPath = (path) => /^\/admin(\/|$)/i.test(path);
+const isExcludedPath = (path) => /^\/(admin|executive)(\/|$)/i.test(path);
 
 // @route POST /api/track  body: { events: [...] }
 router.post("/", optionalAuth, async (req, res) => {
   try {
     const raw = Array.isArray(req.body?.events) ? req.body.events.slice(0, 50) : [];
-    const staffRoles = ["admin", "merchantise", "marketing", "delivery_boy"];
+    const staffRoles = ["admin", "merchantise", "marketing", "delivery_boy", "fulfillment_executive"];
     if (req.user && staffRoles.includes(req.user.role)) return res.status(204).end();
 
     const docs = raw

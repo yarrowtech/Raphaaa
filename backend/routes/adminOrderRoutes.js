@@ -305,6 +305,9 @@ router.put('/:id', protect, adminOrMerchantiseMiddleware, async (req, res) => {
       shouldSendStatusEmail = ['Shipped', 'Delivered', 'Cancelled', 'Transfer'].includes(status);
 
       if (status === "Shipped" || status === "Transfer") {
+        if (order.shipment?.lockAt && Date.now() - order.shipment.lockAt < 2 * 60 * 1000) {
+          return res.status(409).json({ message: "This order is being sent to Shiprocket from Fulfillment right now. Please refresh." });
+        }
         try {
           const shipment = await createShiprocketOrder(order);
           order.shiprocket = {

@@ -41,6 +41,7 @@ const STAFF = {
   merchantise: { role: "Merchandise", panel: "Merchandise Panel", to: "/admin" },
   marketing: { role: "Marketing", panel: "Marketing Panel", to: "/admin" },
   delivery_boy: { role: "Delivery", panel: "Delivery Panel", to: "/admin/orders" },
+  fulfillment_executive: { role: "Fulfillment", panel: "Fulfillment Panel", to: "/executive", profile: "/executive/profile" },
 };
 const CUSTOMER_LINKS = [["/profile", "View Profile"], ["/profile?tab=orders", "My Orders"], ["/prebookings", "My Prebookings"]];
 
@@ -204,7 +205,7 @@ const Navbar = () => {
     cart?.products?.reduce((total, product) => total + product.quantity, 0) || 0;
   const wishlistCount = wishlistItems.length;
   const staff = STAFF[user?.role];
-  const accountLinks = staff ? [[staff.to, staff.panel], ["/admin/update-profile", "My Profile"]] : CUSTOMER_LINKS;
+  const accountLinks = staff ? [[staff.to, staff.panel], [staff.profile || "/admin/update-profile", "My Profile"]] : CUSTOMER_LINKS;
 
   const toggleNavDrawer = () => {
     setNavDrawerOpen(!navDrawerOpen);

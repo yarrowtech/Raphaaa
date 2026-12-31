@@ -28,6 +28,15 @@ const { clean, formatDate, getEstimatedDelivery } = helpers;
  *   {{5}} order ID     {{6}} delivery address     {{7}} payment method
  *   {{8}} total amount {{9}} delivered on
  *
+ * PACKED, OUT FOR DELIVERY and DELIVERY PROBLEM (sent from the fulfillment panel): nothing is
+ * sent until the name of an approved API campaign is set. For each of PACKED, OUT_FOR_DELIVERY
+ * and EXCEPTION:
+ *   AISENSY_<X>_CAMPAIGN_NAME   the API campaign
+ *   AISENSY_<X>_PARAMS          what the template's {{1}}, {{2}}… are, comma separated, from:
+ *                               name, product, quantity, order, address, courier, awb, link
+ *                               (default: name,product,order)
+ *   AISENSY_<X>_WITH_BUTTON     true when the template has a Track Order button
+ *
  * Never throws.
  */
 const SHIPPED_STATUSES = new Set(["Shipped", "Transfer", "Picked Up", "In Transit", "Out For Delivery"]);
@@ -183,4 +192,27 @@ const notifyOrderStatusWhatsApp = async (order) => {
   }
 };
 
-module.exports = { notifyOrderStatusWhatsApp, sendShippedWhatsApp, sendDeliveredWhatsApp };
+const FULFILLMENT_MESSAGES = { packed: "PACKED", outForDelivery: "OUT_FOR_DELIVERY", exception: "EXCEPTION" };
+
+/* "key" is packed, outForDelivery or exception. Each goes out once per order. */
+const notifyFulfillmentWhatsApp = async (order, key) => {
+  try {
+    const env = `AISENSY_${FULFILLMENT_MESSAGES[key]}`;
+    const campaignName = process.env[`${env}_CAMPAIGN_NAME`];
+    if (!process.env.AISENSY_API_KEY || !campaignName) return;
+    const c = await buildCommon(order);
+    if (!c || !(await claim(order, key))) return;
+    const values = {
+      name: c.firstName, product: c.productText, quantity: c.quantity || 1, order: `#${order.orderId || order._id}`, address: c.address,
+      courier: order.shiprocket?.courierName || "Our courier partner", awb: order.shiprocket?.awbCode || "-",
+      link: `${process.env.FRONTEND_URL || "https://raphaaa.com"}/track/${order._id}`,
+    };
+    const templateParams = (process.env[`${env}_PARAMS`] || "name,product,order").split(",").map((p) => clean(values[p.trim()] ?? "-"));
+    const buttons = truthy(process.env[`${env}_WITH_BUTTON`], "false") ? [urlButton(0, order._id)] : undefined;
+    await post({ campaignName, templateParams, buttons, ...c });
+  } catch (err) {
+    console.error("[Fulfillment WhatsApp] AiSensy send failed:", err.response?.data || err.message);
+  }
+};
+
+module.exports = { notifyFulfillmentWhatsApp, notifyOrderStatusWhatsApp, sendShippedWhatsApp, sendDeliveredWhatsApp };

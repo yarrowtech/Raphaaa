@@ -91,6 +91,7 @@ const LoginModal = ({ page, onClose }) => {
       else navigate(redirect, { replace: true });
     };
     if (["admin", "merchantise", "marketing"].includes(user.role)) navigate("/admin");
+    else if (user.role === "fulfillment_executive") navigate("/executive");
     else if (cart?.products.length > 0 && guestId) dispatch(mergecart({ guestId, user })).then(finish);
     else finish();
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps

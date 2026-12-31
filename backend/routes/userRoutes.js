@@ -1,7 +1,7 @@
 const express = require("express");
 const User = require("../models/User");
 const jwt = require("jsonwebtoken");
-const { protect } = require("../middleware/authMiddleware");
+const { protect, roleCheck } = require("../middleware/authMiddleware");
 const router = express.Router();
 const bcrypt = require("bcryptjs");
 const generateOTP = () =>
@@ -24,6 +24,9 @@ const { verifyGoogleToken } = require("../utils/googleToken");
 //   "demo@raphaaa.com",
 //   // add more...
 // ]);
+
+const refuseSwitchedOff = (res, user) =>
+  user?.isActive === false && res.status(403).json({ message: "This account is switched off. Please contact the admin." });
 
 // @route POST /api/users/register
 // @desc Register a new User
@@ -106,7 +109,7 @@ router.post("/prelogin-role", async (req, res) => {
     if (!email) return res.json({ requiresCaptcha: false });
 
     const user = await User.findOne({ email }).select("role");
-    const staffRoles = new Set(["admin", "merchantise", "marketing", "delivery_boy"]);
+    const staffRoles = new Set(["admin", "merchantise", "marketing", "delivery_boy", "fulfillment_executive"]);
     const role = user?.role || "customer";
 
     // Only say whether a captcha is needed — never reveal the account's role.
@@ -172,8 +175,10 @@ router.post("/login", async (req, res) => {
       return res.status(400).json({ message: "Incorrect password. Please try again." });
     }
 
+    if (refuseSwitchedOff(res, user)) return;
+
     // Staff sign-in page only lets staff roles in.
-    if (req.body.portal === "staff" && !["admin", "merchantise", "marketing"].includes(user.role)) {
+    if (req.body.portal === "staff" && !["admin", "merchantise", "marketing", "fulfillment_executive"].includes(user.role)) {
       return res.status(403).json({ message: "This sign-in is for staff accounts only." });
     }
 
@@ -225,6 +230,7 @@ router.post("/google-login", async (req, res) => {
     const { name, email, photo } = google;
 
     let user = await User.findOne({ email });
+    if (refuseSwitchedOff(res, user)) return;
 
     if (!user) {
       // Auto-register if not found
@@ -325,6 +331,7 @@ const mobileOtps = new Map(); // { otp, expires }
 const verifiedMobiles = new Map(); // mobile -> expiresAt (5 min window to complete signup)
 
 const respondWithAuth = (res, user, status = 200) => {
+  if (refuseSwitchedOff(res, user)) return;
   const payload = { user: { id: user._id, role: user.role } };
   jwt.sign(
     payload,
@@ -906,7 +913,7 @@ router.get("/hierarchy", async (req, res) => {
 });
 
 // Admin: reset ANY user's password and email it to them
-router.post("/reset-password", protect, async (req, res) => {
+router.post("/reset-password", protect, roleCheck("admin", "merchantise"), async (req, res) => {
   try {
     const { email, newPassword } = req.body;
 
@@ -932,6 +939,9 @@ router.post("/reset-password", protect, async (req, res) => {
 
     const user = await User.findOne({ email });
     if (!user) return res.status(404).json({ message: "User not found" });
+    if (user.role === "fulfillment_executive" && req.user.role !== "admin") {
+      return res.status(403).json({ message: "Only an admin can change this account" });
+    }
 
     // Set & save — will be hashed by pre-save hook in User model
     user.password = finalPass;

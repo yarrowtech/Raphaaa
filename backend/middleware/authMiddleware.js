@@ -80,7 +80,10 @@ const protect = async (req, res, next) => {
             if (!req.user) {
                 return res.status(401).json({ message: "User not found" });
             }
-            
+            if (req.user.isActive === false) {
+                return res.status(401).json({ message: "This account is switched off. Please contact the admin." });
+            }
+
             next();
         } catch (error) {
             console.error("Token verification failed:", error);
@@ -137,7 +140,7 @@ const optionalAuth = async (req, res, next) => {
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const userId = decoded?.user?.id || decoded?.id;
-    if (userId) req.user = await User.findById(userId).select("-password");
+    if (userId) req.user = await User.findOne({ _id: userId, isActive: { $ne: false } }).select("-password");
   } catch (_) { /* ignore invalid/expired token */ }
   next();
 };

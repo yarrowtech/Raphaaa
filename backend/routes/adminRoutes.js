@@ -22,6 +22,12 @@ const normalizeMobile = (value) => {
     return digits.length >= 10 ? digits.slice(-10) : (digits ? digits : "");
 };
 
+// Fulfillment Executives are managed by admins only.
+const EXECUTIVE = "fulfillment_executive";
+const refuseExecutive = (req, res, ...roles) =>
+    req.user.role !== "admin" && roles.includes(EXECUTIVE) &&
+    res.status(403).json({ message: "Only an admin can manage Fulfillment Executives" });
+
 // Placeholder email domain for phone-only accounts (keeps the unique email
 // index satisfied without asking the user for an email address).
 const PHONE_EMAIL_DOMAIN = "phone.raphaaa";
@@ -236,6 +242,7 @@ router.get("/:id/summary", protect, admin, async (req, res) => {
 // @access Private/Admin
 router.post("/", protect, admin, adminOrMerchantise, async (req, res) => {
     const { name, email, password, role, mobile } = req.body;
+    if (refuseExecutive(req, res, role)) return;
     try {
         const realEmail = String(email || "").trim().toLowerCase();
         const mobile10 = normalizeMobile(mobile);
@@ -325,6 +332,12 @@ router.put("/:id", protect, admin, async (req, res) => {
         if (!user) {
             return res.status(404).json({ message: "User not found" });
         }
+        if (refuseExecutive(req, res, user.role, req.body.role)) return;
+        if (typeof req.body.isActive === "boolean" && req.body.isActive !== (user.isActive !== false)) {
+            if (req.user.role !== "admin") return res.status(403).json({ message: "Only an admin can switch accounts on or off" });
+            if (user._id.equals(req.user._id)) return res.status(400).json({ message: "You can't switch off your own account" });
+            user.isActive = req.body.isActive;
+        }
         user.name = req.body.name || user.name;
         user.role = req.body.role || user.role;
 
@@ -375,6 +388,7 @@ router.put("/:id", protect, admin, async (req, res) => {
 router.delete("/:id", protect, admin, async(req, res) => {
     try {
         const user = await User.findById(req.params.id);
+        if (user && refuseExecutive(req, res, user.role)) return;
         if (user) {
             await user.deleteOne();
             res.json({ message: "User deleted successfully" });

@@ -87,6 +87,9 @@ const AdminShippingSettings = lazy(() => import("./pages/AdminShippingSettings")
 const AdminLegalSettings = lazy(() => import("./pages/AdminLegalSettings"));
 const ReferAndEarn = lazy(() => import("./pages/ReferAndEarn"));
 const AdminReturnsManagement = lazy(() => import("./pages/AdminReturnsManagement"));
+const AdminFulfillment = lazy(() => import("./pages/fulfillment/AdminFulfillment"));
+const AdminFulfillmentOrder = lazy(() => import("./pages/fulfillment/AdminFulfillmentOrder"));
+const ExecutiveApp = lazy(() => import("./pages/fulfillment/ExecutiveApp"));
 import {
   captureAttribution,
   rememberCampaignClick,
@@ -576,7 +579,12 @@ const App = () => {
                 </ProtectedRoute>
               }
             />
+            <Route path="fulfillment" element={<ProtectedRoute role={["admin", "merchantise"]}><AdminFulfillment /></ProtectedRoute>} />
+            <Route path="fulfillment/orders/:id" element={<ProtectedRoute role="admin"><AdminFulfillmentOrder /></ProtectedRoute>} />
           </Route>
+
+          {/* Fulfillment Executive panel */}
+          <Route path="/executive/*" element={<ExecutiveApp />} />
         </SiteRoutes>
         </CurveTransitionProvider>
       </BrowserRouter>

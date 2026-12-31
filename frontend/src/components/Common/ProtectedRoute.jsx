@@ -20,8 +20,8 @@ const ProtectedRoute = ({ children, role }) => {
   const { user } = useSelector((state) => state.auth);
   const location = useLocation();
 
-  // Admin pages never point to a login screen, so the staff URL stays private.
-  if (!user) return <Navigate to={location.pathname.startsWith('/admin') ? '/' : '/login'} replace />;
+  // Staff pages never point to a login screen, so the staff URL stays private.
+  if (!user) return <Navigate to={/^\/(admin|executive)/.test(location.pathname) ? '/' : '/login'} replace />;
 
   // If role is defined
   if (role) {

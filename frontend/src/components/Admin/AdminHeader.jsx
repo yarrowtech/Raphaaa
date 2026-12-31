@@ -41,6 +41,12 @@ const PAGE_TITLES = {
   "/admin/shipping-settings": "Shipping & Delivery",
   "/admin/legal-settings": "Legal Pages",
   "/admin/website-settings/theme": "Add Theme",
+  "/executive": "Dashboard",
+  "/executive/orders": "All Orders",
+  "/executive/pickups": "Pickup Management",
+  "/executive/returns": "Returns & RTO",
+  "/executive/activity": "Activity History",
+  "/executive/profile": "My Profile",
 };
 
 const AdminHeader = () => {
@@ -56,17 +62,20 @@ const AdminHeader = () => {
   const location = useLocation();
   const dropdownRef = useRef(null);
 
+  const isExecutive = user?.role === "fulfillment_executive";
   const roleLabel =
     user?.role === "admin" ? "Admin"
     : user?.role === "merchantise" ? "Merchandise"
     : user?.role === "marketing" ? "Marketing"
     : user?.role === "delivery_boy" ? "Delivery Boy"
+    : isExecutive ? "Fulfillment Executive"
     : "Admin";
 
   const isAdmin = user?.role === "admin";
 
   const pageTitle =
     PAGE_TITLES[location.pathname] ||
+    (/^\/(executive|admin\/fulfillment)\/orders\//.test(location.pathname) && "Order") ||
     location.pathname.split("/").filter(Boolean).pop()?.replace(/-/g, " ")?.replace(/\b\w/g, (c) => c.toUpperCase()) ||
     "Dashboard";
 
@@ -264,14 +273,14 @@ const AdminHeader = () => {
               {/* Menu */}
               <div className="py-1.5">
                 <Link
-                  to="/admin"
+                  to={isExecutive ? "/executive" : "/admin"}
                   className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-300 hover:bg-white/8 hover:text-white transition-all"
                 >
                   <RiDashboardHorizontalFill className="text-gray-500 shrink-0" />
                   Dashboard
                 </Link>
                 <Link
-                  to="/admin/update-profile"
+                  to={isExecutive ? "/executive/profile" : "/admin/update-profile"}
                   className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-300 hover:bg-white/8 hover:text-white transition-all"
                 >
                   <CgProfile className="text-gray-500 shrink-0" />

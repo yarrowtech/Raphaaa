@@ -54,11 +54,11 @@ export const addUser = createAsyncThunk(
 // Update the user info
 export const updateUser = createAsyncThunk(
   "admin/updateUser",
-  async ({ id, name, email, role, mobile }, { rejectWithValue }) => {
+  async ({ id, name, email, role, mobile, isActive }, { rejectWithValue }) => {
     try {
       const response = await axios.put(
         `${import.meta.env.VITE_BACKEND_URL}/api/admin/users/${id}`,
-        { name, email, role, ...(mobile !== undefined ? { mobile } : {}) },
+        { name, email, role, isActive, ...(mobile !== undefined ? { mobile } : {}) },
         {
           headers: {
             Authorization: `Bearer ${localStorage.getItem("userToken")}`,

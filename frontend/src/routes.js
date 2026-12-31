@@ -21,4 +21,5 @@ export default [
   ]),
   route("administrator", "./routes/administrator-route.jsx"),
   route("admin/*", "./routes/legacy-admin.jsx"),
+  route("executive/*", "./routes/executive-route.jsx"),
 ];

@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 // The height check keeps phones turned sideways on the phone checkout.
 const CHECKOUT_MODAL_SCREEN = "(min-width: 768px) and (min-height: 500px)";
 // Pages that shouldn't sit behind a modal.
-const NOT_A_BACKGROUND = /^\/(login|register|forgot-password|reset-password|verify-mobile|cart|checkout|s|admin|administrator)(\/|$)/i;
+const NOT_A_BACKGROUND = /^\/(login|register|forgot-password|reset-password|verify-mobile|cart|checkout|s|admin|administrator|executive)(\/|$)/i;
 // These send a logged-out visitor to /login, so they can't sit behind it either.
 const NEEDS_LOGIN = /^\/(profile|wishlist|my-activity|prebookings|refer|track)(\/|$)/i;
 const HOME = { pathname: "/", search: "", hash: "", key: "modal-background" };

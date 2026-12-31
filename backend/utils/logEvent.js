@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const SiteEvent = require("../models/SiteEvent");
 
-const STAFF_ROLES = new Set(["admin", "merchantise", "marketing", "delivery_boy"]);
+const STAFF_ROLES = new Set(["admin", "merchantise", "marketing", "delivery_boy", "fulfillment_executive"]);
 
 /**
  * Record a server-side commerce event (add to cart, wishlist, …) for the

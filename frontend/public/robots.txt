@@ -4,6 +4,7 @@ Allow: /
 # Block private / auth / admin routes
 Disallow: /admin
 Disallow: /admin/
+Disallow: /executive
 Disallow: /checkout
 Disallow: /cart
 Disallow: /profile

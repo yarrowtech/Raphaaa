@@ -12,6 +12,7 @@ import "react-toastify/dist/ReactToastify.css";
 import { RiFileExcel2Line } from "react-icons/ri";
 import {
   HiOutlineEye,
+  HiOutlineLockClosed,
   HiOutlinePencilSquare,
   HiOutlineTrash,
   HiOutlineWallet,
@@ -193,6 +194,7 @@ const ROLE_STYLES = {
   merchantise: "bg-linear-to-r from-orange-400 to-pink-500",
   delivery_boy: "bg-linear-to-r from-amber-400 to-amber-600",
   marketing: "bg-linear-to-r from-pink-500 to-red-500",
+  fulfillment_executive: "bg-linear-to-r from-sky-500 to-blue-500",
   customer: "bg-linear-to-r from-emerald-400 to-sky-400",
 };
 const roleLabel = (r) =>
@@ -417,6 +419,18 @@ const UserManagement = () => {
     } finally {
       setEditSaving(false);
     }
+  };
+
+  /* A switched-off account can't sign in; its history stays. */
+  const switchAccount = (u) => {
+    const on = u.isActive === false;
+    const save = () =>
+      dispatch(updateUser({ id: u._id, isActive: on })).then((res) => {
+        if (res.type.endsWith("/fulfilled")) toast.success(on ? "Account activated" : "Account deactivated");
+        else toast.error(res.payload || "Failed to update user");
+      });
+    if (on) save();
+    else openConfirm(`Deactivate ${u.name || "this account"}? They are signed out and can't sign in until you activate the account again.`, save);
   };
 
   const handleDeleteUser = (userId) => {
@@ -698,6 +712,7 @@ const UserManagement = () => {
                     <option value="merchantise">Merchantise</option>
                     <option value="marketing">Marketing</option>
                     <option value="delivery_boy">Delivery Boy</option>
+                    <option value="fulfillment_executive">Fulfillment Executive</option>
                   </>
                 )}
 
@@ -764,6 +779,7 @@ const UserManagement = () => {
             <option value="merchantise">Merchantise</option>
             <option value="marketing">Marketing</option>
             <option value="delivery_boy">Delivery Boy</option>
+            <option value="fulfillment_executive">Fulfillment Executive</option>
           </select>
           {user?.role === "admin" && (
             <>
@@ -857,6 +873,7 @@ const UserManagement = () => {
                       >
                         {roleLabel(u.role)}
                       </span>
+                      {u.isActive === false && <span className="ml-1 inline-block rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-semibold text-gray-600">Off</span>}
                     </td>
 
                     {/* Source + password status */}
@@ -1060,6 +1077,10 @@ const UserManagement = () => {
             label: "Credit wallet", icon: HiOutlineWallet, cls: "text-gray-700 hover:bg-gray-50",
             onClick: run(() => setWalletCreditModal({ userId: u._id, userName: u.name })),
           },
+          user?.role === "admin" && u._id !== user._id && u.role !== "customer" && {
+            label: u.isActive === false ? "Activate" : "Deactivate", icon: HiOutlineLockClosed, cls: "text-gray-700 hover:bg-gray-50",
+            onClick: run(() => switchAccount(u)),
+          },
           canManage && u._id !== user._id && {
             label: "Delete user", icon: HiOutlineTrash, cls: "text-red-600 hover:bg-red-50", danger: true,
             onClick: run(() => handleDeleteUser(u._id)),
@@ -1213,6 +1234,7 @@ const UserManagement = () => {
                     <option value="merchantise">Merchantise</option>
                     <option value="marketing">Marketing</option>
                     <option value="delivery_boy">Delivery Boy</option>
+                    <option value="fulfillment_executive">Fulfillment Executive</option>
                   </select>
                 </div>
               )}

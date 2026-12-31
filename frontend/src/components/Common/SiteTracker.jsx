@@ -47,7 +47,7 @@ const getDevice = () => {
   return "desktop";
 };
 
-const isExcluded = (path) => /^\/admin(\/|$)/i.test(path);
+const isExcluded = (path) => /^\/(admin|executive)(\/|$)/i.test(path);
 
 const send = (events) => {
   const token = safeGet(localStorage, "userToken");
@@ -136,7 +136,7 @@ const SiteTracker = () => {
 
   // Login: user went from signed-out to signed-in
   useEffect(() => {
-    if (!prevUser.current && user && !["admin", "merchantise", "marketing", "delivery_boy"].includes(user.role)) {
+    if (!prevUser.current && user && !["admin", "merchantise", "marketing", "delivery_boy", "fulfillment_executive"].includes(user.role)) {
       send([{ type: "login", path: window.location.pathname }]);
     }
     prevUser.current = user;

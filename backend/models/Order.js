@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const crypto = require("crypto");
+const { fulfillment, shipment } = require("./fulfillmentFields");
 
 const orderItemSchema = new mongoose.Schema(
   {
@@ -183,7 +184,12 @@ const orderSchema = new mongoose.Schema(
     whatsappStatusSent: {
       shipped: { type: Boolean, default: false },
       delivered: { type: Boolean, default: false },
+      packed: { type: Boolean },
+      outForDelivery: { type: Boolean },
+      exception: { type: Boolean },
     },
+    fulfillment, // written by the fulfillment panel only
+    shipment,
     guestCheckoutKey: { type: String, unique: true, sparse: true },
     idempotencyKey: {
       type: String,
@@ -193,6 +199,7 @@ const orderSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+orderSchema.index({ "fulfillment.status": 1, "shipment.status": 1 }, { sparse: true });
 orderSchema.pre("validate", async function (next) {
   if (!this.orderId) {
     let uniqueId = "";

@@ -60,6 +60,8 @@ const { expireDueCredits } = require("./services/walletService");
 const { scanAndTriggerAlerts } = require("./services/alertService");
 const { startJobWorker } = require("./workers/jobWorker");
 const analyticsRoutes = require("./routes/analyticsRoutes");
+const fulfillmentRoutes = require("./routes/fulfillmentRoutes");
+const { syncOpenShipments } = require("./services/fulfillmentService");
 
 // Run every day at 7:00 PM IST
 cron.schedule("0 19 * * *", async () => {
@@ -212,6 +214,7 @@ app.use("/api/complaints", complaintRoutes);
 app.use("/api/size-charts", sizeChartRoutes);
 app.use("/api/returns", returnRequestRoutes);
 app.use("/api/admin/analytics", analyticsRoutes);
+app.use("/api/fulfillment", fulfillmentRoutes);
 app.use("/api/admin/reports", require("./routes/reportRoutes"));
 app.use("/api/img", require("./routes/imageProxy"));
 app.use("/api/track", require("./routes/trackRoutes"));
@@ -258,6 +261,9 @@ setInterval(async () => {
     console.error("[SHIPROCKET SYNC ERROR]:", error.message);
   }
 }, 15 * 60 * 1000);
+
+// The same for orders sent from the fulfillment panel
+setInterval(() => syncOpenShipments(100).catch((error) => console.error("[FULFILLMENT SYNC ERROR]:", error.message)), 15 * 60 * 1000);
 
 // Sync return reverse-pickup statuses from Shiprocket every 10 minutes
 setInterval(async () => {

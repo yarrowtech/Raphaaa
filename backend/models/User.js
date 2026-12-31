@@ -25,9 +25,11 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ["customer", "admin", "merchantise", "delivery_boy", "marketing"],
+      enum: ["customer", "admin", "merchantise", "delivery_boy", "marketing", "fulfillment_executive"],
       default: "customer",
     },
+    // An admin can switch a staff account off without deleting it.
+    isActive: { type: Boolean, default: true },
     photo: {
       type: String,
       default: "",

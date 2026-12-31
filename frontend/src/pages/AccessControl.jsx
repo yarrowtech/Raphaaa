@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
 
-const ROLES = ["customer", "admin", "merchantise", "delivery_boy", "marketing"];
+const ROLES = ["customer", "admin", "merchantise", "delivery_boy", "marketing", "fulfillment_executive"];
 
 const AccessControl = () => {
   const [form, setForm] = useState({ email: "", name: "", role: "merchantise" });

@@ -138,12 +138,13 @@ const buildShiprocketOrderPayload = (order) => {
   };
 };
 
-const createShiprocketOrder = async (order) => {
+/* "parcel" (weight, length, breadth, height) replaces the default size when it is known. */
+const createShiprocketOrder = async (order, parcel = {}) => {
   if (!order) throw new Error("Order not provided");
   if (order?.shiprocket?.awbCode || order?.shiprocket?.shipmentId) return order.shiprocket;
 
   const client = await shiprocketClient();
-  const payload = buildShiprocketOrderPayload(order);
+  const payload = { ...buildShiprocketOrderPayload(order), ...parcel };
   const { data } = await client.post("/orders/create/adhoc", payload);
 
   if (data?.status_code >= 400 || data?.status === false) {
@@ -292,6 +293,11 @@ const mapTrackingToLocalStatus = (trackingStatus) => {
 };
 
 const syncOrderTrackingStatus = async (orderDoc) => {
+  // Orders claimed in the fulfillment panel are tracked there, step by step.
+  if (orderDoc?.fulfillment?.status) {
+    const { syncTracking } = require("../services/fulfillmentService");
+    return syncTracking(orderDoc._id);
+  }
   const { awbCode, shipmentId } = orderDoc?.shiprocket || {};
   if (!awbCode && !shipmentId) return orderDoc;
   if (["Delivered", "Cancelled", "RTO Delivered"].includes(orderDoc.status)) return orderDoc;
@@ -337,6 +343,7 @@ const syncOrderTrackingStatus = async (orderDoc) => {
 const syncShiprocketStatusesForOpenOrders = async (limit = 50) => {
   const candidates = await Order.find({
     status: { $in: OPEN_SHIPMENT_STATUSES },
+    "fulfillment.status": null, // the others are synced by the fulfillment service
     $or: [{ "shiprocket.awbCode": { $ne: null } }, { "shiprocket.shipmentId": { $ne: null } }],
   })
     .sort({ updatedAt: -1 })
@@ -350,6 +357,108 @@ const syncShiprocketStatusesForOpenOrders = async (limit = 50) => {
     }
   }
 };
+
+/* ── Steps of the fulfillment panel ────────────────────── */
+
+const call = async (send) => {
+  try {
+    const { data } = await send(await shiprocketClient());
+    if (data?.status_code >= 400 || data?.status_code === 350) throw new Error(data.message || "Shiprocket refused the request");
+    return data;
+  } catch (err) {
+    throw Object.assign(shiprocketReason(err), { noReply: Boolean(err.request && !err.response) });
+  }
+};
+
+/* The order as Shiprocket has it (null = not there): looked up before anything is created again. */
+const findShiprocketOrder = async (orderNo) => {
+  const data = await call((c) => c.get("/orders", { params: { filter_by: "channel_order_id", filter: orderNo } }));
+  const found = (data?.data || []).find((o) => String(o.channel_order_id) === String(orderNo));
+  if (!found) return null;
+  const parcel = found.shipments?.[0] || {};
+  return {
+    shiprocketOrderId: found.id, shipmentId: parcel.id || null, awbCode: parcel.awb || null, courierName: parcel.courier || null,
+    cancelled: /cancel/i.test(found.status || ""),
+  };
+};
+
+const listCouriers = async ({ shiprocketOrderId, value, parcel }) => {
+  const data = await call((c) => c.get("/courier/serviceability/", { params: { order_id: shiprocketOrderId, declared_value: value, ...parcel } }));
+  const best = data?.data?.recommended_courier_company_id;
+  return (data?.data?.available_courier_companies || [])
+    .filter((c) => !Number(c.blocked))
+    .map((c) => ({
+      id: c.courier_company_id, name: c.courier_name, charge: Number(c.rate) || 0, days: c.estimated_delivery_days || "", date: c.etd || "",
+      cod: Number(c.cod) === 1, recommended: String(c.courier_company_id) === String(best),
+    }))
+    .sort((a, b) => b.recommended - a.recommended || a.charge - b.charge);
+};
+
+const assignCourier = async ({ shipmentId, courierId, reassign }) => {
+  const data = await call((c) => c.post("/courier/assign/awb", { shipment_id: shipmentId, courier_id: courierId, is_return: 0, ...(reassign && { status: "reassign" }) }));
+  const booked = data?.response?.data || {};
+  if (Number(data?.awb_assign_status) !== 1 || !booked.awb_code) throw new Error(booked.awb_assign_error || data?.message || data?.error || "This courier could not be booked");
+  return { awbCode: String(booked.awb_code), courierName: booked.courier_name || "", courierId: booked.courier_company_id || courierId };
+};
+
+const createLabel = async (shipmentId) => {
+  const data = await call((c) => c.post("/courier/generate/label", { shipment_id: [shipmentId] }));
+  if (Number(data?.label_created) !== 1 || !data.label_url) throw new Error(data?.response || data?.message || "The label could not be made");
+  return data.label_url;
+};
+
+/* "date" (YYYY-MM-DD) is needed only for a later day: today and tomorrow are booked at once. */
+const requestPickup = async ({ shipmentId, date, status }) => {
+  let data;
+  try {
+    data = await call((c) => c.post("/courier/generate/pickup", { shipment_id: [shipmentId], ...(date && { pickup_date: [date] }), ...(status && { status }) }));
+  } catch (err) {
+    if (/already in pickup queue/i.test(err.message)) return { token: "", date: date || "" }; // booked earlier
+    throw err;
+  }
+  const booked = Number(data?.pickup_status) === 1 || data?.Status === true || (status && /in progress/i.test(data?.message || ""));
+  if (!booked) throw new Error(data?.Message || data?.message || (typeof data?.response?.data === "string" && data.response.data) || "The pickup could not be booked");
+  return { token: data.response?.pickup_token_number || "", date: data.response?.pickup_scheduled_date || data.Booked_date || date || "" };
+};
+
+/* One manifest for all the parcels; the saved one is returned when it was made before. */
+const createManifest = async ({ shipmentIds, shiprocketOrderIds }) => {
+  try {
+    const data = await call((c) => c.post("/manifests/generate", { shipment_id: shipmentIds }));
+    if (data?.manifest_url) return data.manifest_url;
+    throw new Error(data?.error?.[0] || data?.message || "The manifest could not be made");
+  } catch (err) {
+    if (!/already generated/i.test(err.message)) throw err;
+    const data = await call((c) => c.post("/manifests/print", { order_ids: shiprocketOrderIds.map(String) }));
+    if (!data?.manifest_url) throw new Error(data?.message || "The manifest is not ready to print yet");
+    return data.manifest_url;
+  }
+};
+
+/* Shiprocket's shipment status numbers (apidocs.shiprocket.in/guides/tracking-statuses). */
+const SHIPMENT_STATUS_IDS = {
+  1: "awb_assigned", 2: "label_generated", 3: "pickup_scheduled", 4: "pickup_scheduled", 15: "pickup_scheduled", 19: "pickup_scheduled", 27: "pickup_scheduled",
+  13: "pickup_failed", 20: "pickup_failed", 8: "cancelled", 45: "cancelled",
+  42: "picked_up", 6: "shipped", 18: "in_transit", 22: "in_transit", 39: "in_transit", 38: "reached_destination",
+  17: "out_for_delivery", 21: "undelivered", 23: "undelivered", 77: "undelivered", 7: "delivered",
+  9: "rto_initiated", 74: "rto_initiated", 40: "rto_in_transit", 41: "rto_in_transit", 46: "rto_in_transit", 78: "rto_in_transit", 10: "rto_delivered", 14: "rto_delivered",
+  12: "lost_or_damaged", 24: "lost_or_damaged", 25: "lost_or_damaged", 44: "lost_or_damaged", 76: "lost_or_damaged",
+};
+const shipmentStatusOf = (id) => SHIPMENT_STATUS_IDS[Number(id)] || null;
+
+/* Couriers' times come without a zone, in Indian time. */
+const indianTime = (value) => {
+  const m = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  const at = m && new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4] || "00"}:${m[5] || "00"}:${m[6] || "00"}+05:30`);
+  return at && !isNaN(at) ? at : null;
+};
+
+/* Tracking data → [{ status, label, location, at }], oldest first. */
+const readScans = (scans) =>
+  (Array.isArray(scans) ? scans : [])
+    .map((s) => ({ status: shipmentStatusOf(s["sr-status"]), label: s.activity || s["sr-status-label"] || "", location: s.location || "", at: indianTime(s.date) }))
+    .filter((s) => s.status && s.at)
+    .sort((a, b) => a.at - b.at);
 
 const checkDeliveryServiceability = async ({
   deliveryPostcode,
@@ -421,6 +530,18 @@ module.exports = {
   createShiprocketReturnOrder,
   assignReturnCourier,
   getTrackingByAwb,
+  getTrackingByShipment,
+  getWarehouseAddress,
+  shiprocketReason,
+  findShiprocketOrder,
+  listCouriers,
+  assignCourier,
+  createLabel,
+  requestPickup,
+  createManifest,
+  shipmentStatusOf,
+  indianTime,
+  readScans,
   mapTrackingToLocalStatus,
   syncOrderTrackingStatus,
   syncShiprocketStatusesForOpenOrders,

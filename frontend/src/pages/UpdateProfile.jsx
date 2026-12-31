@@ -146,6 +146,8 @@ const UpdateProfile = () => {
                       ? "bg-purple-100 text-purple-700"
                       : user.role === "delivery_boy"
                       ? "bg-yellow-100 text-yellow-700"
+                      : user.role === "fulfillment_executive"
+                      ? "bg-sky-100 text-sky-700"
                       : "bg-green-100 text-green-700"
                   }`}
                 >

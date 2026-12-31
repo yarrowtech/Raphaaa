@@ -4,7 +4,8 @@ import AdminSidebar from "./AdminSidebar";
 import { Outlet } from "react-router-dom";
 import AdminHeader from "./AdminHeader"; // ⬅️ new header import
 
-const AdminLayout = () => {
+/* The executive panel brings its own menu and title; the rest is the same. */
+const AdminLayout = ({ sidebar, title = "Admin Dashboard" }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const SIDEBAR_WIDTH = 256; // w-64
   const HEADER_HEIGHT = 64; // 64px
@@ -20,7 +21,7 @@ const AdminLayout = () => {
         <button onClick={toggleSidebar}>
           <FaBars size={24} />
         </button>
-        <h1 className="ml-4 text-xl font-md">Admin Dashboard</h1>
+        <h1 className="ml-4 text-xl font-md">{title}</h1>
       </div>
 
       {/* overlayer for mobile sidebar */}
@@ -38,7 +39,7 @@ const AdminLayout = () => {
         } transition-transform duration-300 md:translate-x-0 md:block z-40`}
       >
         {/* sidebar component */}
-        <AdminSidebar />
+        {sidebar ? <div className="h-full" onClick={(e) => e.target.closest("a") && setIsSidebarOpen(false)}>{sidebar}</div> : <AdminSidebar />}
       </div>
 
       {/* main shell */}

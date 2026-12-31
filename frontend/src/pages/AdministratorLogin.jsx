@@ -9,10 +9,11 @@ import { FiRefreshCcw } from "react-icons/fi";
 import Logo from "../assets/logo1.png";
 import { loginUser, logout } from "../redux/slices/authSlice";
 
-// Staff sign-in (admin, merchandise, marketing). Reached only by typing
+// Staff sign-in (admin, merchandise, marketing, fulfillment). Reached only by typing
 // /administrator — nothing on the site links here.
 
-const STAFF_ROLES = ["admin", "merchantise", "marketing"];
+const STAFF_ROLES = ["admin", "merchantise", "marketing", "fulfillment_executive"];
+const homeOf = (role) => (role === "fulfillment_executive" ? "/executive" : "/admin");
 const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 const isPhoneLike = (v) => /^\+?\d[\d\s-]{8,}$/.test(String(v).trim());
 
@@ -37,7 +38,7 @@ const AdministratorLogin = () => {
 
   // Already signed in as staff → straight to the dashboard.
   useEffect(() => {
-    if (user && STAFF_ROLES.includes(user.role)) navigate("/admin", { replace: true });
+    if (user && STAFF_ROLES.includes(user.role)) navigate(homeOf(user.role), { replace: true });
   }, [user, navigate]);
 
   // Ask the server whether this account needs a captcha.
@@ -99,7 +100,7 @@ const AdministratorLogin = () => {
         return;
       }
       toast.success(`Welcome, ${res.payload.user.name || "back"}`);
-      navigate("/admin", { replace: true });
+      navigate(homeOf(res.payload.user.role), { replace: true });
     }
   };
 
@@ -117,7 +118,7 @@ const AdministratorLogin = () => {
           <div className="text-center mb-6">
             <img src={Logo} alt="Raphaaa" className="mx-auto h-9 w-auto mb-4" />
             <h1 className="text-lg font-semibold tracking-tight text-gray-900">Staff Sign In</h1>
-            <p className="text-xs text-gray-500 mt-1">Admin, merchandise and marketing team sign in</p>
+            <p className="text-xs text-gray-500 mt-1">Admin, merchandise, marketing and fulfillment team sign in</p>
           </div>
 
           <form onSubmit={handleSubmit} className="bg-white border border-[#7DD3FC] rounded-2xl shadow-lg shadow-sky-200/50 p-6 space-y-4">

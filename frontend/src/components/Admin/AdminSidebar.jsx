@@ -51,7 +51,7 @@ const AccordionGroup = ({ icon: Icon, label, children, defaultOpen = false }) =>
 };
 
 /* ── Simple nav link ──────────────────────────────────────────── */
-const NavItem = ({ to, icon: Icon, label, end = false }) => (
+export const NavItem = ({ to, icon: Icon, label, count, end = false }) => (
   <NavLink
     to={to}
     end={end}
@@ -65,6 +65,7 @@ const NavItem = ({ to, icon: Icon, label, end = false }) => (
   >
     <Icon className="text-base shrink-0" />
     <span>{label}</span>
+    {count > 0 && <span className="ml-auto rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white">{count}</span>}
   </NavLink>
 );
 
@@ -86,7 +87,7 @@ const SubItem = ({ to, icon: Icon, label }) => (
 );
 
 /* ── Section label ────────────────────────────────────────────── */
-const SectionLabel = ({ children }) => (
+export const SectionLabel = ({ children }) => (
   <p className="px-3 pt-4 pb-1.5 text-[10px] font-bold tracking-widest text-gray-500 uppercase">
     {children}
   </p>
@@ -273,6 +274,7 @@ const AdminSidebar = () => {
           <>
             <SectionLabel>Orders</SectionLabel>
             <NavItem to="/admin/orders" icon={FaClipboardList} label="Orders" />
+            {(isAdmin || isMerchandise) && <NavItem to="/admin/fulfillment" icon={FaBoxOpen} label="Fulfillment" />}
             {(isAdmin || isMerchandise || isMarketing) && (
               <NavItem to="/admin/returns" icon={FaTruck} label="Returns" />
             )}
