@@ -14,6 +14,15 @@ const wishlistSchema = new mongoose.Schema(
         ref: "Product",
       },
     ],
+    // Colour and size picked on the product page when it was saved
+    choices: [
+      {
+        _id: false,
+        product: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true },
+        color: { type: String, trim: true, default: "" },
+        size: { type: String, trim: true, default: "" },
+      },
+    ],
   },
   { timestamps: true }
 );

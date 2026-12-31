@@ -67,9 +67,9 @@ const UserLayout = () => {
     <>
       <div
         className={
-          isCheckoutPage
+          isCheckoutPage || isWishlistPage
             ? "hidden lg:block"
-            : isWishlistPage || isRecentlyViewedPage || isMyActivityPage
+            : isRecentlyViewedPage || isMyActivityPage
               ? "hidden"
               : ""
         }

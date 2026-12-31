@@ -1,18 +1,8 @@
 import React from "react";
 import { FiCheck, FiInfo, FiPackage, FiTruck, FiX } from "react-icons/fi";
-import { isDelivered, shortDate, STOPPED } from "../../utils/orderStatus";
+import { isDelivered, shortDate, statusLabel, STOPPED } from "../../utils/orderStatus";
 
 const cx = (...c) => c.filter(Boolean).join(" ");
-
-const STATUS = {
-  Processing: "Order Confirmed",
-  Transfer: "Packed",
-  "Pickup Scheduled": "Ready to Ship",
-  "Picked Up": "Shipped",
-  "Out For Delivery": "Out for Delivery",
-  "RTO Initiated": "Returning to Us",
-  "RTO Delivered": "Returned to Us",
-};
 
 export const StatusPill = ({ order }) => {
   const delivered = isDelivered(order);
@@ -21,7 +11,7 @@ export const StatusPill = ({ order }) => {
   const Icon = delivered ? FiCheck : stopped ? FiX : moving ? FiTruck : FiPackage;
   return (
     <span className={cx("inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold", stopped ? "bg-red-50 text-red-600" : delivered || moving ? "bg-green-100 text-green-700" : "bg-sky-50 text-sky-700")}>
-      <Icon className="text-sm" /> {delivered ? "Delivered" : STATUS[order.status] || order.status}
+      <Icon className="text-sm" /> {delivered ? "Delivered" : statusLabel(order.status)}
     </span>
   );
 };

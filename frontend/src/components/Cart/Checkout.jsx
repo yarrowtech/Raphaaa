@@ -611,7 +611,7 @@ const Checkout = ({ asModal = false, onClose }) => {
         clearPendingCoupons();
         setOrderInitiated(false);
         toast.success("Order placed successfully!");
-        navigate(`/order/${result.payload.order._id}`);
+        navigate(`/order/${result.payload.orderId}`);
       } else {
         console.error("[ERROR] Payment verification failed:", result.error);
         alert(result.payload || result.error?.message || "Payment verification failed. Please contact support.");

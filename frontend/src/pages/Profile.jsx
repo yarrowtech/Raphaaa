@@ -17,6 +17,9 @@ import { logout } from "../redux/slices/authSlice";
 import { clearCart } from "../redux/slices/cartSlice";
 import axios from "axios";
 import AddressForm from "../components/Cart/AddressForm";
+import AddressesDesktop from "../components/Common/AddressesDesktop";
+import WalletDesktop from "../components/Common/WalletDesktop";
+import CouponsDesktop from "../components/Common/CouponsDesktop";
 import { PenIcon } from "lucide-react";
 import Wishlist from "./Wishlist";
 import { cachedGet } from "../utils/httpCache";
@@ -245,8 +248,8 @@ export default function Profile() {
       .finally(() => setWalletLoading(false));
   }, [activeTab]);
 
-  const handleTopup = async () => {
-    const amt = Number(topupAmount);
+  const handleTopup = async (amount = topupAmount) => {
+    const amt = Number(amount);
     if (!amt || amt < 10)    { toast.error("Minimum top-up is ₹10"); return; }
     if (amt > 100000)        { toast.error("Maximum top-up is ₹1,00,000"); return; }
     setTopupLoading(true);
@@ -286,15 +289,17 @@ export default function Profile() {
             );
             setWalletBalance(verifyData.balance);
             setWalletLedger((prev) => [verifyData.entry, ...prev]);
-            toast.success(`₹${amt.toLocaleString("en-IN")} added to your wallet!`);
+            toast.success(`₹${Number(verifyData.entry.amount).toLocaleString("en-IN")} added to your wallet!`);
             setTopupModal(false);
             setTopupAmount("");
           } catch (err) {
             toast.error(err.response?.data?.message || "Payment verified but wallet credit failed. Contact support.");
+          } finally {
+            setTopupLoading(false);
           }
         },
         prefill: { name: user?.name, email: user?.email },
-        theme:   { color: "#10b981" },
+        theme:   { color: window.matchMedia("(min-width: 1024px)").matches ? "#0ea5e9" : "#10b981" },
         modal:   { ondismiss: () => setTopupLoading(false) },
       });
       rzp.on("payment.failed", () => { toast.error("Payment failed. Please try again."); setTopupLoading(false); });
@@ -508,7 +513,7 @@ export default function Profile() {
                         </div>
                         <p className="text-[10px] text-gray-400 mt-1">Min ₹10 · Max ₹1,00,000</p>
                       </div>
-                      <button onClick={handleTopup} disabled={topupLoading || !topupAmount || Number(topupAmount) < 10}
+                      <button onClick={() => handleTopup()} disabled={topupLoading || !topupAmount || Number(topupAmount) < 10}
                         className={`w-full py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ${topupLoading || !topupAmount || Number(topupAmount) < 10 ? "bg-gray-100 text-gray-400 cursor-not-allowed" : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"}`}>
                         {topupLoading ? <><span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />Processing…</> : <>💳 Pay ₹{Number(topupAmount || 0).toLocaleString("en-IN")} via Razorpay</>}
                       </button>
@@ -639,26 +644,6 @@ export default function Profile() {
               </div>
             </>
           )}
-        </div>
-      )}
-
-      {activeTab === "address" && (
-        <div className="p-4 md:p-6">
-          <div className="flex items-center gap-2.5 pb-4 border-b border-gray-100 mb-6">
-            <div className="w-8 h-8 rounded-lg bg-sky-50 flex items-center justify-center shrink-0"><FaMapMarkerAlt className="text-sky-600 text-sm" /></div>
-            <div><h2 className="text-lg font-bold text-gray-800 leading-none">Saved Addresses</h2><p className="text-xs text-gray-400 mt-0.5">Manage your delivery addresses</p></div>
-          </div>
-          <div className="space-y-5">
-            <div className="rounded-2xl border border-sky-100 overflow-hidden">
-              <div className="flex items-center gap-3 bg-sky-50 px-4 py-3 border-b border-sky-100">
-                <div className="w-7 h-7 rounded-lg bg-sky-600 flex items-center justify-center shrink-0">
-                  <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" /></svg>
-                </div>
-                <p className="text-sm font-bold text-sky-700">Add New Address</p>
-              </div>
-              <div className="p-4 md:p-5 bg-white"><AddressForm /></div>
-            </div>
-          </div>
         </div>
       )}
 
@@ -1222,7 +1207,11 @@ export default function Profile() {
           <main className="flex-1 min-w-0 px-6 py-5">
             {activeTab === "account"
               ? <AccountOverview user={user} addresses={profileAddresses} addressesLoading={addrLoading} coupons={homeAllCoupons} onSelect={openDesktopTab} />
-              : activeTab === "orders" ? <MyOrders /> : <TabContent />}
+              : activeTab === "orders" ? <MyOrders />
+              : activeTab === "address" ? <AddressesDesktop user={user} addresses={profileAddresses} loading={addrLoading} onDelete={handleDeleteAddr} />
+              : activeTab === "wallet" ? <WalletDesktop balance={walletBalance} ledger={walletLedger} loading={walletLoading} adding={topupLoading} onAdd={handleTopup} />
+              : activeTab === "coupons" ? <CouponsDesktop mine={myCoupons} loading={couponLoading} />
+              : <TabContent />}
           </main>
         </div>
       </div>

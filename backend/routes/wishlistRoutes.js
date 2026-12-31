@@ -10,7 +10,8 @@ const { protect } = require("../middleware/authMiddleware");
 router.get("/", protect, async (req, res) => {
   try {
     const wishlist = await Wishlist.findOne({ user: req.user._id }).populate("products");
-    res.json(wishlist?.products || []);
+    const choices = new Map((wishlist?.choices || []).map((c) => [String(c.product), { color: c.color, size: c.size }]));
+    res.json((wishlist?.products || []).map((p) => ({ ...p.toJSON(), wishlisted: choices.get(String(p._id)) || null })));
   } catch (err) {
     res.status(500).json({ error: "Failed to load wishlist" });
   }
@@ -26,6 +27,14 @@ router.post("/add/:productId", protect, async (req, res) => {
       wishlist = new Wishlist({ user: req.user._id, products: [productId] });
     } else if (!wishlist.products.includes(productId)) {
       wishlist.products.push(productId);
+    }
+
+    const text = (v) => (typeof v === "string" ? v.trim().slice(0, 60) : "");
+    const color = text(req.body?.color);
+    const size = text(req.body?.size);
+    if (color || size) {
+      wishlist.choices = wishlist.choices.filter((c) => String(c.product) !== productId);
+      wishlist.choices.push({ product: productId, color, size });
     }
 
     await wishlist.save();
@@ -47,6 +56,7 @@ router.delete("/remove/:productId", protect, async (req, res) => {
     wishlist.products = wishlist.products.filter(
       (id) => id.toString() !== productId
     );
+    wishlist.choices = wishlist.choices.filter((c) => String(c.product) !== productId);
     await wishlist.save();
     logEvent({ type: "wishlist_remove", user: req.user, product: productId });
 

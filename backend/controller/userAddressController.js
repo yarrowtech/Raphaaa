@@ -19,6 +19,7 @@ const updateAddress = async (req, res) => {
       return res.status(400).json({ message: "Invalid address index" });
     }
 
+    if (updatedAddress.isDefault) user.addresses.forEach((a) => { a.isDefault = false; });
     user.addresses[index] = { ...user.addresses[index].toObject(), ...updatedAddress };
     await user.save();
 

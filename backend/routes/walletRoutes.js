@@ -80,7 +80,7 @@ router.post("/topup/create-order", protect, async (req, res) => {
 // @access Private
 router.post("/topup/verify", protect, async (req, res) => {
   try {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, amount } = req.body;
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
 
     const expectedSig = crypto
       .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
@@ -91,9 +91,16 @@ router.post("/topup/verify", protect, async (req, res) => {
       return res.status(400).json({ message: "Payment verification failed: invalid signature" });
     }
 
+    // Take the amount from Razorpay, never from the browser, and accept only
+    // this user's own top-up orders (a shop order's payment is also validly signed).
+    const order = await razorpayInstance.orders.fetch(razorpay_order_id);
+    if (order.notes?.purpose !== "wallet_topup" || order.notes?.userId !== String(req.user._id)) {
+      return res.status(400).json({ message: "This payment is not a wallet top-up for your account" });
+    }
+
     const entry = await earnCredit({
       userId: req.user._id,
-      amount: Number(amount),
+      amount: Number(order.amount) / 100,
       refType: "topup",
       refId: razorpay_payment_id,
       note: `Wallet top-up via Razorpay`,

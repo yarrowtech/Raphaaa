@@ -6,45 +6,8 @@ import { HiCheckCircle, HiTrash } from "react-icons/hi2";
 import axios from "axios";
 import { useSelector } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
+import { INDIA_STATES, validateAddress } from "../../utils/address";
 
-/* ── Indian states for Shiprocket ── */
-const INDIA_STATES = [
-  "Andhra Pradesh","Arunachal Pradesh","Assam","Bihar","Chhattisgarh",
-  "Goa","Gujarat","Haryana","Himachal Pradesh","Jharkhand","Karnataka",
-  "Kerala","Madhya Pradesh","Maharashtra","Manipur","Meghalaya","Mizoram",
-  "Nagaland","Odisha","Punjab","Rajasthan","Sikkim","Tamil Nadu",
-  "Telangana","Tripura","Uttar Pradesh","Uttarakhand","West Bengal",
-  "Andaman and Nicobar Islands","Chandigarh","Dadra and Nagar Haveli and Daman and Diu",
-  "Delhi","Jammu and Kashmir","Ladakh","Lakshadweep","Puducherry",
-];
-
-/* ── Validation rules ── */
-const NAME_RE = /^[A-Za-z\u0900-\u097F][A-Za-z\u0900-\u097F .'-]*$/;
-const validateAddress = (f) => {
-  const e = {};
-  const t = (v) => String(v || "").trim();
-  if (!t(f.firstName)) e.firstName = "First name is required";
-  else if (t(f.firstName).length < 2) e.firstName = "Enter at least 2 letters";
-  else if (t(f.firstName).length > 40) e.firstName = "Max 40 characters";
-  else if (!NAME_RE.test(t(f.firstName))) e.firstName = "Use letters only";
-  if (t(f.lastName) && !NAME_RE.test(t(f.lastName))) e.lastName = "Use letters only";
-  else if (t(f.lastName).length > 40) e.lastName = "Max 40 characters";
-  if (!t(f.phone)) e.phone = "Mobile number is required";
-  else if (!/^[6-9]\d{9}$/.test(t(f.phone))) e.phone = "Enter a valid 10-digit mobile number starting with 6–9";
-  if (!t(f.address)) e.address = "Street address is required";
-  else if (t(f.address).length < 5) e.address = "Add house / flat no. and street (min 5 characters)";
-  else if (t(f.address).length > 150) e.address = "Max 150 characters";
-  if (t(f.landmark).length > 80) e.landmark = "Max 80 characters";
-  if (f.country === "India" || !f.country) {
-    if (!t(f.postalCode)) e.postalCode = "PIN code is required";
-    else if (!/^[1-9]\d{5}$/.test(t(f.postalCode))) e.postalCode = "Enter a valid 6-digit PIN code";
-  } else if (!t(f.postalCode)) e.postalCode = "Postal code is required";
-  if (!t(f.city)) e.city = "City is required";
-  else if (!/^[A-Za-z\u0900-\u097F .'-]{2,}$/.test(t(f.city))) e.city = "Enter a valid city name";
-  if (!t(f.state)) e.state = "Please select a state";
-  if (!t(f.country)) e.country = "Country is required";
-  return e;
-};
 const FIELD_ORDER = ["firstName", "lastName", "phone", "address", "landmark", "postalCode", "city", "state", "country"];
 
 const EMPTY_ADDRESS = {
@@ -402,7 +365,7 @@ const AddressForm = ({ showSavedList = true, initialEditIndex = null, initialEdi
           </div>
         </div>
 
-        <div className={isPage ? "fixed inset-x-0 bottom-0 z-20 flex gap-3 bg-white border-t border-gray-200 px-4 pt-3 shadow-[0_-4px_14px_rgba(0,0,0,0.06)]" : "space-y-4"} style={isPage ? { paddingBottom: "max(12px, env(safe-area-inset-bottom))" } : undefined}>
+        <div className={isPage ? "fixed inset-x-0 bottom-0 z-[60] flex gap-3 bg-white border-t border-gray-200 px-4 pt-3 shadow-[0_-4px_14px_rgba(0,0,0,0.06)]" : "space-y-4"} style={isPage ? { paddingBottom: "max(12px, env(safe-area-inset-bottom))" } : undefined}>
         {/* GPS button */}
         <button type="button" onClick={handleGPS} disabled={locating}
           className={isPage ? "flex-1 h-12 flex items-center justify-center gap-2 border border-sky-600 bg-white text-sky-700 text-[14px] font-bold rounded-xl transition disabled:opacity-60" : "w-full flex items-center justify-center gap-2 py-2.5 border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700 text-sm font-semibold rounded-xl transition disabled:opacity-60 disabled:cursor-not-allowed"}

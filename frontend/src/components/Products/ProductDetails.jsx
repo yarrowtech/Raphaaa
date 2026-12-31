@@ -931,7 +931,8 @@ const ProductDetails = () => {
       }
       await axios.post(
         `${import.meta.env.VITE_BACKEND_URL}/api/wishlist/add/${product._id}`,
-        {},
+        // Only this page's own product has a colour and size picked.
+        product._id === selectedProduct?._id ? { color: selectedColor, size: selectedSize } : {},
         { headers: { Authorization: `Bearer ${token}` } }
       );
       toast.success(`${product.name} added to wishlist`);

@@ -7,6 +7,7 @@ import axios from "axios";
 import { toast } from "sonner";
 import { addToCart } from "../../redux/slices/cartSlice";
 import useModalFocus from "../../hooks/useModalFocus";
+import { wishlistChoice } from "../../utils/wishlistChoice";
 
 const API = import.meta.env.VITE_BACKEND_URL;
 
@@ -19,7 +20,7 @@ const getProductUrl = (item) => {
 };
 
 const getImage = (item) =>
-  item?.colorVariants?.[0]?.images?.[0]?.url || item?.images?.[0]?.url || "/placeholder.png";
+  wishlistChoice(item).variant?.images?.[0]?.url || item?.images?.[0]?.url || "/placeholder.png";
 
 // Total stock: sum of variant sizes when variants exist, else product-level stock.
 const getStock = (item) => {
@@ -49,14 +50,15 @@ const WishlistDrawer = ({ drawerOpen, toggleWishlistDrawer, wishlistItems }) => 
     navigate(getProductUrl(item));
   };
 
-  // Buy Now: add the first in-stock colour/size to the cart, then go to checkout.
+  // Buy Now: add the saved colour/size (or the first in stock) to the cart, then go to checkout.
   const handleBuyNow = async (item) => {
     const variants = item?.colorVariants || [];
+    const saved = wishlistChoice(item);
     let color = "";
     let size = "";
     let sku = item?.skuCode || item?.sku || item?._id;
-    for (const v of variants) {
-      const s = (v?.sizes || []).find((sz) => typeof sz?.countInStock !== "number" || sz.countInStock > 0);
+    for (const v of saved.variant ? [saved.variant, ...variants] : []) {
+      const s = (v === saved.variant && saved.size?.countInStock > 0 ? saved.size : null) || (v?.sizes || []).find((sz) => typeof sz?.countInStock !== "number" || sz.countInStock > 0);
       if (s) {
         color = v?.color || v?.colorName || "";
         size = s?.size || "";

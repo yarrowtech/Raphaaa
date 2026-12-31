@@ -24,6 +24,7 @@ router.post("/", protect, async (req, res) => {
     firstName,
     lastName,
     address,
+    area,
     landmark,
     city,
     state,
@@ -42,10 +43,12 @@ router.post("/", protect, async (req, res) => {
     const userId = getUserIdFromReq(req);
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: "User not found" });
+    if (isDefault) user.addresses.forEach((a) => { a.isDefault = false; });
     user.addresses.push({
       firstName: String(firstName || "").trim(),
       lastName: String(lastName || "").trim(),
       address,
+      area: String(area || "").trim(),
       landmark: String(landmark || "").trim(),
       city,
       state: state || city || "N/A",

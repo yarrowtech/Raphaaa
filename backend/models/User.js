@@ -37,6 +37,7 @@ const userSchema = new mongoose.Schema(
         firstName:  { type: String, trim: true, default: "" },
         lastName:   { type: String, trim: true, default: "" },
         address:    { type: String, required: true, trim: true },
+        area:       { type: String, trim: true, default: "" }, // locality; also part of "address"
         landmark:   { type: String, trim: true, default: "" },
         city:       { type: String, required: true, trim: true },
         state:      { type: String, required: true, trim: true },

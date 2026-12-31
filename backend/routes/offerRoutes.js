@@ -161,6 +161,69 @@ router.get("/payment", async (req, res) => {
   }
 });
 
+// What the shop pages need to know about an offer.
+const shapeOffer = (offer) => {
+  const benefit = offer.benefit || {};
+  const percent = Number(benefit.percent || offer.offerPercentage || 0);
+  const amount = Number(benefit.amount || 0);
+  return {
+    _id: offer._id,
+    title: offer.title,
+    description: offer.description || "",
+    couponCode: String(offer.couponCode || "").trim().toUpperCase(),
+    autoApplied: !offer.couponCode,
+    scope: benefit.scope || "product",
+    benefitType: benefit.type || (percent ? "percent" : "flat"),
+    percent,
+    amount,
+    maxDiscount: benefit.maxDiscount != null ? Number(benefit.maxDiscount) : null,
+    paymentMethods: Array.isArray(offer.conditions?.paymentMethods)
+      ? offer.conditions.paymentMethods.filter(Boolean)
+      : [],
+    minCartSubtotal: offer.conditions?.minCartSubtotal != null
+      ? Number(offer.conditions.minCartSubtotal)
+      : null,
+    endDate: offer.endDate,
+    newUserOnly: Boolean(offer.conditions?.newUserOnly),
+    priority: offer.priority ?? 100,
+  };
+};
+
+// Coupons for the customer's "Coupons & Offers" page: the live ones, plus those
+// that ended in the last 90 days (marked expired).
+// @route GET /api/offers/coupons
+router.get("/coupons", protect, async (req, res) => {
+  try {
+    const now = new Date();
+    const since = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+    const offers = await Offer.find({
+      couponCode: { $nin: ["", null] },
+      startDate: { $lte: now },
+      // An ended offer may have been switched off automatically, a live one may not.
+      $or: [{ isActive: { $ne: false }, endDate: { $gte: now } }, { endDate: { $gte: since, $lt: now } }],
+    }).lean();
+
+    const isNew = await userIsNew(req.user._id);
+    const coupons = offers
+      .map((offer) => {
+        const c = offer.conditions || {};
+        return {
+          ...shapeOffer(offer),
+          expired: new Date(offer.endDate) < now,
+          targeted: [offer.productIds, c.includeProductIds, c.includeCategories, c.includeBrands].some((x) => x?.length > 0),
+        };
+      })
+      .filter((c) => c.expired || !c.newUserOnly || isNew)
+      // Expired first: the page keeps the last one when a code was used twice, so the live one wins.
+      .sort((a, b) => b.expired - a.expired || a.priority - b.priority);
+
+    res.json(coupons);
+  } catch (err) {
+    console.error("coupon list fetch failed:", err.message);
+    res.status(500).json({ message: "Could not load coupons" });
+  }
+});
+
 // Public: Store offers/coupons applicable to a single product (shown on the PDP
 // with an "Apply" action). Only returns offers that are live right now.
 // @route GET /api/offers/for-product/:productId
@@ -217,32 +280,7 @@ router.get("/for-product/:productId", optionalAuth, async (req, res) => {
     const isNew = req.user?._id ? await userIsNew(req.user._id) : null;
     const shaped = matches
       .filter((offer) => !(offer.conditions?.newUserOnly && isNew === false))
-      .map((offer) => {
-        const benefit = offer.benefit || {};
-        const percent = Number(benefit.percent || offer.offerPercentage || 0);
-        const amount = Number(benefit.amount || 0);
-        return {
-          _id: offer._id,
-          title: offer.title,
-          description: offer.description || "",
-          couponCode: String(offer.couponCode || "").trim().toUpperCase(),
-          autoApplied: !offer.couponCode,
-          scope: benefit.scope || "product",
-          benefitType: benefit.type || (percent ? "percent" : "flat"),
-          percent,
-          amount,
-          maxDiscount: benefit.maxDiscount != null ? Number(benefit.maxDiscount) : null,
-          paymentMethods: Array.isArray(offer.conditions?.paymentMethods)
-            ? offer.conditions.paymentMethods.filter(Boolean)
-            : [],
-          minCartSubtotal: offer.conditions?.minCartSubtotal != null
-            ? Number(offer.conditions.minCartSubtotal)
-            : null,
-          endDate: offer.endDate,
-          newUserOnly: Boolean(offer.conditions?.newUserOnly),
-          priority: offer.priority ?? 100,
-        };
-      })
+      .map(shapeOffer)
       .sort((a, b) => a.priority - b.priority);
 
     res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");

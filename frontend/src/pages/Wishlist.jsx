@@ -13,10 +13,12 @@ import {
   Trash2,
 } from "lucide-react";
 import { addToCart } from "../redux/slices/cartSlice";
+import WishlistDesktop from "../components/Common/WishlistDesktop";
 import BestsellerTag from "../components/Common/BestsellerTag";
 import useBestsellers from "../hooks/useBestsellers";
 import useCartDrawer from "../hooks/useCartDrawer";
 import { displayColorName } from "../utils/colorCatalog";
+import { wishlistChoice } from "../utils/wishlistChoice";
 
 const getProductUrl = (item) => {
   const slug = item?.name
@@ -27,13 +29,14 @@ const getProductUrl = (item) => {
 };
 
 const getProductImage = (item) =>
-  item?.colorVariants?.[0]?.images?.[0]?.url ||
+  wishlistChoice(item).variant?.images?.[0]?.url ||
   item?.images?.[0]?.url ||
   "/placeholder.png";
 
 const getDefaultCartSelection = (item) => {
-  const colorVariant = item?.colorVariants?.[0];
-  const sizeVariant = colorVariant?.sizes?.find((entry) => entry?.countInStock !== 0)
+  const { variant: colorVariant, size: savedSize } = wishlistChoice(item);
+  const sizeVariant = savedSize
+    || colorVariant?.sizes?.find((entry) => entry?.countInStock !== 0)
     || colorVariant?.sizes?.[0];
 
   return {
@@ -113,11 +116,30 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
     }
   };
 
-  const handleAddToCart = async (item) => {
+  // One by one: the server rewrites the whole list on every removal.
+  const removeMany = async (ids) => {
+    if (ids.length === 1) return removeWishlist(ids[0]);
+    let removed = 0;
+    try {
+      for (const id of ids) {
+        await axios.delete(`${import.meta.env.VITE_BACKEND_URL}/api/wishlist/remove/${id}`, {
+          headers: { Authorization: `Bearer ${localStorage.getItem("userToken")}` },
+        });
+        setWishlistItems((items) => items.filter((item) => item._id !== id));
+        removed += 1;
+      }
+      toast.success(`${removed} items removed from your wishlist`);
+    } catch {
+      toast.error("Some items could not be removed. Please try again.");
+    }
+    if (removed) window.dispatchEvent(new Event("wishlist-updated"));
+  };
+
+  const handleAddToCart = async (item, selection) => {
     try {
       setAddingId(item._id);
       const guestId = localStorage.getItem("guestId");
-      const { color, size, sku } = getDefaultCartSelection(item);
+      const { color, size, sku } = selection || getDefaultCartSelection(item);
       await dispatch(
         addToCart({
           productId: item._id,
@@ -192,7 +214,8 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
           <div className="lg:hidden h-14" aria-hidden />
         </>
       )}
-      <main className={pageClass}>
+      {!embedded && <WishlistDesktop user={user} items={wishlistItems} loading={loading} busyId={removingId || addingId} productUrl={getProductUrl} onRemove={removeMany} onAdd={handleAddToCart} />}
+      <main className={embedded ? pageClass : `${pageClass} lg:hidden`}>
         <div className={`mx-auto w-full max-w-350 px-4 sm:px-6 lg:px-10 ${embedded ? "py-5" : "py-7 md:py-12"}`}>
           {showBackButton && (
             <button
@@ -270,13 +293,14 @@ const Wishlist = ({ embedded = false, onBack = null }) => {
                   const discountPercent = hasDiscount
                     ? item.offerPercentage || Math.round((1 - item.discountPrice / item.price) * 100)
                     : 0;
-                  const outOfStock = item.countInStock === 0;
+                  const choice = wishlistChoice(item);
+                  const outOfStock = item.countInStock === 0 || choice.size?.countInStock === 0;
                   const lowStock = item.countInStock > 0 && item.countInStock < 5;
-                  const cv0 = item.colorVariants?.[0];
+                  const cv0 = choice.variant;
                   const rawColor = cv0?.color || item.colors?.[0] || "";
                                     const color = displayColorName(cv0?.colorName, rawColor);
                   const swatch = rawColor || color;
-                  const size = item.colorVariants?.[0]?.sizes?.[0]?.size;
+                  const size = (choice.size || cv0?.sizes?.[0])?.size;
                   const isRemoving = removingId === item._id;
                   const isAdding = addingId === item._id;
 
